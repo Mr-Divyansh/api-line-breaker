@@ -105,7 +105,7 @@ Possible token statuses:
 - In Consultation
 - Completed
 - Cancelled
-- Skipped
+- No Show
 
 Emergency prioritization must only be performed by authorized medical staff under hospital protocols.
 
