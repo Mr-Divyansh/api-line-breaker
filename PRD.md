@@ -96,7 +96,7 @@ The system must:
 - Track token status.
 - Prevent duplicate active tokens for the same registration workflow.
 - Update queue positions when the queue changes.
-- Handle cancelled or skipped tokens according to hospital-defined rules.
+- Handle cancelled or no-show tokens according to hospital-defined rules.
 
 Possible token statuses:
 
