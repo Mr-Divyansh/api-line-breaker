@@ -107,7 +107,7 @@ Suggested statuses:
 
 - Waiting
 - Called
-- In Progress
+- In Consultation
 - Completed
 - Cancelled
 - No Show
