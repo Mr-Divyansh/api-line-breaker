@@ -1,0 +1,1434 @@
+import express, { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
+import path from 'path';
+import fs from 'fs';
+import { z } from 'zod';
+import {
+  HOSPITAL,
+  StoredDepartment,
+  StoredLocation,
+  StoredToken,
+  StoredUser,
+  TokenStatus,
+  UserRole,
+  auditLogs,
+  departments,
+  getNextPatientReference,
+  hashPassword,
+  historicalHourlyFlow,
+  historicalWeeklyFlow,
+  hospitalFloors,
+  hospitalLocations,
+  navigationEdges,
+  nextId,
+  patients,
+  queueMessages,
+  queueSettings,
+  sessions,
+  statusHistory,
+  tokens,
+  users,
+  verifyPassword,
+} from './server/store.ts';
+
+const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+interface AuthedRequest extends Request {
+  user?: StoredUser;
+  sessionToken?: string;
+}
+
+function getBearerToken(req: Request): string | null {
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith('Bearer ')) return null;
+  return auth.slice(7).trim() || null;
+}
+
+function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
+  const bearer = getBearerToken(req);
+  if (bearer) {
+    const sess = sessions.get(bearer);
+    if (sess && sess.expires_at > Date.now()) {
+      const user = users.find((u) => u.id === sess.user_id && u.is_active);
+      if (user) {
+        req.user = user;
+        req.sessionToken = bearer;
+      }
+    }
+  }
+  next();
+}
+
+app.use(attachUser);
+
+function apiError(res: Response, status: number, code: string, message: string) {
+  return res.status(status).json({
+    success: false,
+    error: { code, message },
+  });
+}
+
+function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return apiError(res, 401, 'UNAUTHORIZED', 'Please sign in to access this resource.');
+  }
+  next();
+}
+
+function requireRoles(...roles: UserRole[]) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return apiError(res, 401, 'UNAUTHORIZED', 'Please sign in to access this resource.');
+    }
+    if (!roles.includes(req.user.role)) {
+      return apiError(res, 403, 'FORBIDDEN', 'You do not have permission for this action.');
+    }
+    next();
+  };
+}
+
+function recordAudit(actor: { id: string; name: string; role: UserRole }, action: string, entityType: string, entityId: string) {
+  auditLogs.unshift({
+    id: nextId('aud'),
+    actor_id: actor.id,
+    actor_name: actor.name,
+    actor_role: actor.role,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    created_at: new Date().toISOString(),
+  });
+}
+
+// =====================================================================
+// SERVER-SIDE NO-SHOW GRACE PERIOD SWEEPER
+// =====================================================================
+function sweepExpiredCalledTokens() {
+  if (!queueSettings.auto_no_show_enabled) return;
+  const nowMs = Date.now();
+  for (const token of tokens) {
+    if (token.queue_status !== 'Called' || !token.grace_expires_at) continue;
+    const expiresMs = new Date(token.grace_expires_at).getTime();
+    if (nowMs >= expiresMs) {
+      const prevStatus = token.queue_status;
+      const nowIso = new Date().toISOString();
+      token.queue_status = 'No Show';
+      token.completed_at = nowIso;
+      token.status_reason = token.extension_minutes > 0
+        ? `Extended waiting allowance (+${token.extension_minutes}m) expired without arrival`
+        : 'Did not arrive within the configured grace period';
+      statusHistory.push({
+        id: nextId('hist'),
+        token_id: token.id,
+        previous_status: prevStatus,
+        new_status: 'No Show',
+        changed_by_name: 'System (Grace Timer)',
+        note: token.status_reason,
+        changed_at: nowIso,
+      });
+      queueMessages.push({
+        id: nextId('msg'),
+        token_id: token.id,
+        sender_role: 'System',
+        sender_name: 'Queue System',
+        body: `Token ${token.token_number} was marked No Show after the grace period expired. Please visit Reception to re-queue.`,
+        simulated: true,
+        created_at: nowIso,
+      });
+      recordAudit(
+        { id: 'sys', name: 'System Grace Timer', role: 'Admin' },
+        `Auto-marked token ${token.token_number} as No Show after grace period expired`,
+        'QueueToken',
+        token.id,
+      );
+    }
+  }
+}
+
+setInterval(sweepExpiredCalledTokens, 3000);
+
+function sanitizeUser(u: StoredUser) {
+  const dept = u.department_id ? departments.find((d) => d.id === u.department_id) : null;
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    designation: u.designation,
+    department_id: u.department_id,
+    department_name: dept?.name ?? null,
+    is_active: u.is_active,
+  };
+}
+
+function sortWaitingTokens(list: StoredToken[]): StoredToken[] {
+  return [...list].sort((a, b) => {
+    if (a.priority !== b.priority) {
+      return a.priority === 'Emergency' ? -1 : 1;
+    }
+    return new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
+  });
+}
+
+function getDeptSummary(dept: StoredDepartment) {
+  sweepExpiredCalledTokens();
+  const deptTokens = tokens.filter((t) => t.department_id === dept.id);
+  const waiting = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
+  const called = deptTokens.find((t) => t.queue_status === 'Called');
+  const completedToday = deptTokens.filter((t) => t.queue_status === 'Completed').length;
+  const noShowToday = deptTokens.filter((t) => t.queue_status === 'No Show').length;
+  const activeCount = deptTokens.filter((t) =>
+    t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation',
+  ).length;
+  const serving = inConsult ?? called ?? null;
+  const nextUp = inConsult ? (called ?? waiting[0] ?? null) : (waiting[0] ?? null);
+  const estimatedWait = waiting.length * dept.avg_consultation_mins;
+
+  return {
+    ...dept,
+    waiting_count: waiting.length,
+    active_count: activeCount,
+    completed_today: completedToday,
+    no_show_today: noShowToday,
+    currently_serving: serving?.token_number ?? null,
+    next_token: nextUp?.token_number ?? null,
+    estimated_wait_mins: estimatedWait,
+  };
+}
+
+function formatToken(token: StoredToken, includePatientDetails: boolean) {
+  const dept = departments.find((d) => d.id === token.department_id);
+  const doc = token.doctor_id ? users.find((u) => u.id === token.doctor_id) : null;
+  const patient = patients.find((p) => p.id === token.patient_id);
+  const deptTokens = tokens.filter((t) => t.department_id === token.department_id);
+  const waiting = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
+  const called = deptTokens.find((t) => t.queue_status === 'Called');
+  const serving = inConsult ?? called ?? null;
+
+  let queue_position: number | undefined;
+  let patients_ahead: number | undefined;
+  let estimated_wait_mins: number | undefined;
+
+  if (token.queue_status === 'Waiting') {
+    const idx = waiting.findIndex((t) => t.id === token.id);
+    if (idx >= 0) {
+      queue_position = idx + 1;
+      patients_ahead = idx + (called ? 1 : 0);
+      estimated_wait_mins = Math.max(
+        dept?.avg_consultation_mins ?? 8,
+        (idx + (inConsult ? 1 : 0) + (called ? 1 : 0)) * (dept?.avg_consultation_mins ?? 8),
+      );
+    }
+  } else if (token.queue_status === 'Called') {
+    queue_position = 0;
+    patients_ahead = 0;
+    estimated_wait_mins = 2;
+  } else if (token.queue_status === 'In Consultation') {
+    queue_position = 0;
+    patients_ahead = 0;
+    estimated_wait_mins = 0;
+  }
+
+  return {
+    id: token.id,
+    hospital_id: token.hospital_id,
+    department_id: token.department_id,
+    department_name: dept?.name ?? 'Unknown Department',
+    department_code: dept?.code ?? 'OP',
+    floor_room: dept?.floor_room ?? '',
+    location_code: dept?.location_code ?? 'REC-01',
+    doctor_id: token.doctor_id,
+    doctor_name: doc?.name ?? null,
+    patient_id: token.patient_id,
+    patient_reference: patient?.patient_reference ?? 'PT-0000',
+    ...(includePatientDetails
+      ? {
+          patient_name: patient?.full_name ?? 'Walk-in Patient',
+          patient_age: patient?.age,
+          visit_reason: patient?.visit_reason,
+        }
+      : {}),
+    token_number: token.token_number,
+    queue_status: token.queue_status,
+    priority: token.priority,
+    priority_note: includePatientDetails ? token.priority_note : undefined,
+    status_reason: token.status_reason ?? null,
+    issued_at: token.issued_at,
+    called_at: token.called_at,
+    grace_expires_at: token.grace_expires_at,
+    extension_minutes: token.extension_minutes,
+    extension_reason: token.extension_reason,
+    extended_by_name: token.extended_by_name,
+    consultation_started_at: token.consultation_started_at,
+    completed_at: token.completed_at,
+    queue_position,
+    patients_ahead,
+    estimated_wait_mins,
+    currently_serving: serving?.token_number ?? null,
+    registration_source: token.registration_source,
+  };
+}
+
+function computeAvgWaitMins(list: StoredToken[]): number {
+  const waited = list.filter((t) => t.called_at);
+  if (waited.length === 0) return 0;
+  const totalMins = waited.reduce((acc, t) => {
+    const diff = (new Date(t.called_at!).getTime() - new Date(t.issued_at).getTime()) / 60_000;
+    return acc + Math.max(0, diff);
+  }, 0);
+  return Math.round(totalMins / waited.length);
+}
+
+function computeAvgConsultMins(list: StoredToken[]): number {
+  const done = list.filter((t) => t.consultation_started_at && t.completed_at);
+  if (done.length === 0) return 0;
+  const totalMins = done.reduce((acc, t) => {
+    const diff = (new Date(t.completed_at!).getTime() - new Date(t.consultation_started_at!).getTime()) / 60_000;
+    return acc + Math.max(1, diff);
+  }, 0);
+  return Math.round(totalMins / done.length);
+}
+
+// =====================================================================
+// HEALTH & SETTINGS
+// =====================================================================
+app.get('/api/v1/health', (_req, res) => {
+  res.json({ success: true, data: { status: 'ok', demo_mode: true, hospital: HOSPITAL } });
+});
+
+app.get('/api/v1/settings/queue', (_req, res) => {
+  res.json({ success: true, data: queueSettings });
+});
+
+const patchSettingsSchema = z.object({
+  grace_period_seconds: z.coerce.number().int().min(10).max(1800).optional(),
+  default_extension_minutes: z.coerce.number().int().min(1).max(30).optional(),
+  auto_no_show_enabled: z.boolean().optional(),
+});
+
+app.patch('/api/v1/settings/queue', requireRoles('Admin', 'Doctor'), (req: AuthedRequest, res) => {
+  const parsed = patchSettingsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid queue timer configuration.');
+  }
+  if (parsed.data.grace_period_seconds !== undefined) {
+    queueSettings.grace_period_seconds = parsed.data.grace_period_seconds;
+  }
+  if (parsed.data.default_extension_minutes !== undefined) {
+    queueSettings.default_extension_minutes = parsed.data.default_extension_minutes;
+  }
+  if (parsed.data.auto_no_show_enabled !== undefined) {
+    queueSettings.auto_no_show_enabled = parsed.data.auto_no_show_enabled;
+  }
+  recordAudit(
+    req.user!,
+    `Updated queue grace period to ${queueSettings.grace_period_seconds}s (auto no-show: ${queueSettings.auto_no_show_enabled ? 'on' : 'off'})`,
+    'Settings',
+    'queue-settings',
+  );
+  res.json({ success: true, data: queueSettings });
+});
+
+// =====================================================================
+// AUTHENTICATION (/api/v1/auth)
+// =====================================================================
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(4),
+});
+
+app.post('/api/v1/auth/login', (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please enter a valid email and password.');
+  }
+  const email = parsed.data.email.toLowerCase();
+  const user = users.find((u) => u.email === email);
+  if (!user || !user.is_active || !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)) {
+    return apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+  }
+  const sessionToken = crypto.randomBytes(32).toString('hex');
+  sessions.set(sessionToken, {
+    token: sessionToken,
+    user_id: user.id,
+    created_at: new Date().toISOString(),
+    expires_at: Date.now() + 1000 * 60 * 60 * 12,
+  });
+  recordAudit(user, 'Signed in to staff portal', 'Auth', user.id);
+  return res.json({
+    success: true,
+    data: {
+      token: sessionToken,
+      user: sanitizeUser(user),
+    },
+  });
+});
+
+app.post('/api/v1/auth/logout', (req: AuthedRequest, res) => {
+  if (req.sessionToken) sessions.delete(req.sessionToken);
+  res.json({ success: true, data: { logged_out: true } });
+});
+
+app.get('/api/v1/auth/me', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ success: true, data: sanitizeUser(req.user!) });
+});
+
+// =====================================================================
+// DEPARTMENTS & DOCTORS
+// =====================================================================
+app.get('/api/v1/departments', (_req, res) => {
+  const list = departments.filter((d) => d.is_active).map(getDeptSummary);
+  res.json({ success: true, data: list });
+});
+
+app.get('/api/v1/departments/:id', (req, res) => {
+  const dept = departments.find((d) => d.id === req.params.id);
+  if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
+  res.json({ success: true, data: getDeptSummary(dept) });
+});
+
+app.get('/api/v1/doctors', (req, res) => {
+  const deptId = req.query.department_id ? String(req.query.department_id) : null;
+  const list = users
+    .filter((u) => u.role === 'Doctor' && u.is_active && (!deptId || u.department_id === deptId))
+    .map((u) => {
+      const dept = departments.find((d) => d.id === u.department_id);
+      return {
+        id: u.id,
+        name: u.name,
+        designation: u.designation,
+        department_id: u.department_id ?? '',
+        department_name: dept?.name ?? 'General',
+        room_label: u.room_label ?? dept?.floor_room ?? '',
+        is_active: u.is_active,
+      };
+    });
+  res.json({ success: true, data: list });
+});
+
+// =====================================================================
+// PATIENTS (/api/v1/patients)
+// =====================================================================
+const patientCreateSchema = z.object({
+  full_name: z.string().trim().min(2).max(100),
+  age: z.coerce.number().int().min(0).max(120),
+  phone: z.string().trim().min(7).max(24),
+  visit_reason: z.string().trim().max(200).optional(),
+});
+
+app.post('/api/v1/patients', (req: AuthedRequest, res) => {
+  const parsed = patientCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please enter a valid name, age (0-120), and phone number.');
+  }
+  const existing = patients.find(
+    (p) =>
+      p.phone.replace(/\D/g, '') === parsed.data.phone.replace(/\D/g, '') &&
+      p.full_name.toLowerCase() === parsed.data.full_name.toLowerCase(),
+  );
+  if (existing) {
+    if (parsed.data.visit_reason) existing.visit_reason = parsed.data.visit_reason;
+    return res.status(200).json({ success: true, data: existing, reused: true });
+  }
+  const record = {
+    id: nextId('pat'),
+    patient_reference: getNextPatientReference(),
+    full_name: parsed.data.full_name,
+    age: parsed.data.age,
+    phone: parsed.data.phone,
+    visit_reason: parsed.data.visit_reason || undefined,
+    created_at: new Date().toISOString(),
+  };
+  patients.unshift(record);
+  if (req.user) {
+    recordAudit(req.user, `Registered walk-in patient ${record.patient_reference}`, 'Patient', record.id);
+  }
+  res.status(201).json({ success: true, data: record });
+});
+
+app.get('/api/v1/patients/search', requireRoles('Receptionist', 'Admin'), (req, res) => {
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const list = q
+    ? patients.filter(
+        (p) =>
+          p.full_name.toLowerCase().includes(q) ||
+          p.patient_reference.toLowerCase().includes(q) ||
+          p.phone.toLowerCase().includes(q),
+      )
+    : patients.slice(0, 20);
+  res.json({ success: true, data: list.slice(0, 30) });
+});
+
+// =====================================================================
+// QUEUE & TOKENS (/api/v1/queues & /api/v1/display)
+// =====================================================================
+const generateTokenSchema = z.object({
+  department_id: z.string().min(1),
+  patient_id: z.string().min(1),
+  doctor_id: z.string().nullable().optional(),
+  priority: z.enum(['Standard', 'Emergency']).optional(),
+  priority_note: z.string().max(200).optional(),
+});
+
+app.post('/api/v1/queues/tokens', (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const parsed = generateTokenSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Department and patient details are required.');
+  }
+  const dept = departments.find((d) => d.id === parsed.data.department_id && d.is_active);
+  if (!dept) {
+    return apiError(res, 404, 'DEPARTMENT_NOT_FOUND', 'Selected department is not currently active.');
+  }
+  const patient = patients.find((p) => p.id === parsed.data.patient_id);
+  if (!patient) {
+    return apiError(res, 404, 'PATIENT_NOT_FOUND', 'Patient record was not found. Please register first.');
+  }
+
+  const duplicate = tokens.find(
+    (t) =>
+      t.patient_id === patient.id &&
+      t.department_id === dept.id &&
+      (t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation'),
+  );
+  if (duplicate) {
+    return apiError(
+      res,
+      409,
+      'DUPLICATE_ACTIVE_TOKEN',
+      `Patient already has an active token (${duplicate.token_number}) in ${dept.name}.`,
+    );
+  }
+
+  let priority: 'Standard' | 'Emergency' = 'Standard';
+  let priorityNote: string | undefined;
+  if (parsed.data.priority === 'Emergency') {
+    if (!req.user || (req.user.role !== 'Doctor' && req.user.role !== 'Admin')) {
+      return apiError(
+        res,
+        403,
+        'EMERGENCY_AUTH_REQUIRED',
+        'Only authorized medical staff or administrators can assign emergency priority.',
+      );
+    }
+    priority = 'Emergency';
+    priorityNote = parsed.data.priority_note || 'Authorized triage escalation';
+  }
+
+  const validDoctor = parsed.data.doctor_id
+    ? users.find((u) => u.id === parsed.data.doctor_id && u.role === 'Doctor' && u.department_id === dept.id)
+    : null;
+
+  dept.last_token_seq += 1;
+  const tokenNumber = `${dept.code}-${String(dept.last_token_seq).padStart(3, '0')}`;
+  const isStaff = req.user && (req.user.role === 'Receptionist' || req.user.role === 'Admin' || req.user.role === 'Doctor');
+
+  const newToken: StoredToken = {
+    id: nextId('tok'),
+    hospital_id: HOSPITAL.id,
+    department_id: dept.id,
+    doctor_id: validDoctor?.id ?? null,
+    patient_id: patient.id,
+    token_number: tokenNumber,
+    queue_status: 'Waiting',
+    priority,
+    priority_note: priorityNote,
+    issued_at: new Date().toISOString(),
+    called_at: null,
+    grace_expires_at: null,
+    extension_minutes: 0,
+    extension_reason: null,
+    extended_by_name: null,
+    consultation_started_at: null,
+    completed_at: null,
+    registration_source: isStaff ? 'Reception' : 'Self-Service',
+  };
+  tokens.push(newToken);
+  statusHistory.push({
+    id: nextId('hist'),
+    token_id: newToken.id,
+    previous_status: null,
+    new_status: 'Waiting',
+    changed_by_name: req.user ? `${req.user.name} (${req.user.role})` : 'Self-Service Registration',
+    note: priority === 'Emergency' ? `Emergency priority assigned: ${priorityNote}` : 'Token issued',
+    changed_at: newToken.issued_at,
+  });
+  if (req.user) {
+    recordAudit(req.user, `Issued token ${tokenNumber} for ${dept.name}`, 'QueueToken', newToken.id);
+  }
+
+  res.status(201).json({ success: true, data: formatToken(newToken, true) });
+});
+
+app.get('/api/v1/queues/tokens/:tokenOrId', (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const key = String(req.params.tokenOrId ?? '').trim().toUpperCase();
+  const token = tokens.find(
+    (t) => t.id.toUpperCase() === key || t.token_number.toUpperCase() === key,
+  );
+  if (!token) {
+    return apiError(res, 404, 'TOKEN_NOT_FOUND', `No token found matching "${req.params.tokenOrId}".`);
+  }
+  const canSeePatient =
+    req.user &&
+    (req.user.role === 'Admin' ||
+      req.user.role === 'Receptionist' ||
+      (req.user.role === 'Doctor' && req.user.department_id === token.department_id));
+
+  const history = statusHistory
+    .filter((h) => h.token_id === token.id)
+    .sort((a, b) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime());
+
+  const messages = queueMessages
+    .filter((m) => m.token_id === token.id)
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  res.json({
+    success: true,
+    data: {
+      token: formatToken(token, Boolean(canSeePatient)),
+      history,
+      messages,
+      grace_settings: queueSettings,
+    },
+  });
+});
+
+// Simulated Queue Messaging (clearly labelled as demo in-app messages, NOT real SMS/WhatsApp)
+app.get('/api/v1/queues/tokens/:tokenOrId/messages', (req, res) => {
+  const key = String(req.params.tokenOrId ?? '').trim().toUpperCase();
+  const token = tokens.find(
+    (t) => t.id.toUpperCase() === key || t.token_number.toUpperCase() === key,
+  );
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
+  const list = queueMessages
+    .filter((m) => m.token_id === token.id)
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  res.json({ success: true, data: list });
+});
+
+const postMessageSchema = z.object({
+  body: z.string().trim().min(1).max(280),
+});
+
+app.post('/api/v1/queues/tokens/:tokenOrId/messages', (req: AuthedRequest, res) => {
+  const key = String(req.params.tokenOrId ?? '').trim().toUpperCase();
+  const token = tokens.find(
+    (t) => t.id.toUpperCase() === key || t.token_number.toUpperCase() === key,
+  );
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
+  const parsed = postMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Message cannot be empty.');
+  }
+
+  const isStaff = Boolean(req.user);
+  const msg = {
+    id: nextId('msg'),
+    token_id: token.id,
+    sender_role: (isStaff ? req.user!.role : 'Patient') as 'Patient' | 'Doctor' | 'Receptionist' | 'Admin',
+    sender_name: isStaff ? req.user!.name : `Patient (${token.token_number})`,
+    body: parsed.data.body,
+    simulated: true,
+    created_at: new Date().toISOString(),
+  };
+  queueMessages.push(msg);
+  if (req.user) {
+    recordAudit(req.user, `Sent simulated queue message for token ${token.token_number}`, 'QueueMessage', msg.id);
+  }
+  res.status(201).json({ success: true, data: msg });
+});
+
+// Extend Waiting Allowance (prevents automatic no-show expiry)
+const extendSchema = z.object({
+  minutes: z.coerce.number().int().min(1).max(30),
+  reason: z.string().trim().min(2).max(200),
+});
+
+app.post('/api/v1/queues/tokens/:id/extend', requireRoles('Doctor', 'Admin', 'Receptionist'), (req: AuthedRequest, res) => {
+  const token = tokens.find((t) => t.id === req.params.id);
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
+  const user = req.user!;
+  if (user.role === 'Doctor' && user.department_id !== token.department_id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only manage tokens in their assigned department.');
+  }
+  const parsed = extendSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Provide extension minutes (1–30) and a brief reason.');
+  }
+
+  const baseMs = token.grace_expires_at ? Math.max(Date.now(), new Date(token.grace_expires_at).getTime()) : Date.now();
+  const nextExpiry = new Date(baseMs + parsed.data.minutes * 60_000).toISOString();
+  token.grace_expires_at = nextExpiry;
+  token.extension_minutes += parsed.data.minutes;
+  token.extension_reason = parsed.data.reason;
+  token.extended_by_name = user.name;
+  if (token.queue_status === 'No Show' || token.queue_status === 'Skipped') {
+    token.queue_status = 'Called';
+    token.completed_at = null;
+  }
+
+  statusHistory.push({
+    id: nextId('hist'),
+    token_id: token.id,
+    previous_status: token.queue_status,
+    new_status: token.queue_status,
+    changed_by_name: `${user.name} (${user.role})`,
+    note: `Waiting allowance extended by +${parsed.data.minutes} min: ${parsed.data.reason}`,
+    changed_at: new Date().toISOString(),
+  });
+  queueMessages.push({
+    id: nextId('msg'),
+    token_id: token.id,
+    sender_role: user.role === 'Patient' ? 'System' : user.role,
+    sender_name: user.name,
+    body: `Your waiting allowance has been extended by +${parsed.data.minutes} min (${parsed.data.reason}).`,
+    simulated: true,
+    created_at: new Date().toISOString(),
+  });
+  recordAudit(user, `Extended waiting allowance for token ${token.token_number} by +${parsed.data.minutes}m`, 'QueueToken', token.id);
+
+  res.json({ success: true, data: formatToken(token, true) });
+});
+
+app.get('/api/v1/queues/departments/:id', (req, res) => {
+  sweepExpiredCalledTokens();
+  const dept = departments.find((d) => d.id === req.params.id);
+  if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
+  const deptTokens = tokens.filter((t) => t.department_id === dept.id);
+  const active = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const called = deptTokens.filter((t) => t.queue_status === 'Called');
+  const inConsult = deptTokens.filter((t) => t.queue_status === 'In Consultation');
+
+  res.json({
+    success: true,
+    data: {
+      department: getDeptSummary(dept),
+      in_consultation: inConsult.map((t) => formatToken(t, false)),
+      called: called.map((t) => formatToken(t, false)),
+      waiting: active.map((t) => formatToken(t, false)),
+    },
+  });
+});
+
+app.get('/api/v1/display', (_req, res) => {
+  sweepExpiredCalledTokens();
+  const cards = departments
+    .filter((d) => d.is_active)
+    .map((dept) => {
+      const deptTokens = tokens.filter((t) => t.department_id === dept.id);
+      const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
+      const calledList = deptTokens.filter((t) => t.queue_status === 'Called');
+      const waitingList = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+      const serving = inConsult ?? calledList[0] ?? null;
+      const nextTok = inConsult ? (calledList[0] ?? waitingList[0] ?? null) : (waitingList[0] ?? null);
+      return {
+        department_id: dept.id,
+        department_name: dept.name,
+        department_code: dept.code,
+        floor_room: dept.floor_room,
+        currently_serving: serving
+          ? {
+              token_number: serving.token_number,
+              queue_status: serving.queue_status,
+              priority: serving.priority,
+            }
+          : null,
+        next_token: nextTok
+          ? {
+              token_number: nextTok.token_number,
+              priority: nextTok.priority,
+            }
+          : null,
+        called_tokens: calledList
+          .filter((t) => t.id !== serving?.id)
+          .map((t) => ({ token_number: t.token_number, priority: t.priority })),
+        upcoming_tokens: waitingList
+          .filter((t) => t.id !== nextTok?.id)
+          .slice(0, 4)
+          .map((t) => ({ token_number: t.token_number, priority: t.priority })),
+        waiting_count: waitingList.length,
+        estimated_wait_mins: waitingList.length * dept.avg_consultation_mins,
+      };
+    });
+
+  res.json({
+    success: true,
+    data: {
+      hospital_name: HOSPITAL.name,
+      updated_at: new Date().toISOString(),
+      departments: cards,
+    },
+  });
+});
+
+const statusUpdateSchema = z.object({
+  queue_status: z.enum(['Waiting', 'Called', 'In Consultation', 'Completed', 'Skipped', 'Cancelled', 'No Show']).optional(),
+  priority: z.enum(['Standard', 'Emergency']).optional(),
+  priority_note: z.string().max(200).optional(),
+  note: z.string().max(200).optional(),
+});
+
+app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const token = tokens.find((t) => t.id === req.params.id);
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
+  const user = req.user!;
+  if (user.role === 'Doctor' && user.department_id !== token.department_id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only manage tokens in their assigned department.');
+  }
+
+  const parsed = statusUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid status update payload.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const prevStatus = token.queue_status;
+
+  if (parsed.data.priority && parsed.data.priority !== token.priority) {
+    token.priority = parsed.data.priority;
+    token.priority_note = parsed.data.priority_note || (parsed.data.priority === 'Emergency' ? 'Authorized triage escalation' : undefined);
+    recordAudit(
+      user,
+      `Set token ${token.token_number} priority to ${token.priority}${token.priority_note ? ` (${token.priority_note})` : ''}`,
+      'QueueToken',
+      token.id,
+    );
+  }
+
+  if (parsed.data.queue_status && parsed.data.queue_status !== token.queue_status) {
+    const nextStatus: TokenStatus = parsed.data.queue_status;
+    token.queue_status = nextStatus;
+    if (parsed.data.note) token.status_reason = parsed.data.note;
+
+    if (nextStatus === 'Called') {
+      token.called_at = nowIso;
+      token.grace_expires_at = new Date(Date.now() + queueSettings.grace_period_seconds * 1000).toISOString();
+      token.extension_minutes = 0;
+      token.extension_reason = null;
+      token.extended_by_name = null;
+      queueMessages.push({
+        id: nextId('msg'),
+        token_id: token.id,
+        sender_role: user.role === 'Patient' ? 'System' : user.role,
+        sender_name: user.name,
+        body: `Your token ${token.token_number} has been called. Please proceed within ${Math.round(queueSettings.grace_period_seconds / 60 * 10) / 10} minute(s) or reply if on your way.`,
+        simulated: true,
+        created_at: nowIso,
+      });
+    } else if (nextStatus === 'In Consultation') {
+      if (!token.called_at) token.called_at = nowIso;
+      token.grace_expires_at = null;
+      token.consultation_started_at = nowIso;
+    } else if (nextStatus === 'Completed' || nextStatus === 'Cancelled' || nextStatus === 'No Show' || nextStatus === 'Skipped') {
+      token.grace_expires_at = null;
+      token.completed_at = nowIso;
+    } else if (nextStatus === 'Waiting') {
+      token.grace_expires_at = null;
+      token.completed_at = null;
+    }
+
+    statusHistory.push({
+      id: nextId('hist'),
+      token_id: token.id,
+      previous_status: prevStatus,
+      new_status: nextStatus,
+      changed_by_name: `${user.name} (${user.role})`,
+      note: parsed.data.note,
+      changed_at: nowIso,
+    });
+    recordAudit(user, `Updated token ${token.token_number} from ${prevStatus} to ${nextStatus}`, 'QueueToken', token.id);
+  }
+
+  res.json({ success: true, data: formatToken(token, true) });
+});
+
+app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const user = req.user!;
+  const dept = departments.find((d) => d.id === req.params.id);
+  if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
+  if (user.role === 'Doctor' && user.department_id !== dept.id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'You can only call patients in your assigned department.');
+  }
+
+  const waiting = sortWaitingTokens(
+    tokens.filter((t) => t.department_id === dept.id && t.queue_status === 'Waiting'),
+  );
+  if (waiting.length === 0) {
+    return apiError(res, 409, 'QUEUE_EMPTY', `No waiting tokens in ${dept.name}.`);
+  }
+
+  const nextToken = waiting[0];
+  const prevStatus = nextToken.queue_status;
+  const nowIso = new Date().toISOString();
+  nextToken.queue_status = 'Called';
+  nextToken.called_at = nowIso;
+  nextToken.grace_expires_at = new Date(Date.now() + queueSettings.grace_period_seconds * 1000).toISOString();
+  nextToken.extension_minutes = 0;
+  nextToken.extension_reason = null;
+  nextToken.extended_by_name = null;
+
+  statusHistory.push({
+    id: nextId('hist'),
+    token_id: nextToken.id,
+    previous_status: prevStatus,
+    new_status: 'Called',
+    changed_by_name: `${user.name} (${user.role})`,
+    note: `Called to ${dept.floor_room} (${queueSettings.grace_period_seconds}s grace timer started)`,
+    changed_at: nowIso,
+  });
+  queueMessages.push({
+    id: nextId('msg'),
+    token_id: nextToken.id,
+    sender_role: user.role === 'Patient' ? 'System' : user.role,
+    sender_name: user.name,
+    body: `Your token ${nextToken.token_number} has been called to ${dept.floor_room}. Are you available?`,
+    simulated: true,
+    created_at: nowIso,
+  });
+  recordAudit(user, `Called next token ${nextToken.token_number} in ${dept.name}`, 'QueueToken', nextToken.id);
+
+  res.json({ success: true, data: formatToken(nextToken, true) });
+});
+
+// =====================================================================
+// INDOOR HOSPITAL NAVIGATION (/api/v1/navigation)
+// =====================================================================
+app.get('/api/v1/navigation/locations', (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      floors: hospitalFloors,
+      locations: hospitalLocations,
+      edges: navigationEdges,
+    },
+  });
+});
+
+app.get('/api/v1/navigation/route', (req, res) => {
+  const fromCode = String(req.query.from ?? '').trim().toUpperCase();
+  const toCode = String(req.query.to ?? '').trim().toUpperCase();
+  const from = hospitalLocations.find((l) => l.code === fromCode);
+  const to = hospitalLocations.find((l) => l.code === toCode);
+  if (!from || !to) {
+    return apiError(res, 404, 'LOCATION_NOT_FOUND', 'Please select valid start and destination locations.');
+  }
+  if (from.code === to.code) {
+    return res.json({
+      success: true,
+      data: {
+        from,
+        to,
+        node_path: [from],
+        edges: [],
+        steps: [
+          {
+            step_number: 1,
+            code: from.code,
+            location_name: from.name,
+            floor_number: from.floor_number,
+            floor_label: from.floor_label,
+            instruction_en: `You are already at ${from.name}.`,
+            instruction_hi: `आप पहले से ${from.name} पर हैं।`,
+            distance_m: 0,
+          },
+        ],
+        total_distance_m: 0,
+        estimated_walk_mins: 0,
+        floor_changes: 0,
+      },
+    });
+  }
+
+  // Dijkstra shortest-path across the multi-floor graph
+  const adj = new Map<string, { to: string; weight: number; is_vertical?: boolean }[]>();
+  for (const loc of hospitalLocations) adj.set(loc.code, []);
+  for (const e of navigationEdges) {
+    adj.get(e.from_code)?.push({ to: e.to_code, weight: e.weight, is_vertical: e.is_vertical });
+    adj.get(e.to_code)?.push({ to: e.from_code, weight: e.weight, is_vertical: e.is_vertical });
+  }
+
+  const dist = new Map<string, number>();
+  const prev = new Map<string, string | null>();
+  const unvisited = new Set<string>(hospitalLocations.map((l) => l.code));
+  for (const code of unvisited) {
+    dist.set(code, Infinity);
+    prev.set(code, null);
+  }
+  dist.set(from.code, 0);
+
+  while (unvisited.size > 0) {
+    let u: string | null = null;
+    let minD = Infinity;
+    for (const code of unvisited) {
+      const d = dist.get(code) ?? Infinity;
+      if (d < minD) {
+        minD = d;
+        u = code;
+      }
+    }
+    if (!u || minD === Infinity || u === to.code) break;
+    unvisited.delete(u);
+
+    for (const edge of adj.get(u) ?? []) {
+      if (!unvisited.has(edge.to)) continue;
+      const alt = minD + edge.weight;
+      if (alt < (dist.get(edge.to) ?? Infinity)) {
+        dist.set(edge.to, alt);
+        prev.set(edge.to, u);
+      }
+    }
+  }
+
+  const codePath: string[] = [];
+  let curr: string | null = to.code;
+  while (curr) {
+    codePath.unshift(curr);
+    curr = prev.get(curr) ?? null;
+  }
+
+  if (codePath.length === 0 || codePath[0] !== from.code) {
+    return apiError(res, 404, 'ROUTE_NOT_FOUND', 'No indoor path found between those locations.');
+  }
+
+  const nodePath = codePath
+    .map((c) => hospitalLocations.find((l) => l.code === c)!)
+    .filter(Boolean);
+
+  const routeEdges = [];
+  const steps = [];
+  let totalDist = 0;
+  let floorChanges = 0;
+
+  for (let i = 0; i < nodePath.length; i += 1) {
+    const node = nodePath[i];
+    const next = nodePath[i + 1];
+    if (i === 0) {
+      steps.push({
+        step_number: 1,
+        code: node.code,
+        location_name: node.name,
+        floor_number: node.floor_number,
+        floor_label: node.floor_label,
+        instruction_en: `Start from ${node.name} (${node.floor_label}).`,
+        instruction_hi: `${node.name} (${node.floor_label}) से शुरुआत करें।`,
+        distance_m: 0,
+      });
+    } else {
+      const prevNode = nodePath[i - 1];
+      const matchEdge = navigationEdges.find(
+        (e) =>
+          (e.from_code === prevNode.code && e.to_code === node.code) ||
+          (e.from_code === node.code && e.to_code === prevNode.code),
+      );
+      const w = matchEdge?.weight ?? 15;
+      totalDist += w;
+      routeEdges.push({
+        from_code: prevNode.code,
+        to_code: node.code,
+        weight: w,
+        floor_number: prevNode.floor_number === node.floor_number ? node.floor_number : prevNode.floor_number,
+        is_vertical: prevNode.floor_number !== node.floor_number,
+      });
+
+      const isFinal = !next;
+      if (prevNode.floor_number !== node.floor_number) {
+        floorChanges += 1;
+        const verb = node.code.startsWith('LFT') ? 'Take the lift' : 'Take the stairs';
+        const verbHi = node.code.startsWith('LFT') ? 'लिफ्ट से' : 'सीढ़ियों से';
+        steps.push({
+          step_number: steps.length + 1,
+          code: node.code,
+          location_name: node.name,
+          floor_number: node.floor_number,
+          floor_label: node.floor_label,
+          instruction_en: `${verb} to ${node.floor_label} (${node.name}).`,
+          instruction_hi: `${verbHi} ${node.floor_label} (${node.name}) पर जाएं।`,
+          distance_m: w,
+        });
+      } else if (isFinal) {
+        steps.push({
+          step_number: steps.length + 1,
+          code: node.code,
+          location_name: node.name,
+          floor_number: node.floor_number,
+          floor_label: node.floor_label,
+          instruction_en: `Walk ${w}m straight and you have reached ${node.name}.`,
+          instruction_hi: `${w} मीटर सीधे चलें — आप ${node.name} पर पहुंच गए हैं।`,
+          distance_m: w,
+        });
+      } else {
+        const dx = node.x - prevNode.x;
+        const dy = node.y - prevNode.y;
+        const dirEn = Math.abs(dx) > Math.abs(dy)
+          ? dx > 0 ? 'right' : 'left'
+          : dy > 0 ? 'forward' : 'straight ahead';
+        const dirHi = Math.abs(dx) > Math.abs(dy)
+          ? dx > 0 ? 'दाईं ओर' : 'बाईं ओर'
+          : 'सीधे';
+        steps.push({
+          step_number: steps.length + 1,
+          code: node.code,
+          location_name: node.name,
+          floor_number: node.floor_number,
+          floor_label: node.floor_label,
+          instruction_en: `Proceed ${dirEn} (${w}m) towards ${node.name}.`,
+          instruction_hi: `${node.name} की तरफ ${dirHi} (${w} मीटर) चलें।`,
+          distance_m: w,
+        });
+      }
+    }
+  }
+
+  res.json({
+    success: true,
+    data: {
+      from,
+      to,
+      node_path: nodePath,
+      edges: routeEdges,
+      steps,
+      total_distance_m: totalDist,
+      estimated_walk_mins: Math.max(1, Math.ceil(totalDist / 45) + floorChanges),
+      floor_changes: floorChanges,
+    },
+  });
+});
+
+// =====================================================================
+// STAFF APIs (/api/v1/staff)
+// =====================================================================
+app.get('/api/v1/staff/me', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  res.json({ success: true, data: sanitizeUser(req.user!) });
+});
+
+app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const user = req.user!;
+  const requestedDeptId = req.query.department_id ? String(req.query.department_id) : null;
+  const scopedDeptId = user.role === 'Doctor' ? user.department_id : requestedDeptId;
+
+  const list = scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens;
+  const active = sortWaitingTokens(list.filter((t) => t.queue_status === 'Waiting'));
+  const called = list.filter((t) => t.queue_status === 'Called');
+  const inConsultation = list.filter((t) => t.queue_status === 'In Consultation');
+  const finished = list
+    .filter((t) => ['Completed', 'Skipped', 'Cancelled', 'No Show'].includes(t.queue_status))
+    .sort((a, b) => new Date(b.completed_at ?? b.issued_at).getTime() - new Date(a.completed_at ?? a.issued_at).getTime());
+
+  const assignedDepartment = scopedDeptId ? departments.find((d) => d.id === scopedDeptId) : null;
+
+  res.json({
+    success: true,
+    data: {
+      department: assignedDepartment ? getDeptSummary(assignedDepartment) : null,
+      grace_settings: queueSettings,
+      in_consultation: inConsultation.map((t) => formatToken(t, true)),
+      called: called.map((t) => formatToken(t, true)),
+      waiting: active.map((t) => formatToken(t, true)),
+      completed: finished.map((t) => formatToken(t, true)),
+    },
+  });
+});
+
+// =====================================================================
+// ADMIN APIs (/api/v1/admin)
+// =====================================================================
+app.get('/api/v1/admin/dashboard', requireRoles('Admin'), (_req, res) => {
+  sweepExpiredCalledTokens();
+  res.json({
+    success: true,
+    data: {
+      hospital: HOSPITAL,
+      total_departments: departments.length,
+      active_departments: departments.filter((d) => d.is_active).length,
+      total_staff: users.length,
+      active_staff: users.filter((u) => u.is_active).length,
+      total_tokens: tokens.length,
+      active_tokens: tokens.filter((t) => t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation').length,
+      recent_audits: auditLogs.slice(0, 12),
+    },
+  });
+});
+
+app.get('/api/v1/admin/staff', requireRoles('Admin'), (_req, res) => {
+  const list = users.map((u) => ({
+    ...sanitizeUser(u),
+    user_id: u.id,
+    created_at: u.created_at,
+  }));
+  res.json({ success: true, data: list });
+});
+
+const createStaffSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().email(),
+  password: z.string().min(6).max(64),
+  role: z.enum(['Receptionist', 'Doctor', 'Admin']),
+  designation: z.string().trim().min(2).max(80),
+  department_id: z.string().nullable().optional(),
+});
+
+app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const parsed = createStaffSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please provide valid staff details (password min 6 characters).');
+  }
+  const email = parsed.data.email.toLowerCase();
+  if (users.some((u) => u.email === email)) {
+    return apiError(res, 409, 'EMAIL_EXISTS', 'A staff account with this email already exists.');
+  }
+  if (parsed.data.role === 'Doctor' && !parsed.data.department_id) {
+    return apiError(res, 400, 'DEPARTMENT_REQUIRED', 'Doctors must be assigned to a department.');
+  }
+  const { salt, hash } = hashPassword(parsed.data.password);
+  const newUser: StoredUser = {
+    id: nextId('usr'),
+    name: parsed.data.name,
+    email,
+    password_salt: salt,
+    password_hash: hash,
+    role: parsed.data.role,
+    designation: parsed.data.designation,
+    department_id: parsed.data.role === 'Doctor' ? parsed.data.department_id ?? null : null,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  };
+  users.push(newUser);
+  recordAudit(req.user!, `Added staff account ${newUser.name} (${newUser.role})`, 'Staff', newUser.id);
+  res.status(201).json({ success: true, data: { ...sanitizeUser(newUser), user_id: newUser.id, created_at: newUser.created_at } });
+});
+
+const patchStaffSchema = z.object({
+  department_id: z.string().nullable().optional(),
+  designation: z.string().trim().min(2).max(80).optional(),
+  is_active: z.boolean().optional(),
+});
+
+app.patch('/api/v1/admin/staff/:id', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const target = users.find((u) => u.id === req.params.id);
+  if (!target) return apiError(res, 404, 'NOT_FOUND', 'Staff record not found.');
+  const parsed = patchStaffSchema.safeParse(req.body);
+  if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid staff update payload.');
+  if (parsed.data.department_id !== undefined) target.department_id = parsed.data.department_id;
+  if (parsed.data.designation !== undefined) target.designation = parsed.data.designation;
+  if (parsed.data.is_active !== undefined) target.is_active = parsed.data.is_active;
+  recordAudit(req.user!, `Updated staff record for ${target.name}`, 'Staff', target.id);
+  res.json({ success: true, data: { ...sanitizeUser(target), user_id: target.id, created_at: target.created_at } });
+});
+
+app.get('/api/v1/admin/departments', requireRoles('Admin'), (_req, res) => {
+  res.json({ success: true, data: departments.map(getDeptSummary) });
+});
+
+const createDeptSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  code: z.string().trim().min(1).max(4).transform((s) => s.toUpperCase()),
+  floor_room: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(4).max(240),
+  avg_consultation_mins: z.coerce.number().int().min(3).max(60),
+});
+
+app.post('/api/v1/admin/departments', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const parsed = createDeptSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please fill out all department fields properly.');
+  }
+  if (departments.some((d) => d.code === parsed.data.code)) {
+    return apiError(res, 409, 'CODE_EXISTS', `Department code "${parsed.data.code}" is already in use.`);
+  }
+  const dept: StoredDepartment = {
+    id: nextId('dept'),
+    hospital_id: HOSPITAL.id,
+    name: parsed.data.name,
+    code: parsed.data.code,
+    floor_room: parsed.data.floor_room,
+    location_code: 'REC-01',
+    description: parsed.data.description,
+    avg_consultation_mins: parsed.data.avg_consultation_mins,
+    is_active: true,
+    last_token_seq: 0,
+  };
+  departments.push(dept);
+  recordAudit(req.user!, `Created department ${dept.name} (${dept.code})`, 'Department', dept.id);
+  res.status(201).json({ success: true, data: getDeptSummary(dept) });
+});
+
+const patchDeptSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  floor_room: z.string().trim().min(2).max(80).optional(),
+  avg_consultation_mins: z.coerce.number().int().min(3).max(60).optional(),
+  is_active: z.boolean().optional(),
+});
+
+app.patch('/api/v1/admin/departments/:id', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const dept = departments.find((d) => d.id === req.params.id);
+  if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
+  const parsed = patchDeptSchema.safeParse(req.body);
+  if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid department update values.');
+  if (parsed.data.name !== undefined) dept.name = parsed.data.name;
+  if (parsed.data.floor_room !== undefined) dept.floor_room = parsed.data.floor_room;
+  if (parsed.data.avg_consultation_mins !== undefined) dept.avg_consultation_mins = parsed.data.avg_consultation_mins;
+  if (parsed.data.is_active !== undefined) dept.is_active = parsed.data.is_active;
+  recordAudit(req.user!, `Updated department ${dept.name}`, 'Department', dept.id);
+  res.json({ success: true, data: getDeptSummary(dept) });
+});
+
+app.get('/api/v1/admin/locations', requireRoles('Admin'), (_req, res) => {
+  res.json({ success: true, data: hospitalLocations });
+});
+
+const createLocationSchema = z.object({
+  code: z.string().trim().min(3).max(10).transform((s) => s.toUpperCase()),
+  name: z.string().trim().min(2).max(80),
+  category: z.enum(['Entrance', 'Department', 'Diagnostics', 'Emergency', 'Amenity', 'Transit', 'Ward']),
+  floor_number: z.coerce.number().int().min(0).max(2),
+  description: z.string().trim().min(4).max(200),
+});
+
+app.post('/api/v1/admin/locations', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const parsed = createLocationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please enter valid facility details.');
+  }
+  if (hospitalLocations.some((l) => l.code === parsed.data.code)) {
+    return apiError(res, 409, 'CODE_EXISTS', `Location code "${parsed.data.code}" already exists.`);
+  }
+  const floor = hospitalFloors.find((f) => f.floor_number === parsed.data.floor_number)!;
+  const newLoc: StoredLocation = {
+    code: parsed.data.code,
+    name: parsed.data.name,
+    category: parsed.data.category,
+    floor_number: parsed.data.floor_number,
+    floor_label: floor.label,
+    x: 330,
+    y: 285,
+    description: parsed.data.description,
+    is_accessible: true,
+  };
+  hospitalLocations.push(newLoc);
+  const anchor = parsed.data.floor_number === 0 ? 'LFT-01' : parsed.data.floor_number === 1 ? 'LFT-02' : 'LFT-03';
+  navigationEdges.push({ from_code: anchor, to_code: newLoc.code, weight: 16 });
+  recordAudit(req.user!, `Added hospital facility ${newLoc.name} (${newLoc.code})`, 'Location', newLoc.code);
+  res.status(201).json({ success: true, data: newLoc });
+});
+
+app.get('/api/v1/admin/audit-logs', requireRoles('Admin'), (_req, res) => {
+  res.json({ success: true, data: auditLogs.slice(0, 60) });
+});
+
+// =====================================================================
+// ANALYTICS APIs (/api/v1/analytics)
+// =====================================================================
+app.get('/api/v1/analytics/overview', requireRoles('Admin', 'Doctor', 'Receptionist'), (req: AuthedRequest, res) => {
+  sweepExpiredCalledTokens();
+  const scoped =
+    req.user!.role === 'Doctor'
+      ? tokens.filter((t) => t.department_id === req.user!.department_id)
+      : tokens;
+
+  const noShows = scoped.filter((t) => t.queue_status === 'No Show').length;
+  const skipped = scoped.filter((t) => t.queue_status === 'Skipped').length;
+  const cancelled = scoped.filter((t) => t.queue_status === 'Cancelled').length;
+
+  res.json({
+    success: true,
+    data: {
+      is_demo_data: true,
+      total_registrations_today: scoped.length,
+      active_tokens: scoped.filter((t) => t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation').length,
+      waiting_tokens: scoped.filter((t) => t.queue_status === 'Waiting').length,
+      completed_consultations: scoped.filter((t) => t.queue_status === 'Completed').length,
+      skipped_tokens: skipped,
+      no_show_tokens: noShows,
+      cancelled_or_no_show: noShows + cancelled,
+      avg_wait_mins: computeAvgWaitMins(scoped),
+      avg_consultation_mins: computeAvgConsultMins(scoped),
+    },
+  });
+});
+
+app.get('/api/v1/analytics/departments', requireRoles('Admin', 'Receptionist'), (_req, res) => {
+  sweepExpiredCalledTokens();
+  const rows = departments.map((d) => {
+    const dt = tokens.filter((t) => t.department_id === d.id);
+    const noShows = dt.filter((t) => t.queue_status === 'No Show').length;
+    const cancelled = dt.filter((t) => t.queue_status === 'Cancelled').length;
+    return {
+      department_id: d.id,
+      department_name: d.name,
+      department_code: d.code,
+      total_registered: dt.length,
+      active_tokens: dt.filter((t) => t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation').length,
+      waiting_tokens: dt.filter((t) => t.queue_status === 'Waiting').length,
+      completed_consultations: dt.filter((t) => t.queue_status === 'Completed').length,
+      no_show_tokens: noShows,
+      cancelled_or_no_show: noShows + cancelled,
+      avg_wait_mins: computeAvgWaitMins(dt),
+      avg_consultation_mins: computeAvgConsultMins(dt) || d.avg_consultation_mins,
+    };
+  });
+  res.json({ success: true, data: rows });
+});
+
+app.get('/api/v1/analytics/patient-flow', requireRoles('Admin', 'Receptionist', 'Doctor'), (_req, res) => {
+  const liveTotal = tokens.length;
+  const liveCompleted = tokens.filter((t) => t.queue_status === 'Completed').length;
+  const hourly = [
+    ...historicalHourlyFlow,
+    {
+      hour: 'Now',
+      registrations: Math.max(8, liveTotal - 10),
+      completed: Math.max(4, liveCompleted),
+      avg_wait_mins: computeAvgWaitMins(tokens) || 12,
+    },
+  ];
+  res.json({
+    success: true,
+    data: {
+      is_demo_data: true,
+      hourly,
+      daily: historicalWeeklyFlow,
+    },
+  });
+});
+
+app.use('/api', (_req, res) => {
+  apiError(res, 404, 'API_NOT_FOUND', 'API endpoint not found.');
+});
+
+// =====================================================================
+// FRONTEND SERVING
+// =====================================================================
+async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist/index.html'));
+
+  if (isProd) {
+    app.use(express.static(path.resolve('dist')));
+    app.use((_req, res) => {
+      res.sendFile(path.resolve('dist/index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`API Line Breaker server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

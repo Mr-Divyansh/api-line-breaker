@@ -1,0 +1,198 @@
+import { useState, useEffect, useCallback } from 'react';
+import { apiRequest, getStoredToken, setStoredToken } from './lib/api';
+import type { AppView } from './lib/format';
+import type { AuthUser, Department } from './types';
+import { PublicHeader } from './components/PublicHeader';
+import { HomeView } from './components/HomeView';
+import { RegisterTokenView } from './components/RegisterTokenView';
+import { TrackTokenView } from './components/TrackTokenView';
+import { FindPlaceView } from './components/FindPlaceView';
+import { EmergencyView } from './components/EmergencyView';
+import { DisplayScreenView } from './components/DisplayScreenView';
+import { StaffLoginView } from './components/StaffLoginView';
+import { WorkspaceShell } from './components/WorkspaceShell';
+import { ReceptionDashboard } from './components/ReceptionDashboard';
+import { DoctorDashboard } from './components/DoctorDashboard';
+import { AdminDashboard } from './components/AdminDashboard';
+
+export default function App() {
+  const [view, setView] = useState<AppView>('home');
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [selectedDeptForRegister, setSelectedDeptForRegister] = useState<string | null>(null);
+  const [trackTokenParam, setTrackTokenParam] = useState<string | null>(null);
+  const [routeFromCode, setRouteFromCode] = useState<string | null>('ENT-01');
+  const [routeToCode, setRouteToCode] = useState<string | null>('RAD-02');
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      const data = await apiRequest<Department[]>('/departments');
+      setDepartments(data);
+    } catch {
+      // ignore transient network error
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDepartments();
+    const poll = setInterval(loadDepartments, 8000);
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tokenQ = params.get('token');
+      const actionQ = params.get('action');
+      const deptQ = params.get('dept');
+      if (tokenQ) {
+        setTrackTokenParam(tokenQ);
+        setView('track');
+      } else if (actionQ === 'register') {
+        if (deptQ) setSelectedDeptForRegister(deptQ);
+        setView('register');
+      } else if (actionQ === 'find-place') {
+        setView('find-place');
+      } else if (actionQ === 'emergency') {
+        setView('emergency');
+      }
+    }
+
+    if (getStoredToken()) {
+      apiRequest<AuthUser>('/auth/me')
+        .then((u) => setUser(u))
+        .catch(() => setStoredToken(null));
+    }
+
+    return () => clearInterval(poll);
+  }, [loadDepartments]);
+
+  const navigate = (nextView: AppView, anchor?: string) => {
+    if (nextView === 'home' && anchor) {
+      setView('home');
+      setTimeout(() => {
+        document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+      return;
+    }
+    setView(nextView);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const openIndoorRoute = (fromCode: string, toCode: string) => {
+    setRouteFromCode(fromCode);
+    setRouteToCode(toCode);
+    navigate('find-place');
+  };
+
+  const handleLoginSuccess = (authedUser: AuthUser) => {
+    setUser(authedUser);
+    if (authedUser.role === 'Admin') setView('admin');
+    else if (authedUser.role === 'Doctor') setView('doctor');
+    else setView('reception');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiRequest('/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setStoredToken(null);
+    setUser(null);
+    setView('home');
+  };
+
+  if (view === 'display') {
+    return (
+      <DisplayScreenView
+        onExit={() =>
+          navigate(
+            user
+              ? user.role === 'Admin'
+                ? 'admin'
+                : user.role === 'Doctor'
+                  ? 'doctor'
+                  : 'reception'
+              : 'home',
+          )
+        }
+      />
+    );
+  }
+
+  const isWorkspaceView = view === 'reception' || view === 'doctor' || view === 'admin';
+  if (isWorkspaceView && user) {
+    return (
+      <WorkspaceShell
+        user={user}
+        currentView={view}
+        onNavigate={(v) => navigate(v)}
+        onLogout={handleLogout}
+      >
+        {view === 'reception' && (user.role === 'Receptionist' || user.role === 'Admin') && (
+          <ReceptionDashboard
+            departments={departments}
+            onRefreshDepartments={loadDepartments}
+          />
+        )}
+        {view === 'doctor' && (user.role === 'Doctor' || user.role === 'Admin') && (
+          <DoctorDashboard
+            user={user}
+            departments={departments}
+            onRefreshDepartments={loadDepartments}
+          />
+        )}
+        {view === 'admin' && user.role === 'Admin' && (
+          <AdminDashboard onRefreshDepartments={loadDepartments} />
+        )}
+      </WorkspaceShell>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+      <PublicHeader currentView={view} user={user} onNavigate={navigate} />
+      <main className="flex-1">
+        {view === 'home' && (
+          <HomeView
+            departments={departments}
+            onNavigate={navigate}
+            onSelectDeptForRegister={(deptId) => {
+              setSelectedDeptForRegister(deptId);
+              navigate('register');
+            }}
+          />
+        )}
+        {view === 'register' && (
+          <RegisterTokenView
+            departments={departments}
+            initialDepartmentId={selectedDeptForRegister}
+            onTrackToken={(tokenNo) => {
+              setTrackTokenParam(tokenNo);
+              navigate('track');
+            }}
+            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+            onBackHome={() => navigate('home')}
+            onRefreshDepartments={loadDepartments}
+          />
+        )}
+        {view === 'track' && (
+          <TrackTokenView
+            initialToken={trackTokenParam}
+            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+          />
+        )}
+        {view === 'find-place' && (
+          <FindPlaceView initialFromCode={routeFromCode} initialToCode={routeToCode} />
+        )}
+        {view === 'emergency' && <EmergencyView onOpenRoute={openIndoorRoute} />}
+        {(view === 'login' || (isWorkspaceView && !user)) && (
+          <StaffLoginView
+            onLoginSuccess={handleLoginSuccess}
+            onBackHome={() => navigate('home')}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
