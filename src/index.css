@@ -211,6 +211,72 @@
   animation: alb-siren-pulse 2.2s ease-in-out 1.1s infinite;
 }
 
+@keyframes alb-floor-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes alb-popup-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes alb-beacon-ring {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.72;
+  }
+  80% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+}
+
+@keyframes alb-dest-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4.5px, 0);
+  }
+}
+
+.alb-floor-enter {
+  animation: alb-floor-enter 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alb-popup-enter {
+  animation: alb-popup-enter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alb-beacon-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: alb-beacon-ring 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.alb-dest-float {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: alb-dest-float 2.6s ease-in-out infinite;
+}
+
 @media (max-width: 1023px) {
   .alb-timeline-progress {
     transform-origin: top center;
@@ -228,7 +294,11 @@
   .alb-view-enter,
   .alb-float-slow,
   .alb-siren-red,
-  .alb-siren-blue {
+  .alb-siren-blue,
+  .alb-floor-enter,
+  .alb-popup-enter,
+  .alb-beacon-ring,
+  .alb-dest-float {
     animation: none !important;
   }
   .alb-btn-press:hover,

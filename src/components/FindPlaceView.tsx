@@ -1,13 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Accessibility,
-  ArrowRight,
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
   CheckCircle2,
-  Compass,
+  CornerUpLeft,
+  CornerUpRight,
+  Flag,
+  Footprints,
   Loader2,
   LocateFixed,
   MapPin,
-  Maximize2,
+  MoveUp,
   Navigation,
   RotateCcw,
   Search,
@@ -16,10 +21,15 @@ import {
   Square,
   Volume2,
   VolumeX,
-  ZoomIn,
-  ZoomOut,
+  X,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
+import { HospitalFloorCanvas } from './map/HospitalFloorCanvas';
+import {
+  getCategoryStyle,
+  getStepDirectionKind,
+  type StepDirectionKind,
+} from './map/hospitalMapUtils';
 import type {
   HospitalFloor,
   HospitalLocation,
@@ -30,7 +40,13 @@ import type {
 interface LocationsResponse {
   floors: HospitalFloor[];
   locations: HospitalLocation[];
-  edges: { from_code: string; to_code: string; weight: number; is_vertical?: boolean; corridor_label?: string }[];
+  edges: {
+    from_code: string;
+    to_code: string;
+    weight: number;
+    is_vertical?: boolean;
+    corridor_label?: string;
+  }[];
   demo_map?: boolean;
 }
 
@@ -59,22 +75,25 @@ const QUICK_STARTS = [
 
 type GeoState = 'idle' | 'loading' | 'granted' | 'denied' | 'unavailable';
 
-function categoryAccent(cat: LocationCategory): string {
-  switch (cat) {
-    case 'Emergency':
-      return '#DC4545';
-    case 'Department':
-      return '#1769E0';
-    case 'Diagnostics':
-      return '#0284C7';
-    case 'Transit':
-      return '#123B66';
-    case 'Entrance':
-      return '#16A36A';
-    case 'Ward':
-      return '#4F46E5';
+function StepDirectionIcon({ kind, active }: { kind: StepDirectionKind; active: boolean }) {
+  const cls = active ? 'w-4 h-4 text-white' : 'w-4 h-4 text-[#102B56]';
+  switch (kind) {
+    case 'start':
+      return <LocateFixed className={cls} strokeWidth={2.2} />;
+    case 'arrive':
+      return <Flag className={cls} strokeWidth={2.2} />;
+    case 'left':
+      return <CornerUpLeft className={cls} strokeWidth={2.2} />;
+    case 'right':
+      return <CornerUpRight className={cls} strokeWidth={2.2} />;
+    case 'lift-up':
+    case 'stairs-up':
+      return <ArrowUp className={cls} strokeWidth={2.3} />;
+    case 'lift-down':
+    case 'stairs-down':
+      return <ArrowDown className={cls} strokeWidth={2.3} />;
     default:
-      return '#64748B';
+      return <MoveUp className={cls} strokeWidth={2.2} />;
   }
 }
 
@@ -87,20 +106,16 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
   const [category, setCategory] = useState<'All' | LocationCategory>('All');
   const [fromCode, setFromCode] = useState<string>(initialFromCode || 'ENT-01');
   const [toCode, setToCode] = useState<string>(initialToCode || 'RAD-02');
+  const [navigationActive, setNavigationActive] = useState(true);
   const [accessibleOnly, setAccessibleOnly] = useState(false);
   const [route, setRoute] = useState<NavigationRouteResult | null>(null);
   const [routeVersion, setRouteVersion] = useState(0);
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [selectedPopupCode, setSelectedPopupCode] = useState<string | null>(null);
 
-  // Get Location state
+  // Get Location state (never fabricates live indoor GPS)
   const [geoState, setGeoState] = useState<GeoState>('idle');
   const geoSupported = typeof navigator !== 'undefined' && 'geolocation' in navigator;
-
-  // Interactive Zoom & Pan state
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
   // Voice navigation state
   const [lang, setLang] = useState<'en' | 'hi'>('en');
@@ -125,14 +140,15 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
   const fetchRoute = useCallback(async (from: string, to: string, stepFree: boolean) => {
     setRouteError(null);
     try {
-      const qs = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${stepFree ? '&accessible=true' : ''}`;
+      const qs = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${
+        stepFree ? '&accessible=true' : ''
+      }`;
       const res = await apiRequest<NavigationRouteResult>(`/navigation/route?${qs}`);
       setRoute(res);
       setRouteVersion((v) => v + 1);
       setActiveFloor(res.from.floor_number);
       setCurrentStepIdx(0);
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
+      setNavigationActive(true);
     } catch (err) {
       setRoute(null);
       setRouteError(err instanceof ApiError ? err.message : 'Unable to compute indoor route.');
@@ -140,15 +156,21 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
   }, []);
 
   useEffect(() => {
-    if (initialFromCode) setFromCode(initialFromCode);
-    if (initialToCode) setToCode(initialToCode);
+    if (initialFromCode) {
+      setFromCode(initialFromCode);
+      setNavigationActive(true);
+    }
+    if (initialToCode) {
+      setToCode(initialToCode);
+      setNavigationActive(true);
+    }
   }, [initialFromCode, initialToCode]);
 
   useEffect(() => {
-    if (fromCode && toCode && locations.length > 0) {
+    if (navigationActive && fromCode && toCode && locations.length > 0) {
       fetchRoute(fromCode, toCode, accessibleOnly);
     }
-  }, [fromCode, toCode, accessibleOnly, locations.length, fetchRoute]);
+  }, [navigationActive, fromCode, toCode, accessibleOnly, locations.length, fetchRoute]);
 
   const stopVoice = useCallback(() => {
     if (stepTimerRef.current) {
@@ -212,6 +234,27 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
     speakStep(0, true);
   };
 
+  const handleStopAndResetNavigation = () => {
+    stopVoice();
+    setRoute(null);
+    setNavigationActive(false);
+    setSelectedPopupCode(null);
+    setCurrentStepIdx(0);
+    setRouteError(null);
+  };
+
+  const handleSetDestination = (code: string) => {
+    stopVoice();
+    setToCode(code);
+    setNavigationActive(true);
+  };
+
+  const handleSetStart = (code: string) => {
+    stopVoice();
+    setFromCode(code);
+    setNavigationActive(true);
+  };
+
   const handleGeoCheck = () => {
     if (!geoSupported) {
       setGeoState('unavailable');
@@ -219,46 +262,10 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
     }
     setGeoState('loading');
     navigator.geolocation.getCurrentPosition(
-      () => {
-        setGeoState('granted');
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoState('denied');
-        } else {
-          setGeoState('unavailable');
-        }
-      },
+      () => setGeoState('granted'),
+      (err) => setGeoState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable'),
       { timeout: 6000 },
     );
-  };
-
-  // Pan & Zoom handlers
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('g[data-node="true"]')) return;
-    setIsDragging(true);
-    dragStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !dragStartRef.current) return;
-    const dx = e.clientX - dragStartRef.current.x;
-    const dy = e.clientY - dragStartRef.current.y;
-    setPan({
-      x: Math.max(-260, Math.min(260, dragStartRef.current.panX + dx)),
-      y: Math.max(-180, Math.min(180, dragStartRef.current.panY + dy)),
-    });
-  };
-
-  const handlePointerUp = () => {
-    setIsDragging(false);
-    dragStartRef.current = null;
-  };
-
-  const handleResetView = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
   };
 
   const filteredLocations = locations.filter((loc) => {
@@ -275,587 +282,286 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
   });
 
   const startLocation = locations.find((l) => l.code === fromCode) ?? null;
-  const floorLocations = locations.filter((l) => l.floor_number === activeFloor);
-  const floorEdges = edges.filter((e) => {
-    const a = floorLocations.find((l) => l.code === e.from_code);
-    const b = floorLocations.find((l) => l.code === e.to_code);
-    return Boolean(a && b);
-  });
-
-  const activeRouteEdges = (route?.edges ?? []).filter((e) => !e.is_vertical && e.floor_number === activeFloor);
-  const routeNodeCodes = new Set((route?.node_path ?? []).map((n) => n.code));
-
-  const isRouteEdge = (a: string, b: string) =>
-    activeRouteEdges.some(
-      (e) =>
-        (e.from_code === a && e.to_code === b) || (e.from_code === b && e.to_code === a),
-    );
-
-  const traversedFloors = route?.floors_traversed ?? [];
+  const activeStep = route?.steps[currentStepIdx] ?? null;
+  const nextStep = route && currentStepIdx + 1 < route.steps.length ? route.steps[currentStepIdx + 1] : null;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
       {/* Page Title */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-[#1769E0] mb-1">
-            DEMO / SAMPLE INDOOR MAP · Multi-Floor Corridor Routing
+          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#1677F2] mb-1">
+            Interactive Indoor Wayfinding · Sample Hospital Map
           </p>
-          <h1 className="font-display text-3xl font-extrabold text-[#123B66]">
-            Find a Place
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1428] tracking-tight">
+            Hospital Department Navigation
           </h1>
-          <p className="mt-1 text-sm text-[#64748B] max-w-2xl">
-            Navigate between hospital departments, diagnostics, pharmacies, lifts, and emergency entrances with turn-by-turn English &amp; Hindi voice directions.
+          <p className="mt-1 text-sm text-[#475569] max-w-2xl">
+            Pick your starting landmark and destination to follow a live animated path across floors with optional English &amp; Hindi voice guidance.
           </p>
         </div>
       </div>
 
-      {/* REDESIGNED: Prominent "Where are you currently?" Get Location + Route Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-5 border-b border-slate-200">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#EAF3FF] text-[#1769E0] flex items-center justify-center shrink-0">
-              <LocateFixed className="w-5 h-5" strokeWidth={1.75} />
+      {/* Compact "Where are you currently?" Bar (Honest Geolocation + Quick Start) */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_8px_24px_rgba(11,20,40,0.05)] space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#EBF4FF] text-[#1677F2] flex items-center justify-center shrink-0">
+              <LocateFixed className="w-5 h-5" strokeWidth={2} />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#123B66]">
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#0B1428]">
                 Where are you currently?
               </h2>
               <p className="text-xs text-[#64748B] mt-0.5 max-w-xl leading-relaxed">
-                Standard phone GPS cannot pinpoint exact indoor hospital rooms. Confirm your location permission below or pick the nearest landmark sign.
+                Standard phone GPS cannot pinpoint exact indoor hospital rooms. Allow location check or choose your nearest landmark sign below.
               </p>
-              {startLocation && (
-                <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#16A36A]">
-                  <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
-                  Starting at {startLocation.name} ({startLocation.code}) · {startLocation.floor_label}
-                </p>
-              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {startLocation && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ECFEFF] text-[#0891B2] border border-[#A5F3FC] text-xs font-bold">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                {startLocation.name} · {startLocation.floor_label}
+              </span>
+            )}
             {geoSupported ? (
               <button
                 type="button"
                 onClick={handleGeoCheck}
                 disabled={geoState === 'loading'}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-70 transition-colors cursor-pointer"
+                className="alb-btn-press inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#102B56] rounded-xl hover:bg-[#0B1428] disabled:opacity-70 transition-colors cursor-pointer"
               >
                 {geoState === 'loading' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <LocateFixed className="w-4 h-4" strokeWidth={1.75} />
+                  <LocateFixed className="w-3.5 h-3.5 text-[#22D3EE]" />
                 )}
-                {geoState === 'loading' ? 'Checking Location...' : 'Use Current Location'}
+                {geoState === 'loading' ? 'Checking...' : 'Use Current Location'}
               </button>
             ) : (
-              <span className="text-xs text-[#64748B] bg-slate-100 px-3 py-2 rounded-lg">
-                Location services unavailable — pick manually
+              <span className="text-xs text-[#64748B] bg-slate-100 px-3 py-1.5 rounded-lg">
+                GPS unavailable — choose manually
               </span>
             )}
           </div>
         </div>
 
-        {/* Clean Location State Feedback */}
+        {/* Location Permission Feedback */}
         {geoState === 'granted' && (
-          <div className="p-3.5 rounded-xl bg-[#EAF3FF]/70 border border-[#1769E0]/25 text-xs text-[#123B66] flex flex-wrap items-center justify-between gap-2">
-            <span>
-              <strong>Location access allowed.</strong> Because indoor rooms share the same building coordinates, please select the exact entrance or landmark sign nearest to you below.
-            </span>
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#EBF4FF] border border-[#BFDBFE] text-xs text-[#102B56]">
+            <strong>Location access allowed.</strong> Because indoor rooms share the same building coordinates, please confirm the exact landmark nearest to you below.
           </div>
         )}
         {geoState === 'denied' && (
-          <div className="p-3.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-xs text-[#92400E]">
-            Location access was declined. No problem — simply tap your nearest starting point below to get full indoor directions.
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#9A3412]">
+            Location permission declined. Simply select your nearest entrance or landmark below for full indoor directions.
           </div>
         )}
         {geoState === 'unavailable' && (
-          <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-[#475569]">
-            We couldn&apos;t access your device location right now. Please select your starting point manually from the buttons or dropdown below.
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-[#475569]">
+            Unable to read device location right now. Please select your starting point manually below.
           </div>
         )}
 
-        {/* Quick Landmark Chips + From/To Pickers */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#64748B] mr-1">Quick start:</span>
-            {QUICK_STARTS.map((qs) => {
-              const active = fromCode === qs.code;
-              return (
-                <button
-                  key={qs.code}
-                  type="button"
-                  onClick={() => {
-                    stopVoice();
-                    setFromCode(qs.code);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#123B66] text-white border-[#123B66]'
-                      : 'bg-white text-[#123B66] border-slate-300 hover:bg-[#EAF3FF] hover:border-[#1769E0]/50'
+        {/* Quick Landmark Chips */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+          <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider mr-1">
+            Quick Start:
+          </span>
+          {QUICK_STARTS.map((qs) => {
+            const active = fromCode === qs.code;
+            return (
+              <button
+                key={qs.code}
+                type="button"
+                onClick={() => handleSetStart(qs.code)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#0B1428] text-white border-[#0B1428]'
+                    : 'bg-white text-[#102B56] border-slate-200 hover:bg-[#EBF4FF] hover:border-[#1677F2]/40'
+                }`}
+              >
+                {qs.label}{' '}
+                <span className="font-mono text-[10px] opacity-70 ml-0.5">{qs.code}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {routeError && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border border-[#F52235]/30 bg-[#FEF2F2] text-sm text-[#F52235] font-medium"
+        >
+          {routeError}
+        </div>
+      )}
+
+      {/* Main Navigation Stage: Google-Maps-Style Directions Card + Interactive Floor Map */}
+      <div className="grid xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT: Compact Modern Directions & Navigation Info Panel */}
+        <aside className="xl:col-span-4 bg-white border border-slate-200/90 rounded-2xl shadow-[0_14px_38px_rgba(11,20,40,0.08)] overflow-hidden flex flex-col">
+          {/* Directions Header + Accessible Switch */}
+          <div className="px-5 py-4 bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Navigation className="w-4 h-4 text-[#22D3EE]" strokeWidth={2.3} />
+                <h2 className="font-display text-base font-extrabold tracking-tight">
+                  Directions
+                </h2>
+              </div>
+
+              {/* Accessible Step-Free Toggle Switch */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={accessibleOnly}
+                onClick={() => setAccessibleOnly((v) => !v)}
+                className="inline-flex items-center gap-2 text-[11px] font-semibold text-white/90 cursor-pointer"
+                title="Prefer step-free lift routes only"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Accessibility className="w-3.5 h-3.5 text-[#22D3EE]" />
+                  Accessible
+                </span>
+                <span
+                  className={`relative w-8 h-4.5 rounded-full transition-colors ${
+                    accessibleOnly ? 'bg-[#1677F2]' : 'bg-white/25'
                   }`}
                 >
-                  {qs.label} <span className="font-mono opacity-75 ml-0.5">{qs.code}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid md:grid-cols-12 gap-4 items-end">
-            <div className="md:col-span-5">
-              <label htmlFor="nav-from" className="block text-xs font-semibold text-[#123B66] mb-1">
-                Starting Point
-              </label>
-              <select
-                id="nav-from"
-                value={fromCode}
-                onChange={(e) => {
-                  stopVoice();
-                  setFromCode(e.target.value);
-                }}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              >
-                {locations.map((loc) => (
-                  <option key={loc.code} value={loc.code}>
-                    {loc.name} ({loc.code}) · {loc.floor_label}
-                  </option>
-                ))}
-              </select>
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      accessibleOnly ? 'translate-x-3.5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
 
-            <div className="md:col-span-5">
-              <label htmlFor="nav-to" className="block text-xs font-semibold text-[#123B66] mb-1">
-                Destination
-              </label>
-              <select
-                id="nav-to"
-                value={toCode}
-                onChange={(e) => {
-                  stopVoice();
-                  setToCode(e.target.value);
-                }}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-[#172B4D] focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              >
-                {locations.map((loc) => (
-                  <option key={loc.code} value={loc.code}>
-                    {loc.name} ({loc.code}) · {loc.floor_label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* From -> To Visual Timeline Selectors */}
+            <div className="flex items-center gap-2.5">
+              <div className="flex flex-col items-center gap-1 py-2 shrink-0" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#22D3EE] ring-2 ring-[#22D3EE]/35" />
+                <span className="w-[1.5px] h-7 border-l border-dashed border-white/35" />
+                <MapPin className="w-3.5 h-3.5 text-[#FF8A1F]" strokeWidth={2.5} />
+              </div>
 
-            <div className="md:col-span-2 flex gap-2">
+              <div className="flex-1 min-w-0 space-y-2">
+                <select
+                  id="nav-from"
+                  aria-label="Starting Point"
+                  value={fromCode}
+                  onChange={(e) => handleSetStart(e.target.value)}
+                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-semibold bg-white/12 hover:bg-white/16 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#22D3EE] cursor-pointer"
+                >
+                  {locations.map((loc) => (
+                    <option key={loc.code} value={loc.code} className="text-[#0B1428]">
+                      {loc.name} ({loc.code}) · {loc.floor_label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  id="nav-to"
+                  aria-label="Destination"
+                  value={toCode}
+                  onChange={(e) => handleSetDestination(e.target.value)}
+                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-semibold bg-white/12 hover:bg-white/16 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#FF8A1F] cursor-pointer"
+                >
+                  {locations.map((loc) => (
+                    <option key={loc.code} value={loc.code} className="text-[#0B1428]">
+                      {loc.name} ({loc.code}) · {loc.floor_label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
                   stopVoice();
                   setFromCode(toCode);
                   setToCode(fromCode);
+                  setNavigationActive(true);
                 }}
-                className="w-full py-2.5 px-3 text-xs font-semibold text-[#123B66] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                aria-label="Swap starting point and destination"
+                title="Swap locations"
+                className="w-9 h-9 rounded-xl bg-white/12 hover:bg-white/22 border border-white/18 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
               >
-                Swap
-              </button>
-              <button
-                type="button"
-                onClick={() => setAccessibleOnly((v) => !v)}
-                aria-pressed={accessibleOnly}
-                title="Step-free lift route only"
-                className={`px-3 py-2.5 rounded-lg border transition-colors cursor-pointer ${
-                  accessibleOnly
-                    ? 'bg-[#1769E0] text-white border-[#1769E0]'
-                    : 'bg-white text-[#123B66] border-slate-300 hover:bg-[#EAF3FF]'
-                }`}
-              >
-                <Accessibility className="w-4 h-4" strokeWidth={1.75} />
+                <ArrowLeftRight className="w-4 h-4" />
               </button>
             </div>
           </div>
-        </div>
-      </div>
 
-      {routeError && (
-        <div role="alert" className="p-4 rounded-xl border border-[#DC4545]/30 bg-[#DC4545]/5 text-sm text-[#DC4545] font-medium">
-          {routeError}
-        </div>
-      )}
+          {/* Route Summary Metrics & Controls */}
+          {route ? (
+            <>
+              <div className="px-5 py-3.5 bg-[#F4F7FC] border-b border-slate-200/80 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-2xl font-extrabold text-[#0B1428] tabular-nums">
+                        {route.total_distance_m}m
+                      </span>
+                      <span className="text-xs font-bold text-[#1677F2]">
+                        ~{route.estimated_walk_mins} min walk
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-[#475569] mt-0.5">
+                      {route.floor_changes > 0
+                        ? `${route.floor_changes} floor change${route.floor_changes > 1 ? 's' : ''} via ${
+                            route.uses_lift ? 'Main Lift' : 'Stairs'
+                          }`
+                        : `Same floor (${route.from.floor_label})`}
+                    </p>
+                  </div>
 
-      {/* Main Layout: Spacious Interactive Map + Directory */}
-      <div className="grid xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-9 space-y-5">
-          {/* Interactive Indoor Floor Map */}
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-            {/* Floor Switcher & Map Toolbar */}
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFC]">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-1 bg-slate-200/75 rounded-lg">
-                  {floors.map((fl) => {
-                    const hasRoute = traversedFloors.includes(fl.floor_number);
-                    const active = activeFloor === fl.floor_number;
-                    return (
-                      <button
-                        key={fl.floor_number}
-                        type="button"
-                        onClick={() => setActiveFloor(fl.floor_number)}
-                        className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-white text-[#123B66] shadow-xs'
-                            : 'text-[#64748B] hover:text-[#123B66]'
-                        }`}
-                      >
-                        {fl.label}
-                        {hasRoute && (
-                          <span
-                            aria-label="Route passes through this floor"
-                            className={`ml-1.5 inline-block w-1.5 h-1.5 rounded-full align-middle ${
-                              active ? 'bg-[#1769E0]' : 'bg-[#16A36A]'
-                            }`}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    onClick={handleStopAndResetNavigation}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#F52235] bg-white border border-red-200 hover:bg-[#FEF2F2] transition-colors cursor-pointer shrink-0"
+                    title="Stop and clear navigation"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Stop
+                  </button>
                 </div>
-                {accessibleOnly && (
-                  <span className="text-[11px] font-semibold text-[#1769E0]">
-                    Step-free (Lift only)
-                  </span>
+
+                {/* Current Step & Next Direction Summary */}
+                {activeStep && (
+                  <div className="rounded-xl bg-white border border-slate-200 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1677F2]">
+                      <span>
+                        Current Step ({currentStepIdx + 1}/{route.steps.length})
+                      </span>
+                      <span className="font-mono text-[#64748B]">{activeStep.floor_label}</span>
+                    </div>
+                    <p className="text-xs font-semibold text-[#0B1428] leading-snug">
+                      {lang === 'hi' ? activeStep.instruction_hi : activeStep.instruction_en}
+                    </p>
+                    {nextStep && (
+                      <p className="text-[11px] text-[#64748B] pt-1 border-t border-slate-100 truncate">
+                        <strong className="text-[#334155]">Next:</strong>{' '}
+                        {lang === 'hi' ? nextStep.instruction_hi : nextStep.instruction_en}
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
-
-              {/* Zoom Controls */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.max(0.85, Number((z - 0.2).toFixed(2))))}
-                  aria-label="Zoom out"
-                  className="p-2 rounded-lg border border-slate-300 bg-white text-[#123B66] hover:bg-[#EAF3FF] cursor-pointer"
-                >
-                  <ZoomOut className="w-4 h-4" strokeWidth={1.75} />
-                </button>
-                <span className="font-mono text-xs font-semibold text-[#64748B] w-11 text-center tabular-nums">
-                  {Math.round(zoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))}
-                  aria-label="Zoom in"
-                  className="p-2 rounded-lg border border-slate-300 bg-white text-[#123B66] hover:bg-[#EAF3FF] cursor-pointer"
-                >
-                  <ZoomIn className="w-4 h-4" strokeWidth={1.75} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetView}
-                  aria-label="Reset map view"
-                  className="p-2 rounded-lg border border-slate-300 bg-white text-[#123B66] hover:bg-[#EAF3FF] cursor-pointer"
-                >
-                  <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
-                </button>
-              </div>
-            </div>
-
-            {/* Floor Summary + Multi-Floor Jump */}
-            <div className="px-5 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
-              <span>{floors.find((f) => f.floor_number === activeFloor)?.wing_summary}</span>
-              {traversedFloors.length > 1 && (
-                <div className="flex items-center gap-1.5 text-[#123B66] font-medium">
-                  <span>Route floors:</span>
-                  {traversedFloors.map((fn, idx) => (
-                    <span key={fn} className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setActiveFloor(fn)}
-                        className={`px-2 py-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer ${
-                          activeFloor === fn ? 'bg-[#1769E0] text-white' : 'bg-[#EAF3FF] text-[#1769E0]'
-                        }`}
-                      >
-                        {fn === 0 ? 'G' : `${fn}F`}
-                      </button>
-                      {idx < traversedFloors.length - 1 && <ArrowRight className="w-3 h-3 text-[#64748B]" />}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Large Pan/Zoom SVG Blueprint Canvas */}
-            <div
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerLeave={handlePointerUp}
-              className={`relative w-full h-[460px] sm:h-[540px] lg:h-[600px] bg-[#F1F5F9] overflow-hidden select-none touch-none ${
-                isDragging ? 'cursor-grabbing' : 'cursor-grab'
-              }`}
-            >
-              <div
-                style={{
-                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                  transformOrigin: 'center center',
-                  transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                className="w-full h-full flex items-center justify-center p-2 sm:p-4"
-              >
-                <svg
-                  viewBox="0 0 960 560"
-                  className="w-full h-full max-w-[960px] drop-shadow-xs"
-                  role="img"
-                  aria-label={`Interactive virtual floor map for ${floors.find((f) => f.floor_number === activeFloor)?.label ?? 'hospital floor'}`}
-                >
-                  <defs>
-                    <pattern id="alb-blueprint-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-                      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#E2E8F0" strokeWidth="0.7" />
-                    </pattern>
-                  </defs>
-
-                  {/* Outer Building Shell */}
-                  <rect x="20" y="20" width="920" height="520" rx="18" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2.5" />
-                  <rect x="26" y="26" width="908" height="508" rx="14" fill="url(#alb-blueprint-grid)" />
-
-                  {/* Architectural Wing Zones */}
-                  <rect x="44" y="44" width="295" height="175" rx="12" fill="#EAF3FF" fillOpacity="0.45" stroke="#BFDBFE" strokeWidth="1.2" />
-                  <text x="60" y="68" fontSize="11" fontWeight="700" fill="#1769E0" opacity="0.75">
-                    {activeFloor === 0 ? 'WEST LOBBY & REGISTRATION' : activeFloor === 1 ? 'ORTHOPAEDICS & SKIN WING' : 'CARDIOLOGY & SPECIALTY WING'}
-                  </text>
-
-                  <rect x="570" y="44" width="345" height="175" rx="12" fill="#E0F2FE" fillOpacity="0.45" stroke="#BAE6FD" strokeWidth="1.2" />
-                  <text x="586" y="68" fontSize="11" fontWeight="700" fill="#0284C7" opacity="0.8">
-                    {activeFloor === 0 ? 'PHARMACY & DENTAL CORRIDOR' : activeFloor === 1 ? 'RADIOLOGY & IMAGING SUITE' : 'DIAGNOSTIC LABORATORY'}
-                  </text>
-
-                  <rect x="378" y="190" width="295" height="130" rx="12" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" strokeDasharray="4 4" />
-                  <text x="525" y="210" textAnchor="middle" fontSize="10" fontWeight="700" fill="#64748B">
-                    CENTRAL VERTICAL TRANSIT CORE
-                  </text>
-
-                  {activeFloor === 0 && (
-                    <>
-                      <rect x="735" y="210" width="180" height="290" rx="12" fill="#FEE2E2" fillOpacity="0.52" stroke="#FCA5A5" strokeWidth="1.5" />
-                      <text x="825" y="232" textAnchor="middle" fontSize="10" fontWeight="800" fill="#DC4545">
-                        24/7 EMERGENCY ZONE
-                      </text>
-                      <rect x="44" y="340" width="305" height="155" rx="12" fill="#ECFDF5" fillOpacity="0.5" stroke="#A7F3D0" strokeWidth="1.2" />
-                      <text x="60" y="362" fontSize="10" fontWeight="700" fill="#16A36A">
-                        MAIN ENTRANCE &amp; HELP DESK
-                      </text>
-                    </>
-                  )}
-
-                  {/* Subtle Compass Rose */}
-                  <g transform="translate(895, 505)" opacity="0.6">
-                    <circle r="14" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1" />
-                    <path d="M 0 -9 L 3 2 L 0 0 L -3 2 Z" fill="#123B66" />
-                    <text y="-17" textAnchor="middle" fontSize="9" fontWeight="700" fill="#123B66">N</text>
-                  </g>
-
-                  {/* Base Hospital Corridors */}
-                  {floorEdges.map((edge) => {
-                    const a = floorLocations.find((l) => l.code === edge.from_code)!;
-                    const b = floorLocations.find((l) => l.code === edge.to_code)!;
-                    return (
-                      <g key={`${edge.from_code}-${edge.to_code}`}>
-                        <line
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="#CBD5E1"
-                          strokeWidth="12"
-                          strokeLinecap="round"
-                        />
-                        <line
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="#F8FAFC"
-                          strokeWidth="7"
-                          strokeLinecap="round"
-                        />
-                      </g>
-                    );
-                  })}
-
-                  {/* Active Highlighted Route Path (Animated) */}
-                  {floorEdges.map((edge) => {
-                    const a = floorLocations.find((l) => l.code === edge.from_code)!;
-                    const b = floorLocations.find((l) => l.code === edge.to_code)!;
-                    if (!isRouteEdge(a.code, b.code)) return null;
-                    return (
-                      <g key={`route-${routeVersion}-${edge.from_code}-${edge.to_code}`}>
-                        <line
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="#1769E0"
-                          strokeWidth="15"
-                          strokeOpacity="0.2"
-                          strokeLinecap="round"
-                        />
-                        <line
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="#1769E0"
-                          strokeWidth="6"
-                          strokeDasharray="160"
-                          strokeLinecap="round"
-                          className="alb-route-draw"
-                        />
-                        <line
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
-                          stroke="#FFFFFF"
-                          strokeWidth="2.5"
-                          strokeDasharray="8 10"
-                          strokeLinecap="round"
-                          className="alb-route-flow"
-                        />
-                      </g>
-                    );
-                  })}
-
-                  {/* Location Nodes with Non-Overlapping Labels */}
-                  {floorLocations.map((loc) => {
-                    const isStart = loc.code === fromCode;
-                    const isDest = loc.code === toCode;
-                    const onPath = routeNodeCodes.has(loc.code);
-                    const isVoiceStep =
-                      route?.steps[currentStepIdx]?.code === loc.code && voiceActive;
-                    const accent = isStart
-                      ? '#16A36A'
-                      : isDest
-                        ? loc.category === 'Emergency'
-                          ? '#DC4545'
-                          : '#1769E0'
-                        : onPath
-                          ? '#1769E0'
-                          : categoryAccent(loc.category);
-
-                    // Smart label placement below or above node so text stays strictly inside frame
-                    const placeAbove = loc.y > 400;
-                    const labelY = placeAbove ? loc.y - 54 : loc.y + 18;
-
-                    return (
-                      <g
-                        key={loc.code}
-                        data-node="true"
-                        onClick={() => {
-                          stopVoice();
-                          setToCode(loc.code);
-                        }}
-                        className="cursor-pointer"
-                      >
-                        {(isStart || isDest || isVoiceStep) && (
-                          <circle
-                            cx={loc.x}
-                            cy={loc.y}
-                            r={isVoiceStep ? 26 : 22}
-                            fill={accent}
-                            fillOpacity="0.22"
-                            className={isDest || isVoiceStep ? 'alb-pulse-ring' : undefined}
-                          />
-                        )}
-                        <circle
-                          cx={loc.x}
-                          cy={loc.y}
-                          r={isStart || isDest ? 14 : onPath ? 11 : 10}
-                          fill={isStart || isDest ? accent : '#FFFFFF'}
-                          stroke={accent}
-                          strokeWidth={isStart || isDest ? 3.5 : 2.5}
-                        />
-                        {(isStart || isDest) && (
-                          <circle cx={loc.x} cy={loc.y} r="4.5" fill="#FFFFFF" />
-                        )}
-                        <rect
-                          x={loc.x - 68}
-                          y={labelY}
-                          width="136"
-                          height="36"
-                          rx="7"
-                          fill="#FFFFFF"
-                          fillOpacity="0.97"
-                          stroke={isDest || isStart ? accent : '#CBD5E1'}
-                          strokeWidth={isDest || isStart ? 1.8 : 1}
-                        />
-                        <text
-                          x={loc.x}
-                          y={labelY + 15}
-                          textAnchor="middle"
-                          fontSize="11.5"
-                          fontWeight="700"
-                          fill="#123B66"
-                        >
-                          {loc.name}
-                        </text>
-                        <text
-                          x={loc.x}
-                          y={labelY + 29}
-                          textAnchor="middle"
-                          fontSize="9.5"
-                          fontFamily="JetBrains Mono, monospace"
-                          fill={accent}
-                          fontWeight="700"
-                        >
-                          {loc.code}{!loc.is_accessible ? ' · STAIRS' : ''}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
-            </div>
-
-            {/* Map Legend Footer */}
-            <div className="px-5 py-3 bg-[#F8FAFC] border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#16A36A]" /> Start
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#1769E0]" /> Destination
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#DC4545]" /> Emergency
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-[#1769E0]" strokeWidth={1.75} /> Drag to pan · Tap any room as destination
-                </span>
-              </div>
-              <span>Sample Demo Blueprint</span>
-            </div>
-          </div>
-
-          {/* Step-by-Step Directions & Voice Guidance */}
-          {route && (
-            <div className="alb-panel-enter bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#1769E0]">
-                    {route.from.name} ({route.from.code}) → {route.to.name} ({route.to.code})
-                  </p>
-                  <h2 className="font-display text-xl font-bold text-[#123B66] mt-0.5">
-                    {route.total_distance_m}m · ~{route.estimated_walk_mins} min walk
-                    {route.floor_changes > 0 && ` · ${route.floor_changes} floor change${route.floor_changes > 1 ? 's' : ''}`}
-                  </h2>
-                </div>
 
                 {/* Voice Navigation Controls */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex p-0.5 bg-slate-100 rounded-md text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex p-0.5 bg-slate-200/80 rounded-lg text-[11px]">
                     <button
                       type="button"
                       onClick={() => {
                         stopVoice();
                         setLang('en');
                       }}
-                      className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                        lang === 'en' ? 'bg-white text-[#123B66] shadow-xs' : 'text-[#64748B]'
+                      className={`px-2 py-1 rounded-md font-bold cursor-pointer ${
+                        lang === 'en' ? 'bg-white text-[#0B1428] shadow-xs' : 'text-[#64748B]'
                       }`}
                     >
                       EN
@@ -866,144 +572,212 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                         stopVoice();
                         setLang('hi');
                       }}
-                      className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                        lang === 'hi' ? 'bg-white text-[#123B66] shadow-xs' : 'text-[#64748B]'
+                      className={`px-2 py-1 rounded-md font-bold cursor-pointer ${
+                        lang === 'hi' ? 'bg-white text-[#0B1428] shadow-xs' : 'text-[#64748B]'
                       }`}
                     >
                       हिन्दी
                     </button>
                   </div>
 
-                  {!voiceActive ? (
-                    <button
-                      type="button"
-                      onClick={handleStartVoice}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      Start Voice Navigation
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={stopVoice}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#DC4545] rounded-lg hover:bg-[#b93838] cursor-pointer"
-                    >
-                      <Square className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      Stop Voice
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {!voiceActive ? (
+                      <button
+                        type="button"
+                        onClick={handleStartVoice}
+                        className="alb-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-[#1677F2] rounded-lg hover:bg-[#102B56] cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Voice Guide
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={stopVoice}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-[#F52235] rounded-lg hover:bg-[#D91629] cursor-pointer"
+                      >
+                        <Square className="w-3 h-3" />
+                        Stop Voice
+                      </button>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => setMuted((m) => !m)}
-                    aria-label={muted ? 'Unmute voice' : 'Mute voice'}
-                    className="p-2 rounded-lg border border-slate-300 text-[#123B66] hover:bg-slate-50 cursor-pointer"
-                  >
-                    {muted ? <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} /> : <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setMuted((m) => !m)}
+                      aria-label={muted ? 'Unmute voice' : 'Mute voice'}
+                      className="p-1.5 rounded-lg bg-white border border-slate-200 text-[#102B56] hover:bg-slate-50 cursor-pointer"
+                    >
+                      {muted ? (
+                        <VolumeX className="w-3.5 h-3.5" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {!speechSupported && (
-                <p className="text-xs text-[#92400E] bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded-lg p-3">
-                  Your browser does not support spoken Text-to-Speech. All corridor turn-by-turn text directions remain available below.
+                <p className="mx-4 mt-3 text-[11px] text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-lg p-2.5">
+                  Browser Text-to-Speech unavailable. All text directions remain active below.
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs">
-                <span className="font-medium text-[#64748B]">
-                  Step {currentStepIdx + 1} of {route.steps.length}
+              {/* Step Navigation Bar */}
+              <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[#64748B]">
+                  Step-by-step route
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     disabled={currentStepIdx <= 0}
                     onClick={() => speakStep(Math.max(0, currentStepIdx - 1), false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#123B66] disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-slate-200 text-[#102B56] disabled:opacity-40 cursor-pointer hover:bg-slate-50"
                   >
-                    <SkipBack className="w-3 h-3" strokeWidth={1.75} /> Prev
+                    <SkipBack className="w-3 h-3" /> Prev
                   </button>
                   <button
                     type="button"
                     onClick={() => speakStep(currentStepIdx, false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#123B66] cursor-pointer"
+                    className="p-1 rounded-md border border-slate-200 text-[#102B56] cursor-pointer hover:bg-slate-50"
+                    title="Repeat current step"
+                    aria-label="Repeat current step"
                   >
-                    <RotateCcw className="w-3 h-3" strokeWidth={1.75} /> Repeat
+                    <RotateCcw className="w-3 h-3" />
                   </button>
                   <button
                     type="button"
                     disabled={currentStepIdx >= route.steps.length - 1}
-                    onClick={() => speakStep(Math.min(route.steps.length - 1, currentStepIdx + 1), false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[#123B66] disabled:opacity-40 cursor-pointer"
+                    onClick={() =>
+                      speakStep(Math.min(route.steps.length - 1, currentStepIdx + 1), false)
+                    }
+                    className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-slate-200 text-[#102B56] disabled:opacity-40 cursor-pointer hover:bg-slate-50"
                   >
-                    Next <SkipForward className="w-3 h-3" strokeWidth={1.75} />
+                    Next <SkipForward className="w-3 h-3" />
                   </button>
                 </div>
               </div>
 
-              <ol className="divide-y divide-slate-100">
+              {/* Scrollable Turn-by-Turn Directions Timeline */}
+              <ol className="divide-y divide-slate-100 max-h-[340px] xl:max-h-[410px] overflow-y-auto px-2 py-1">
                 {route.steps.map((step, idx) => {
                   const active = idx === currentStepIdx;
+                  const kind = getStepDirectionKind(route, idx);
                   return (
                     <li
                       key={`${step.step_number}-${step.code}`}
                       onClick={() => speakStep(idx, false)}
-                      className={`py-3 px-3 rounded-lg flex items-start gap-3 cursor-pointer transition-colors ${
-                        active ? 'bg-[#EAF3FF]' : 'hover:bg-slate-50'
+                      className={`my-1 px-3 py-2.5 rounded-xl flex items-start gap-3 cursor-pointer transition-all ${
+                        active
+                          ? 'bg-[#EBF4FF] ring-1 ring-[#1677F2]/30'
+                          : 'hover:bg-[#F8FAFC]'
                       }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-full font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                          active ? 'bg-[#1769E0] text-white' : 'bg-slate-200 text-[#64748B]'
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          active
+                            ? 'bg-[#1677F2] shadow-[0_4px_10px_rgba(22,119,242,0.3)]'
+                            : kind === 'arrive'
+                              ? 'bg-[#FFF2E6]'
+                              : step.is_floor_change
+                                ? 'bg-[#E0F2FE]'
+                                : 'bg-[#F1F5F9]'
                         }`}
                       >
-                        {step.step_number}
+                        <StepDirectionIcon kind={kind} active={active} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-[#172B4D]">
+                        <p
+                          className={`text-xs sm:text-[13px] leading-snug ${
+                            active
+                              ? 'font-bold text-[#0B1428]'
+                              : 'font-medium text-[#334155]'
+                          }`}
+                        >
                           {lang === 'hi' ? step.instruction_hi : step.instruction_en}
                         </p>
-                        <p className="text-xs text-[#64748B] font-mono mt-0.5">
-                          {step.code} · {step.floor_label}
-                          {step.corridor_label ? ` · ${step.corridor_label}` : ''}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#64748B]">
+                          {step.distance_m > 0 && (
+                            <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-[#1677F2] tabular-nums">
+                              <Footprints className="w-3 h-3" />
+                              {step.distance_m}m
+                            </span>
+                          )}
+                          <span className="font-mono">{step.code}</span>
+                          <span>· {step.floor_label}</span>
+                        </div>
                       </div>
                     </li>
                   );
                 })}
               </ol>
+            </>
+          ) : (
+            <div className="p-6 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#EBF4FF] text-[#1677F2] flex items-center justify-center mx-auto">
+                <Navigation className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-display text-sm font-bold text-[#0B1428]">
+                  Navigation Stopped
+                </p>
+                <p className="text-xs text-[#64748B] leading-relaxed">
+                  Select a department on the map or choose a destination above to display the animated indoor route.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNavigationActive(true)}
+                className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl cursor-pointer"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                Start Navigation
+              </button>
             </div>
           )}
-        </div>
+        </aside>
 
-        {/* Right: Searchable Hospital Locations Directory */}
-        <div className="xl:col-span-3 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-          <div className="p-4 border-b border-slate-200 space-y-3">
-            <h2 className="font-display font-bold text-[#123B66] flex items-center gap-2 text-sm">
-              <Navigation className="w-4 h-4 text-[#1769E0]" strokeWidth={1.75} />
-              Hospital Locations ({filteredLocations.length})
+        {/* RIGHT: Upgraded Interactive 2D Hospital Floor Map Canvas */}
+        <div className="xl:col-span-8">
+          <HospitalFloorCanvas
+            floors={floors}
+            activeFloor={activeFloor}
+            onFloorChange={setActiveFloor}
+            locations={locations}
+            edges={edges}
+            fromCode={navigationActive ? fromCode : ''}
+            toCode={navigationActive ? toCode : ''}
+            route={navigationActive ? route : null}
+            routeVersion={routeVersion}
+            activeStepCode={voiceActive && activeStep ? activeStep.code : null}
+            accessibleOnly={accessibleOnly}
+            onSelectDestination={handleSetDestination}
+            onSelectStart={handleSetStart}
+            selectedPopupCode={selectedPopupCode}
+            onSelectPopup={setSelectedPopupCode}
+          />
+        </div>
+      </div>
+
+      {/* Bottom: Searchable Hospital Locations Directory */}
+      <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(11,20,40,0.05)]">
+        <div className="p-4 sm:p-5 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8FAFC]">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-display font-extrabold text-[#0B1428] flex items-center gap-2 text-base">
+              <MapPin className="w-4.5 h-4.5 text-[#1677F2]" strokeWidth={2.2} />
+              Hospital Directory ({filteredLocations.length})
             </h2>
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search X-Ray, Pharmacy..."
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              />
-            </div>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIES.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`px-2 py-1 text-[11px] font-medium rounded-md cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors ${
                     category === cat
-                      ? 'bg-[#123B66] text-white'
-                      : 'bg-slate-100 text-[#64748B] hover:text-[#123B66]'
+                      ? 'bg-[#0B1428] text-white'
+                      : 'bg-white text-[#475569] border border-slate-200 hover:border-[#1677F2]/40 hover:text-[#0B1428]'
                   }`}
                 >
                   {cat}
@@ -1012,52 +786,78 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
-            {filteredLocations.map((loc) => {
-              const selected = loc.code === toCode;
-              return (
-                <button
-                  key={loc.code}
-                  type="button"
-                  onClick={() => {
-                    stopVoice();
-                    setToCode(loc.code);
-                    setActiveFloor(loc.floor_number);
-                  }}
-                  className={`w-full text-left p-3.5 hover:bg-[#EAF3FF]/50 transition-colors cursor-pointer ${
-                    selected ? 'bg-[#EAF3FF]/75' : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#123B66] flex items-center gap-1.5">
-                        <MapPin
-                          className="w-3.5 h-3.5 shrink-0"
-                          strokeWidth={1.75}
-                          style={{ color: categoryAccent(loc.category) }}
-                        />
-                        <span className="truncate">{loc.name}</span>
-                      </p>
-                      <p className="text-xs text-[#64748B] mt-0.5 line-clamp-2">{loc.description}</p>
-                    </div>
-                    <span className="font-mono text-[10px] font-semibold text-[#1769E0] shrink-0">
-                      {loc.code}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-[#64748B]">
-                    {loc.category} · {loc.floor_label}
-                  </p>
-                </button>
-              );
-            })}
-            {filteredLocations.length === 0 && (
-              <p className="p-6 text-center text-sm text-[#64748B]">
-                No matching locations found. Try &ldquo;X-Ray&rdquo; or &ldquo;Pharmacy&rdquo;.
-              </p>
-            )}
+          <div className="relative w-full lg:w-72 shrink-0">
+            <Search
+              className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2"
+              strokeWidth={2}
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search X-Ray, Cardiology, Pharmacy..."
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1677F2]"
+            />
           </div>
         </div>
-      </div>
+
+        <div className="p-4 sm:p-5 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          {filteredLocations.map((loc) => {
+            const selected = navigationActive && loc.code === toCode;
+            const style = getCategoryStyle(loc.category);
+            return (
+              <button
+                key={loc.code}
+                type="button"
+                onClick={() => {
+                  setActiveFloor(loc.floor_number);
+                  setSelectedPopupCode(loc.code);
+                }}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer group hover:-translate-y-0.5 ${
+                  selected
+                    ? 'bg-[#FFF8F1] border-[#FF8A1F] shadow-[0_6px_18px_rgba(255,138,31,0.12)]'
+                    : 'bg-white border-slate-200/90 hover:border-[#1677F2]/45 hover:shadow-[0_8px_20px_rgba(11,20,40,0.06)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#0B1428] flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: style.color }}
+                      />
+                      <span className="truncate">{loc.name}</span>
+                    </p>
+                    <p className="text-xs text-[#64748B] mt-1 line-clamp-2 leading-relaxed">
+                      {loc.description}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] font-bold text-[#1677F2] shrink-0">
+                    {loc.code}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold">
+                  <span className="text-[#475569]">
+                    {loc.floor_label}
+                  </span>
+                  <span
+                    className="px-2 py-0.5 rounded-md text-[10px]"
+                    style={{ backgroundColor: style.bg, color: style.color }}
+                  >
+                    {loc.category}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+
+          {filteredLocations.length === 0 && (
+            <p className="col-span-full py-10 text-center text-sm text-[#64748B]">
+              No matching locations found. Try &ldquo;X-Ray&rdquo;, &ldquo;Cardiology&rdquo;, or &ldquo;Pharmacy&rdquo;.
+            </p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

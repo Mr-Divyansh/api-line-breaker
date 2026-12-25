@@ -23,7 +23,7 @@ export function PublicHeader({
   const ambPosRef = useRef<HTMLDivElement | null>(null);
   const ambFlipRef = useRef<HTMLDivElement | null>(null);
 
-  // Scroll-synchronized navbar ambulance: starts at far-right facing left, moves left on scroll down, reverses right on scroll up, stops immediately when scrolling stops.
+  // Scroll-synchronized navbar ambulance: starts at far-left facing right, moves left-to-right on scroll down, reverses right-to-left on scroll up, stops immediately when scrolling stops.
   useEffect(() => {
     const trackEl = trackRef.current;
     const posEl = ambPosRef.current;
@@ -35,7 +35,7 @@ export function PublicHeader({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     let lastScrollY = window.scrollY || 0;
-    let facingLeft = true; // raw side image nose faces RIGHT, so scaleX(-1) faces LEFT
+    let facingRight = true; // raw side image nose faces RIGHT, so scaleX(1) faces RIGHT
     let rafId: number | null = null;
 
     const applyPosition = () => {
@@ -52,10 +52,10 @@ export function PublicHeader({
         ? 0
         : Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
 
-      // Starts at far-right (maxX) at top of page, glides left to 0 at bottom
-      const x = maxX * (1 - progress);
+      // Starts at far-left (0) at top of page, glides right to maxX at bottom
+      const x = maxX * progress;
       posEl.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
-      flipEl.style.transform = `scaleX(${facingLeft ? -1 : 1})`;
+      flipEl.style.transform = `scaleX(${facingRight ? 1 : -1})`;
     };
 
     const handleScroll = () => {
@@ -64,12 +64,12 @@ export function PublicHeader({
       lastScrollY = y;
 
       if (delta > 0.5) {
-        facingLeft = true; // scrolling DOWN -> drive LEFT
+        facingRight = true; // scrolling DOWN -> drive LEFT to RIGHT
       } else if (delta < -0.5) {
-        facingLeft = false; // scrolling UP -> reverse RIGHT
+        facingRight = false; // scrolling UP -> reverse RIGHT to LEFT
       }
       if (y <= 2) {
-        facingLeft = true; // parked far-right facing left ready to go
+        facingRight = true; // parked far-left facing right ready to go
       }
 
       if (rafId === null) {
@@ -138,11 +138,11 @@ export function PublicHeader({
             ref={ambPosRef}
             className="absolute bottom-0 left-0 w-[44px] sm:w-[50px] will-change-transform"
           >
-            {/* Mirrored orientation wrapper: scaleX(-1) faces LEFT, scaleX(1) faces RIGHT */}
+            {/* Mirrored orientation wrapper: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
             <div
               ref={ambFlipRef}
               className="relative w-full origin-center transition-transform duration-200 ease-out"
-              style={{ transform: 'scaleX(-1)' }}
+              style={{ transform: 'scaleX(1)' }}
             >
               {/* Soft ground contact shadow under the wheels */}
               <span className="absolute left-[12%] right-[12%] bottom-[0.5px] h-[3px] rounded-full bg-[#0B1428]/35 blur-[2px]" />
