@@ -29,9 +29,9 @@ export function Reveal({
       return;
     }
 
-    // If element is already above or inside the viewport on mount, reveal cleanly right away
+    // Reveal items already inside or above the viewport on mount
     const rect = el.getBoundingClientRect();
-    if (rect.top <= window.innerHeight * 0.94) {
+    if (rect.top <= window.innerHeight * 0.96) {
       const raf = window.requestAnimationFrame(() => setVisible(true));
       return () => window.cancelAnimationFrame(raf);
     }
@@ -46,7 +46,7 @@ export function Reveal({
           }
         }
       },
-      { threshold: 0.1, rootMargin: '0px 0px -36px 0px' },
+      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' },
     );
 
     observer.observe(el);

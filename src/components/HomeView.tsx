@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -17,6 +17,7 @@ import { HeroRoadAmbulance } from './HeroRoadAmbulance';
 import { HomeSections } from './home/HomeSections';
 import type { Department } from '../types';
 import type { AppView } from '../lib/format';
+
 const HERO_BP_IMAGE = '/assets/aistudio/ChatGPT_Image_Dec_25__2026__01_10_37_PM_a94e797c.webp';
 
 interface HomeViewProps {
@@ -33,6 +34,43 @@ export function HomeView({
   const [qrOpen, setQrOpen] = useState(false);
   const [confirmCallOpen, setConfirmCallOpen] = useState(false);
   const [heroError, setHeroError] = useState(false);
+  const [heroLoaded, setHeroLoaded] = useState(false);
+  const heroPhotoRef = useRef<HTMLImageElement | null>(null);
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+
+  // Subtle compositor-only parallax on the hero photograph for silky scrolling depth
+  useEffect(() => {
+    const imgEl = heroPhotoRef.current;
+    const sectionEl = heroSectionRef.current;
+    if (!imgEl || !sectionEl) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    let rafId: number | null = null;
+    const update = () => {
+      const rect = sectionEl.getBoundingClientRect();
+      const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, sectionEl.offsetHeight)));
+      const yOffset = progress * 34;
+      imgEl.style.transform = `translate3d(0, ${yOffset.toFixed(2)}px, 0) scale(1.06)`;
+      rafId = null;
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [heroError]);
 
   const qrUrl =
     typeof window !== 'undefined'
@@ -51,21 +89,21 @@ export function HomeView({
       title: 'Real-Time Tracking',
       desc: 'Track your queue live',
       icon: Clock,
-      boxClass: 'bg-[#E6FAFD] text-[#0891B2]',
+      boxClass: 'bg-[#EBF4FF] text-[#1677F2]',
       action: () => onNavigate('track'),
     },
     {
       title: 'Smart Notifications',
       desc: 'Get updates on your turn',
       icon: Bell,
-      boxClass: 'bg-[#EEF2FF] text-[#1677F2]',
+      boxClass: 'bg-[#EBF4FF] text-[#1D74F5]',
       action: () => onNavigate('track'),
     },
     {
       title: 'Department Navigation',
       desc: 'Find your way easily',
       icon: MapPin,
-      boxClass: 'bg-[#FFF2E6] text-[#FF8A1F]',
+      boxClass: 'bg-[#FFF2E5] text-[#FF8A1F]',
       action: () => onNavigate('find-place'),
     },
   ];
@@ -73,260 +111,266 @@ export function HomeView({
   return (
     <div className="bg-[#F4F7FC] overflow-x-clip">
       {/* ================================================================
-          PREMIUM HEALTHCARE SAAS HERO SECTION
-          Deep Navy (#0B1428 / #102B56) + Orange (#FF8A1F) + Healthcare Blue (#1677F2)
+          CLEAN, HUMANIZED HEALTHCARE HERO
+          Generous dark navy reading canvas · Subtle left-edge road accent · Clean curved split
           ================================================================ */}
-      <section className="relative overflow-hidden text-white bg-[#0B1428]">
+      <section
+        ref={heroSectionRef}
+        className="relative overflow-hidden text-white bg-[#071020]"
+      >
         {/* Mobile Deep Navy Gradient Base */}
         <div
           aria-hidden="true"
           className="lg:hidden absolute inset-0 pointer-events-none"
           style={{
             background:
-              'linear-gradient(170deg, #0B1428 0%, #102B56 58%, #0E2347 100%)',
+              'linear-gradient(168deg, #071020 0%, #0D1E3D 62%, #102850 100%)',
           }}
         />
 
-        {/* Desktop Right-Side Healthcare Photograph (Extends cleanly behind curved navy panel — zero gap) */}
+        {/* Desktop Right-Side Photograph with gentle scroll parallax & soft dark left vignette */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[66%] xl:w-[65%] 2xl:w-[64%] pointer-events-none select-none overflow-hidden z-[1] bg-[#0B1428]"
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[56%] xl:w-[54%] 2xl:w-[52%] pointer-events-none select-none overflow-hidden z-[1] bg-[#0D1E3D]"
           >
             <img
+              ref={heroPhotoRef}
               src={HERO_BP_IMAGE}
-              alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
+              alt="Doctor checking a patient's blood pressure with a digital monitor"
               loading="eager"
               decoding="async"
+              referrerPolicy="no-referrer"
+              onLoad={() => setHeroLoaded(true)}
               onError={() => setHeroError(true)}
-              className="block w-full h-full object-cover object-[34%_46%]"
+              className={`block w-full h-full object-cover object-[42%_42%] will-change-transform transition-opacity duration-700 ease-out ${
+                heroLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+              style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#071020]/18 via-transparent to-[#071020]/10"
+            />
+            {/* Delicate floating medical plus accents matching the original UI */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 600 680"
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            >
+              <g fill="#4F9CF9" fillOpacity="0.34">
+                <path d="M 380 142 h 10 v 11 h 11 v 10 h -11 v 11 h -10 v -11 h -11 v -10 h 11 z" />
+                <path d="M 526 300 h 13 v 13 h 13 v 13 h -13 v 13 h -13 v -13 h -13 v -13 h 13 z" />
+              </g>
+              {/* Subtle dot grid bottom right */}
+              <g fill="#64748B" fillOpacity="0.28">
+                {Array.from({ length: 4 }).map((_, r) =>
+                  Array.from({ length: 5 }).map((__, c) => (
+                    <circle key={`${r}-${c}`} cx={522 + c * 15} cy={556 + r * 15} r="2" />
+                  )),
+                )}
+              </g>
+            </svg>
+            {/* Subtle warm orange corner swoop at far bottom-right */}
+            <div
+              aria-hidden="true"
+              className="absolute -bottom-16 -right-14 w-44 h-44 rounded-full bg-gradient-to-tr from-[#FF7A18] to-[#FFA23A] opacity-90 pointer-events-none"
             />
           </div>
         )}
 
-        {/* Desktop Curved Navy Transition + Seamless Overlapping Orange Accent Arc */}
+        {/* Desktop Classic Curved Split + Layered Translucent Sweep + Crisp Orange Arc */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 1440 620"
+          viewBox="0 0 1440 680"
           preserveAspectRatio="none"
           className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-[2]"
         >
           <defs>
             <linearGradient id="albHeroNavy" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#081022" />
-              <stop offset="52%" stopColor="#0B1428" />
-              <stop offset="100%" stopColor="#102B56" />
+              <stop offset="0%" stopColor="#071020" />
+              <stop offset="52%" stopColor="#0C182E" />
+              <stop offset="100%" stopColor="#14294A" />
             </linearGradient>
-            <linearGradient id="albHeroOrangeArc" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FF9B38" />
-              <stop offset="68%" stopColor="#FF8A1F" />
-              <stop offset="100%" stopColor="#FF8A1F" stopOpacity="0.85" />
+            <linearGradient id="albHeroSweep" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#64748B" stopOpacity="0.30" />
+              <stop offset="55%" stopColor="#1E3A5F" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#0F172A" stopOpacity="0.12" />
+            </linearGradient>
+            <linearGradient id="albHeroArcStroke" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFA448" stopOpacity="0.96" />
+              <stop offset="50%" stopColor="#FF8A1F" stopOpacity="1" />
+              <stop offset="100%" stopColor="#FF7A18" stopOpacity="0.88" />
             </linearGradient>
           </defs>
 
-          {/* Tapered orange curved accent placed UNDER the navy edge so zero seam or white gap can ever appear */}
+          {/* Translucent layered glass-like sweep behind the main orange curve */}
           <path
-            d="M 0 0 L 892 0 C 804 112, 778 226, 804 356 C 830 468, 902 555, 998 620 L 0 620 Z"
-            fill="url(#albHeroOrangeArc)"
+            d="M 1032 0 C 930 165, 920 338, 976 492 C 1012 586, 1072 642, 1148 680 L 0 680 L 0 0 Z"
+            fill="url(#albHeroSweep)"
           />
 
-          {/* Main deep navy left panel overlapping the orange band cleanly, creating one continuous flush border */}
+          {/* Main deep navy hero canvas preserving generous clearance for both road and copy */}
           <path
-            d="M 0 0 L 874 0 C 788 112, 762 226, 788 356 C 814 468, 888 555, 984 620 L 0 620 Z"
+            d="M 0 0 L 990 0 C 918 150, 902 300, 926 442 C 946 544, 996 620, 1058 680 L 0 680 Z"
             fill="url(#albHeroNavy)"
           />
 
-          {/* Subtle bottom-left healthcare-blue wave accent */}
+          {/* Crisp tapered orange dividing arc matching the original UI */}
           <path
-            d="M 0 438 C 72 478, 128 548, 152 620 L 0 620 Z"
-            fill="#1677F2"
-            fillOpacity="0.34"
-          />
-          <path
-            d="M 0 492 C 52 526, 88 572, 108 620 L 0 620 Z"
-            fill="#102B56"
-            fillOpacity="0.55"
-          />
-
-          {/* Tiny tasteful bottom-right orange corner curve */}
-          <path
-            d="M 1318 620 C 1352 574, 1396 556, 1440 554 L 1440 620 Z"
-            fill="#FF8A1F"
-            fillOpacity="0.92"
+            d="M 990 0 C 918 150, 902 300, 926 442 C 946 544, 996 620, 1058 680"
+            fill="none"
+            stroke="url(#albHeroArcStroke)"
+            strokeWidth="7"
+            strokeLinecap="round"
           />
         </svg>
 
-        {/* Subtle Ambient Glow & Minimal Dot Matrix */}
+        {/* Quiet ambient light wash behind copy for depth */}
         <div
           aria-hidden="true"
-          className="alb-float-slow absolute -left-24 top-1/4 w-[380px] h-[380px] rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none z-[3]"
-        />
-        {/* Quiet bottom-left radial dot accent below the curved road */}
-        <div
-          aria-hidden="true"
-          className="absolute left-0 bottom-0 w-40 h-56 opacity-20 pointer-events-none hidden lg:block z-[3]"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(147,197,253,0.75) 1.35px, transparent 1.35px)',
-            backgroundSize: '14px 14px',
-            maskImage: 'radial-gradient(ellipse at 20% 85%, black 15%, transparent 75%)',
-            WebkitMaskImage: 'radial-gradient(ellipse at 20% 85%, black 15%, transparent 75%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="absolute right-3 bottom-2 w-24 h-14 opacity-25 pointer-events-none hidden lg:block z-[3]"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(11,20,40,0.45) 1.4px, transparent 1.4px)',
-            backgroundSize: '12px 12px',
-          }}
+          className="absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#1677F2]/12 blur-3xl pointer-events-none z-[3]"
         />
 
-        {/* Scroll-linked vertical miniature hospital-access road & top-down Omni ambulance */}
+        {/* Subtle left-edge miniature hospital + scroll-linked ambulance (desktop ambient accent) */}
         <HeroRoadAmbulance />
 
-        {/* Hero Main Content */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 sm:pt-36 lg:pt-[122px] pb-7 sm:pb-9 lg:pb-8">
-          <div className="sm:pl-[86px] md:pl-[134px] lg:pl-[214px] xl:pl-[246px] 2xl:pl-[228px] lg:max-w-[675px] xl:max-w-[735px] 2xl:max-w-[760px]">
-            {/* Left Column: Copy, CTAs & Emergency Card */}
-            <div className="relative z-10">
-              {/* Introductory Pill + Subtle Cyan ECG Accent */}
-              <div className="alb-hero-pop flex flex-wrap items-center gap-3 mb-4 lg:mb-5">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#102B56]/90 backdrop-blur-md border border-white/15 text-[11px] font-bold tracking-[0.09em] text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.22)]">
-                  <span className="w-2 h-2 rounded-full bg-[#22D3EE] shadow-[0_0_8px_#22D3EE]" />
-                  SMART HOSPITAL QUEUE MANAGEMENT
-                </span>
-                <svg
-                  width="88"
-                  height="28"
-                  viewBox="0 0 88 28"
+        {/* Hero Main Content — viewport-aligned on lg+ so copy NEVER covers the left road/ambulance OR touches the right curve */}
+        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[212px] lg:pr-8 xl:pl-[256px] 2xl:pl-[282px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-8 sm:pb-10 lg:pb-10">
+          {/* Copy column safely framed between the visible road and the right orange curve */}
+          <div className="max-w-[540px] lg:max-w-[405px] xl:max-w-[505px] 2xl:max-w-[555px]">
+            {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
+            <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E2E8F0]">
+                <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399]" />
+                Smart Hospital Queue Management
+              </span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 112 32"
+                className="hidden sm:block w-[92px] h-[26px] shrink-0 overflow-visible"
+                style={{ filter: 'drop-shadow(0 0 6px rgba(56,189,248,0.65))' }}
+              >
+                <path
+                  d="M0 16 H26 L34 16 L40 9 L47 24 L54 4 L61 27 L67 13 L73 16 H112"
                   fill="none"
-                  aria-hidden="true"
-                  className="hidden sm:block opacity-90 drop-shadow-[0_0_6px_rgba(34,211,238,0.65)]"
-                >
-                  <path
-                    d="M2 15H24L29 10L34 20L39 4L45 24L50 11L54 15H86"
-                    stroke="#22D3EE"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
+                  stroke="#38BDF8"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
 
-              {/* Hero Headline */}
-              <h1
-                className="alb-hero-rise font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[46px] 2xl:text-[52px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white max-w-[390px] xl:max-w-[440px] 2xl:max-w-[485px]"
-                style={{ animationDelay: '70ms' }}
+            {/* Classic Stacked Display Headline with Vibrant Blue Accents */}
+            <h1
+              className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[43px] xl:text-[52px] 2xl:text-[56px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
+              style={{ animationDelay: '60ms' }}
+            >
+              Break the <span className="text-[#2D9CFF]">Queue.</span>
+              <br />
+              Not the Patient&rsquo;s
+              <br />
+              <span className="text-[#2D9CFF]">Time.</span>
+            </h1>
+
+            {/* Supporting Copy */}
+            <p
+              className="alb-hero-rise mt-4 sm:mt-5 text-[15px] sm:text-[16px] xl:text-[16.5px] text-[#CBD5E1] leading-[1.6] max-w-[430px] xl:max-w-[455px]"
+              style={{ animationDelay: '120ms' }}
+            >
+              Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
+            </p>
+
+            {/* Classic Pill Action Buttons */}
+            <div
+              className="alb-hero-rise mt-6 sm:mt-7 flex flex-col sm:flex-row sm:items-center gap-3.5"
+              style={{ animationDelay: '175ms' }}
+            >
+              <button
+                type="button"
+                onClick={() => onNavigate('register')}
+                className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[48px] text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] rounded-full shadow-[0_10px_28px_rgba(255,138,31,0.38)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
               >
-                Break the{' '}
-                <span className="text-[#1677F2]">Queue.</span>
-                <br />
-                Not the{' '}
-                <span className="bg-gradient-to-r from-[#1677F2] to-[#22D3EE] bg-clip-text text-transparent">
-                  Patient’s Time.
+                <Ticket className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
+                Get a Token
+                <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('find-place')}
+                className="alb-btn-press inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] text-[15px] font-medium text-white bg-[#0B162C]/55 border border-white/25 rounded-full hover:bg-white/[0.12] hover:border-white/40 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <MapPin className="w-4 h-4 shrink-0 text-white/90" strokeWidth={2} />
+                Find a Place
+              </button>
+            </div>
+
+            {/* Classic Crisp White Emergency Assistance Card */}
+            <div
+              className="alb-hero-rise mt-6 sm:mt-7 max-w-[430px] xl:max-w-[450px] flex items-center justify-between gap-4 rounded-2xl bg-white shadow-[0_14px_34px_rgba(7,16,32,0.24)] border border-white/80 px-4 py-3"
+              style={{ animationDelay: '225ms' }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-full bg-[#F02632] text-white flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(240,38,50,0.34)]">
+                  <Siren className="w-4.5 h-4.5" strokeWidth={2.2} />
                 </span>
-              </h1>
-
-              {/* Supporting Copy */}
-              <p
-                className="alb-hero-rise mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#CBD5E1] leading-relaxed max-w-[455px] font-normal"
-                style={{ animationDelay: '130ms' }}
-              >
-                Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
-              </p>
-
-              {/* Main CTA Buttons */}
-              <div
-                className="alb-hero-rise mt-6 lg:mt-7 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5"
-                style={{ animationDelay: '190ms' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onNavigate('register')}
-                  className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-bold text-white bg-[#FF8A1F] rounded-xl shadow-[0_10px_26px_rgba(255,138,31,0.38)] hover:bg-[#E8750C] hover:shadow-[0_12px_30px_rgba(255,138,31,0.48)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
-                >
-                  <Ticket className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
-                  Get a Token
-                  <ArrowRight className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('find-place')}
-                  className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold text-white bg-[#0B1428]/55 backdrop-blur-sm border border-white/35 rounded-xl hover:bg-white/12 hover:border-white/70 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  <MapPin className="w-4.5 h-4.5 shrink-0" strokeWidth={2.1} />
-                  Find a Place
-                </button>
-              </div>
-
-              {/* Compact Emergency Assistance Card — Strictly Red (#F52235) */}
-              <div
-                className="alb-hero-pop mt-6 lg:mt-7 max-w-[440px] bg-white/98 border border-red-100 rounded-2xl px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex items-center justify-between gap-3 transition-transform duration-300 hover:-translate-y-0.5"
-                style={{ animationDelay: '250ms' }}
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-[#F52235] text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(245,34,53,0.38)]">
-                    <Siren className="w-5 h-5" strokeWidth={2.2} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[15px] font-extrabold text-[#F52235] leading-tight">
-                      Emergency Assistance
-                    </p>
-                    <p className="text-xs sm:text-[13px] font-medium text-[#475569] mt-0.5 truncate">
-                      For immediate emergencies, call 112.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-bold text-[#DC2626] leading-tight">
+                    Emergency Assistance
+                  </p>
+                  <p className="text-[12px] text-[#334155] mt-0.5 leading-snug truncate">
+                    For immediate emergencies, call 112.
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setConfirmCallOpen(true)}
-                  className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold text-white bg-[#F52235] rounded-xl shadow-[0_4px_12px_rgba(245,34,53,0.32)] hover:bg-[#D91629] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <PhoneCall className="w-3.5 h-3.5" strokeWidth={2.3} />
-                  Call 112
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setConfirmCallOpen(true)}
+                className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] text-[12.5px] font-semibold text-white bg-[#EF232E] rounded-xl hover:bg-[#D41A24] shadow-[0_6px_14px_rgba(239,35,46,0.28)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <PhoneCall className="w-3.5 h-3.5" strokeWidth={2.2} />
+                Call 112
+              </button>
             </div>
           </div>
 
-          {/* Mobile / Tablet: Seamless Orange Curved Divider Directly Joining Navy Hero & Healthcare Photograph */}
+          {/* Mobile / Tablet: Clean Seamless Photo Card with subtle orange curve */}
           {!heroError && (
-            <div className="relative z-20 lg:hidden mt-7 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden bg-[#0B1428]">
+            <div className="relative z-20 lg:hidden mt-8 -mx-5 sm:-mx-6 w-[calc(100%+2.5rem)] sm:w-[calc(100%+3rem)] overflow-hidden bg-[#071020]">
               <svg
                 aria-hidden="true"
-                viewBox="0 0 600 32"
+                viewBox="0 0 600 28"
                 preserveAspectRatio="none"
-                className="relative z-10 block w-full h-6 -mb-[2px]"
+                className="relative z-10 block w-full h-5 -mb-[2px]"
               >
-                <path
-                  d="M0 0 L600 0 L600 6 Q300 32 0 6 Z"
-                  fill="#0B1428"
-                />
-                <path
-                  d="M0 6 Q300 32 600 6"
-                  fill="none"
-                  stroke="#FF8A1F"
-                  strokeWidth="4.5"
-                />
+                <path d="M0 0 L600 0 L600 6 Q300 28 0 6 Z" fill="#0D1E3D" />
+                <path d="M0 6 Q300 28 600 6" fill="none" stroke="#FF8A1F" strokeWidth="3.5" />
               </svg>
-              <img
-                src={HERO_BP_IMAGE}
-                alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
-                loading="eager"
-                decoding="async"
-                onError={() => setHeroError(true)}
-                className="block w-full h-auto -mt-[14px] object-cover object-center select-none"
-              />
+              <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden -mt-2 bg-[#0D1E3D]">
+                <img
+                  src={HERO_BP_IMAGE}
+                  alt="Doctor checking a patient's blood pressure with a digital monitor"
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onLoad={() => setHeroLoaded(true)}
+                  onError={() => setHeroError(true)}
+                  className={`block w-full h-full object-cover object-center transition-opacity duration-700 ${
+                    heroLoaded ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              </div>
             </div>
           )}
 
-          {/* Bottom Clean White 4-Feature Strip (Aligned right of the vertical road on desktop so the road stays 100% visible) */}
+          {/* Bottom Classic 4-Column White Feature Strip — sits strictly right of the vertical road on desktop so the road runs unobstructed */}
           <div
-            className="alb-hero-rise relative z-20 mt-6 lg:mt-9 lg:ml-[214px] xl:ml-[246px] 2xl:ml-[228px] bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden"
-            style={{ animationDelay: '300ms' }}
+            className="alb-hero-rise relative z-20 mt-6 sm:mt-8 lg:mt-10 max-w-[1180px] bg-white/98 backdrop-blur-sm border border-slate-200/80 rounded-[24px] sm:rounded-[28px] shadow-[0_18px_42px_rgba(7,16,32,0.16)] overflow-hidden"
+            style={{ animationDelay: '280ms' }}
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/80">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/75">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;
                 return (
@@ -334,20 +378,20 @@ export function HomeView({
                     key={feat.title}
                     type="button"
                     onClick={feat.action}
-                    className={`alb-feature-tile flex items-center gap-3 px-4 xl:px-4.5 py-3.5 xl:py-4 text-left hover:bg-[#F4F7FC] cursor-pointer group ${
-                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/80' : ''
-                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/80' : ''}`}
+                    className={`alb-feature-tile flex items-center gap-3.5 px-5 py-4 min-h-[70px] text-left hover:bg-[#F8FAFC] cursor-pointer group ${
+                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/75' : ''
+                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/75' : ''}`}
                   >
                     <span
-                      className={`w-10 h-10 xl:w-11 xl:h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${feat.boxClass}`}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 ${feat.boxClass}`}
                     >
-                      <Icon className="w-5 h-5" strokeWidth={2.1} />
+                      <Icon className="w-5 h-5" strokeWidth={2} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[13px] xl:text-[13.5px] font-bold text-[#0B1428] leading-snug">
+                      <span className="block text-[13.5px] font-bold text-[#0B1428] leading-snug">
                         {feat.title}
                       </span>
-                      <span className="block text-[11.5px] xl:text-xs text-[#64748B] mt-0.5 leading-snug">
+                      <span className="block text-[12px] text-[#64748B] mt-0.5 leading-snug">
                         {feat.desc}
                       </span>
                     </span>
@@ -367,86 +411,86 @@ export function HomeView({
         onOpenQrModal={() => setQrOpen(true)}
       />
 
-      {/* Section 9 — Professional Footer */}
-      <footer className="bg-[#0B1428] text-white border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      {/* Section 9 — Clean Footer */}
+      <footer className="bg-[#071020] text-white border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-14">
           <Reveal variant="fade">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-            {/* Brand Column */}
-            <div className="md:col-span-5 space-y-4">
-              <BrandLogo size="md" inverted />
-              <p className="text-sm font-medium italic text-[#22D3EE]">
-                Break the Queue. Not the Patient&apos;s Time.
-              </p>
-              <p className="text-xs sm:text-sm text-white/70 leading-relaxed max-w-sm">
-                A Smart Digital Hospital Queue Management System for digital tokens, QR-based check-in, live queue tracking, and department navigation.
-              </p>
-            </div>
-
-            {/* Quick Links */}
-            <div className="md:col-span-3 space-y-3">
-              <h3 className="font-display text-sm font-bold text-white">Quick Links</h3>
-              <ul className="space-y-2.5 text-sm text-white/75">
-                <li>
-                  <button type="button" onClick={() => onNavigate('home')} className="hover:text-white transition-colors cursor-pointer">
-                    Home
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => onNavigate('find-place')} className="hover:text-white transition-colors cursor-pointer">
-                    Find Place
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
-                    Track Token
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
-                    Patient Login
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
-                    Staff Login
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Emergency & Prototype Notice */}
-            <div className="md:col-span-4 space-y-4">
-              <div className="space-y-2">
-                <h3 className="font-display text-sm font-bold text-white">Emergency</h3>
-                <p className="text-sm text-white/80">
-                  For immediate emergencies, call{' '}
-                  <button
-                    type="button"
-                    onClick={() => setConfirmCallOpen(true)}
-                    className="font-mono font-bold text-[#FCA5A5] hover:text-white underline underline-offset-4 cursor-pointer"
-                  >
-                    112
-                  </button>
-                  .
+              {/* Brand Column */}
+              <div className="md:col-span-5 space-y-4">
+                <BrandLogo size="md" inverted />
+                <p className="text-sm font-medium text-[#93C5FD]">
+                  Break the Queue. Not the Patient&rsquo;s Time.
+                </p>
+                <p className="text-xs sm:text-sm text-white/65 leading-relaxed max-w-sm">
+                  A Smart Digital Hospital Queue Management System for digital tokens, QR-based check-in, live queue tracking, and indoor department navigation.
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white/6 border border-white/12 p-4 space-y-1.5">
-                <p className="text-xs font-semibold text-[#FF8A1F]">Prototype Notice</p>
-                <p className="text-xs text-white/70 leading-relaxed">
-                  This platform is currently a hackathon prototype and may use demonstration data. It is not connected to live hospital operations.
-                </p>
+              {/* Quick Links */}
+              <div className="md:col-span-3 space-y-3">
+                <h3 className="font-display text-sm font-semibold text-white">Quick Links</h3>
+                <ul className="space-y-2.5 text-sm text-white/70">
+                  <li>
+                    <button type="button" onClick={() => onNavigate('home')} className="hover:text-white transition-colors cursor-pointer">
+                      Home
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => onNavigate('find-place')} className="hover:text-white transition-colors cursor-pointer">
+                      Find Place
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
+                      Track Token
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
+                      Patient Login
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
+                      Staff Login
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Emergency & Prototype Notice */}
+              <div className="md:col-span-4 space-y-4">
+                <div className="space-y-2">
+                  <h3 className="font-display text-sm font-semibold text-white">Emergency</h3>
+                  <p className="text-sm text-white/75">
+                    For immediate emergencies, call{' '}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCallOpen(true)}
+                      className="font-mono font-semibold text-[#FCA5A5] hover:text-white underline underline-offset-4 cursor-pointer"
+                    >
+                      112
+                    </button>
+                    .
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-4 space-y-1.5">
+                  <p className="text-xs font-semibold text-[#FDBA74]">Prototype Notice</p>
+                  <p className="text-xs text-white/65 leading-relaxed">
+                    This platform is currently a demonstration prototype using sample queue data. It is not connected to live hospital operations.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
           </Reveal>
         </div>
 
         <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-white/60 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>© {new Date().getFullYear()} API Line Breaker · Developed by API Devs. All rights reserved.</span>
-            <span>OpenVerse &apos;26 Hackathon Prototype</span>
+          <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-4 text-xs text-white/55 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+            <span>&copy; {new Date().getFullYear()} API Line Breaker &middot; Developed by API Devs. All rights reserved.</span>
+            <span>Smart Hospital Queue Prototype</span>
           </div>
         </div>
       </footer>
@@ -454,16 +498,16 @@ export function HomeView({
       {/* Explicit Emergency 112 Call Confirmation Modal */}
       {confirmCallOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B1428]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#071020]/65 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Confirm emergency call to 112"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+          <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[#F52235]">
+              <div className="flex items-center gap-2.5 text-[#DC2626]">
                 <PhoneCall className="w-5 h-5 shrink-0" />
-                <h2 className="font-display text-lg font-bold text-[#0B1428]">
+                <h2 className="font-display text-lg font-semibold text-[#0B1428]">
                   Confirm Call to 112
                 </h2>
               </div>
@@ -477,7 +521,7 @@ export function HomeView({
               </button>
             </div>
             <p className="text-sm text-[#334155] leading-relaxed">
-              This will open your device&apos;s phone dialer to call <strong>112</strong> for immediate emergency assistance. This prototype does not automatically dispatch ambulances.
+              This will open your device&rsquo;s phone dialer to call <strong>112</strong> for immediate emergency assistance. This prototype does not automatically dispatch ambulances.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -490,7 +534,7 @@ export function HomeView({
               <a
                 href="tel:112"
                 onClick={() => setConfirmCallOpen(false)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#F52235] rounded-xl hover:bg-[#D91629] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-[#B91C1C] transition-colors"
               >
                 <PhoneCall className="w-4 h-4" />
                 Call 112
@@ -503,15 +547,15 @@ export function HomeView({
       {/* QR Code Modal */}
       {qrOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A2558]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#071020]/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="QR Code Patient Registration"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-xl">
+          <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#123B66]">
+                <h3 className="font-display text-lg font-semibold text-[#0B1428]">
                   QR Patient Check-In
                 </h3>
                 <p className="text-xs text-[#64748B] mt-1">
@@ -527,8 +571,8 @@ export function HomeView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="mt-6 flex flex-col items-center justify-center p-6 bg-[#EAF3FF]/50 border border-slate-200 rounded-xl">
-              <QRCodeSVG value={qrUrl} size={184} fgColor="#123B66" bgColor="#FFFFFF" />
+            <div className="mt-6 flex flex-col items-center justify-center p-6 bg-[#F8FAFC] border border-slate-200 rounded-xl">
+              <QRCodeSVG value={qrUrl} size={184} fgColor="#0B1428" bgColor="#FFFFFF" />
               <p className="mt-4 text-xs text-[#64748B] text-center">
                 Scan with any smartphone camera to open registration directly.
               </p>
@@ -537,7 +581,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
               >
                 Close
               </button>

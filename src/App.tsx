@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from './lib/api';
-import { smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
+import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
@@ -63,6 +63,11 @@ export default function App() {
 
     return () => clearInterval(poll);
   }, [loadDepartments]);
+
+  useEffect(() => {
+    if (view !== 'home') return;
+    return enableSmoothWheelScroll();
+  }, [view]);
 
   const navigate = (nextView: AppView, anchor?: string) => {
     if (nextView === 'home' && anchor) {

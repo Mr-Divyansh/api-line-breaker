@@ -48,12 +48,14 @@ interface SafePhotoProps {
 
 function SafePhoto({ src, alt, className = '' }: SafePhotoProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
   if (failed) {
     return (
       <div
         role="img"
         aria-label={alt}
-        className={`w-full h-full bg-gradient-to-br from-[#0A3A90] via-[#1769E0] to-[#60A5FA] ${className}`}
+        className={`w-full h-full bg-gradient-to-br from-[#0B162C] via-[#122B56] to-[#1D4ED8] ${className}`}
       />
     );
   }
@@ -63,8 +65,12 @@ function SafePhoto({ src, alt, className = '' }: SafePhotoProps) {
       alt={alt}
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
-      className={className}
+      className={`${className} transition-opacity duration-500 ease-out ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      }`}
     />
   );
 }
@@ -178,45 +184,45 @@ export function HomeSections({
       {/* ================================================================
           SECTION 2 — THE PROBLEM WE ARE SOLVING
           ================================================================ */}
-      <section id="problem" className="bg-white py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="problem" className="relative z-20 bg-white py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="max-w-3xl">
-            <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
+            <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
               The Problem
             </p>
-            <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
-              Long Queues Shouldn&apos;t Be Part of Healthcare.
+            <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
+              Long Queues Shouldn&rsquo;t Be Part of Healthcare.
             </h2>
-            <p className="mt-4 text-base sm:text-lg text-[#475569] leading-relaxed max-w-2xl">
-              Every day, patients spend valuable time waiting in crowded hospital queues, struggling with registration, finding departments and understanding when their turn will arrive.
+            <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65] max-w-2xl">
+              Every day, patients spend valuable time waiting in crowded hospital queues, struggling with registration, finding departments, and wondering when their turn will arrive.
             </p>
           </Reveal>
 
-          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
             {PROBLEMS.map((item, idx) => {
               const Icon = item.icon;
               return (
-                <Reveal key={item.num} delayMs={idx * 90} className="h-full">
-                  <article className="group h-full bg-[#F8FAFC] border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)] hover:-translate-y-1">
-                    <div className="relative aspect-[16/10] overflow-hidden bg-slate-200">
+                <Reveal key={item.num} delayMs={idx * 55} className="h-full">
+                  <article className="group h-full bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col transition-all duration-300 ease-out hover:border-slate-300 hover:shadow-[0_14px_30px_rgba(7,16,32,0.07)] hover:-translate-y-0.5">
+                    <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
                       <SafePhoto
                         src={item.image}
                         alt={item.alt}
-                        className={`w-full h-full object-cover ${item.objectPos} transition-transform duration-500 ease-out group-hover:scale-105`}
+                        className={`w-full h-full object-cover ${item.objectPos} transition-transform duration-500 ease-out group-hover:scale-[1.03]`}
                       />
                       <div
                         aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-t from-[#0A2558]/55 via-[#0A2558]/10 to-transparent"
+                        className="absolute inset-0 bg-gradient-to-t from-[#0B1428]/50 via-transparent to-transparent"
                       />
-                      <span className="absolute bottom-3 left-3 w-10 h-10 rounded-xl bg-white/95 backdrop-blur-sm text-[#123B66] flex items-center justify-center shadow-sm">
-                        <Icon className="w-5 h-5" strokeWidth={1.9} />
+                      <span className="absolute bottom-3 left-3 w-9 h-9 rounded-lg bg-white/95 backdrop-blur-sm text-[#0B1428] flex items-center justify-center shadow-xs">
+                        <Icon className="w-4 h-4" strokeWidth={1.9} />
                       </span>
                     </div>
                     <div className="p-5 flex-1 flex flex-col">
-                      <p className="font-mono text-xs font-semibold text-[#1769E0] tabular-nums">
+                      <p className="font-mono text-xs font-medium text-[#1D4ED8] tabular-nums">
                         {item.num}
                       </p>
-                      <h3 className="mt-1.5 font-display text-lg font-bold text-[#0A2558]">
+                      <h3 className="mt-1.5 font-display text-[17px] font-semibold text-[#0B1428] leading-snug">
                         {item.title}
                       </h3>
                       <p className="mt-2 text-sm text-[#475569] leading-relaxed">
@@ -251,7 +257,7 @@ export function HomeSections({
         </div>
         <div
           aria-hidden="true"
-          className="absolute -right-24 top-1/4 w-[440px] h-[440px] rounded-full bg-[#38E1FF]/14 blur-3xl pointer-events-none"
+          className="absolute -right-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#3B82F6]/[0.07] blur-3xl pointer-events-none"
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -259,14 +265,14 @@ export function HomeSections({
             {/* Left Copy & 3 Key Benefits */}
             <Reveal className="lg:col-span-6 space-y-6">
               <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
+                <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
                   Our Solution
                 </p>
-                <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
+                <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
                   A Smarter Way to Experience Healthcare.
                 </h2>
-                <p className="mt-4 text-base sm:text-lg text-[#475569] leading-relaxed">
-                  API Line Breaker transforms traditional hospital queues into a smarter digital experience, helping patients register, receive tokens and track their turn with greater convenience.
+                <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
+                  API Line Breaker replaces crowded waiting lines with a calm digital flow — helping patients register, hold a live token, and know when their turn arrives.
                 </p>
               </div>
 
@@ -435,10 +441,10 @@ export function HomeSections({
       <section id="how-it-works" className="bg-white py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
-            <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
+            <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
               Simple Process
             </p>
-            <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
+            <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
               Healthcare, Simplified in 4 Steps.
             </h2>
           </Reveal>
@@ -447,10 +453,10 @@ export function HomeSections({
             {/* Desktop Horizontal Connecting Line */}
             <div
               aria-hidden="true"
-              className="hidden lg:block absolute top-9 left-[12.5%] right-[12.5%] h-[3px] bg-[#E2E8F0] rounded-full overflow-hidden"
+              className="hidden lg:block absolute top-9 left-[12.5%] right-[12.5%] h-[2px] bg-slate-200 rounded-full overflow-hidden"
             >
               <div
-                className="alb-timeline-progress h-full bg-gradient-to-r from-[#1677F2] via-[#22D3EE] to-[#FF8A1F] rounded-full"
+                className="alb-timeline-progress h-full bg-gradient-to-r from-[#1677F2] via-[#3B82F6] to-[#FF8A1F] rounded-full"
                 style={{ transform: timelineVisible ? 'scaleX(1)' : 'scaleX(0)' }}
               />
             </div>
@@ -458,10 +464,10 @@ export function HomeSections({
             {/* Mobile/Tablet Vertical Connecting Line */}
             <div
               aria-hidden="true"
-              className="lg:hidden absolute top-6 bottom-6 left-7 w-[3px] bg-[#E2E8F0] rounded-full overflow-hidden"
+              className="lg:hidden absolute top-6 bottom-6 left-7 w-[2px] bg-slate-200 rounded-full overflow-hidden"
             >
               <div
-                className="alb-timeline-progress w-full h-full bg-gradient-to-b from-[#1677F2] via-[#22D3EE] to-[#FF8A1F] rounded-full"
+                className="alb-timeline-progress w-full h-full bg-gradient-to-b from-[#1677F2] via-[#3B82F6] to-[#FF8A1F] rounded-full"
                 style={{ transform: timelineVisible ? 'scaleY(1)' : 'scaleY(0)' }}
               />
             </div>
@@ -472,20 +478,20 @@ export function HomeSections({
                 return (
                   <Reveal
                     key={step.num}
-                    delayMs={idx * 120}
+                    delayMs={idx * 70}
                     className="relative flex lg:flex-col items-start lg:items-center gap-5 lg:gap-0 lg:text-center"
                   >
-                    <div className="relative z-10 w-14 h-14 lg:w-[72px] lg:h-[72px] rounded-2xl bg-white border-2 border-[#1769E0]/30 shadow-[0_10px_26px_rgba(11,99,246,0.12)] flex items-center justify-center shrink-0 transition-transform duration-300 hover:-translate-y-1">
-                      <Icon className="w-6 h-6 lg:w-7 lg:h-7 text-[#1769E0]" strokeWidth={1.9} />
+                    <div className="relative z-10 w-14 h-14 lg:w-[72px] lg:h-[72px] rounded-2xl bg-white border border-slate-200 shadow-[0_8px_22px_rgba(7,16,32,0.06)] flex items-center justify-center shrink-0 transition-transform duration-300 ease-out hover:-translate-y-0.5">
+                      <Icon className="w-6 h-6 lg:w-6.5 lg:h-6.5 text-[#1D4ED8]" strokeWidth={1.85} />
                     </div>
                     <div className="lg:mt-6 max-w-xs">
-                      <p className="font-mono text-xs font-bold text-[#1769E0] tabular-nums">
+                      <p className="font-mono text-xs font-medium text-[#1D4ED8] tabular-nums">
                         {step.num}
                       </p>
-                      <h3 className="mt-1 font-display text-lg font-bold text-[#0A2558]">
+                      <h3 className="mt-1 font-display text-[17px] font-semibold text-[#0B1428]">
                         {step.title}
                       </h3>
-                      <p className="mt-2 text-sm text-[#475569] leading-relaxed">
+                      <p className="mt-1.5 text-sm text-[#475569] leading-relaxed">
                         {step.desc}
                       </p>
                     </div>
@@ -503,14 +509,14 @@ export function HomeSections({
       <section id="features" className="bg-[#F4F7FC] py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="max-w-3xl">
-            <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
-              Powerful Features
+            <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
+              Core Capabilities
             </p>
-            <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
+            <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
               Everything You Need. One Smarter System.
             </h2>
-            <p className="mt-4 text-base sm:text-lg text-[#475569] leading-relaxed max-w-2xl">
-              From registration to queue tracking, every feature is designed to make hospital visits simpler and more organized.
+            <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65] max-w-2xl">
+              From registration to queue tracking, every step is designed to make hospital visits calmer and more organized.
             </p>
           </Reveal>
 
@@ -549,15 +555,15 @@ export function HomeSections({
             </Reveal>
 
             {/* 02. Digital Token Generation — Token Slip Composition */}
-            <Reveal delayMs={80} className="lg:col-span-5">
-              <div className="h-full bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white rounded-2xl p-7 flex flex-col justify-between gap-6 relative overflow-hidden">
+            <Reveal delayMs={60} className="lg:col-span-5">
+              <div className="h-full bg-gradient-to-br from-[#071020] to-[#102446] text-white rounded-2xl p-7 flex flex-col justify-between gap-6 relative overflow-hidden">
                 <div
                   aria-hidden="true"
-                  className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-[#22D3EE]/16 blur-2xl pointer-events-none"
+                  className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-[#3B82F6]/15 blur-2xl pointer-events-none"
                 />
                 <div className="relative">
-                  <span className="font-mono text-xs font-semibold text-[#22D3EE]">02</span>
-                  <h3 className="mt-2 font-display text-xl font-bold text-white">
+                  <span className="font-mono text-xs font-medium text-[#93C5FD]">02</span>
+                  <h3 className="mt-2 font-display text-xl font-semibold text-white">
                     Digital Token Generation
                   </h3>
                   <p className="mt-2 text-sm text-[#CBD5E1] leading-relaxed">
@@ -812,10 +818,10 @@ export function HomeSections({
       <section id="experiences" className="bg-white py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
-            <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
+            <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
               Built For Everyone
             </p>
-            <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
+            <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
               Two Experiences. One Connected System.
             </h2>
           </Reveal>
@@ -906,10 +912,10 @@ export function HomeSections({
             </Reveal>
 
             {/* STAFF EXPERIENCE */}
-            <Reveal variant="scale" delayMs={80} className="rounded-3xl bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
+            <Reveal variant="scale" delayMs={60} className="rounded-3xl bg-gradient-to-br from-[#071020] to-[#102446] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
               <div
                 aria-hidden="true"
-                className="absolute -left-20 -bottom-20 w-72 h-72 rounded-full bg-[#1677F2]/24 blur-3xl pointer-events-none"
+                className="absolute -left-20 -bottom-20 w-72 h-72 rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none"
               />
               <div className="relative z-10 grid lg:grid-cols-12 gap-10 items-center">
                 {/* Realistic Desktop Dashboard Preview */}
@@ -1031,14 +1037,14 @@ export function HomeSections({
 
             <Reveal delayMs={100} className="lg:col-span-6 space-y-6">
               <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
+                <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
                   Our Impact
                 </p>
-                <h2 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.12] text-[#0A2558] text-balance">
+                <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
                   Less Queue Confusion. More Time for Care.
                 </h2>
-                <p className="mt-4 text-base sm:text-lg text-[#475569] leading-relaxed">
-                  By improving patient flow and making queue information easier to access, API Line Breaker aims to create a more organized and patient-friendly hospital experience.
+                <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
+                  By improving patient flow and making queue information easier to access, API Line Breaker aims to create a calmer and more patient-friendly hospital experience.
                 </p>
               </div>
 
@@ -1093,14 +1099,14 @@ export function HomeSections({
       {/* ================================================================
           SECTION 8 — FINAL CALL TO ACTION
           ================================================================ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#0B1428] via-[#102B56] to-[#0B1428] text-white py-20 lg:py-24">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0D1E3D] to-[#071020] text-white py-20 lg:py-24">
         <div
           aria-hidden="true"
-          className="absolute left-1/4 -top-24 w-[460px] h-[460px] rounded-full bg-[#1677F2]/20 blur-3xl pointer-events-none"
+          className="absolute left-1/4 -top-24 w-[440px] h-[440px] rounded-full bg-[#1677F2]/14 blur-3xl pointer-events-none"
         />
         <div
           aria-hidden="true"
-          className="absolute right-0 bottom-0 w-72 h-72 rounded-full bg-[#FF8A1F]/16 blur-3xl pointer-events-none"
+          className="absolute right-0 bottom-0 w-72 h-72 rounded-full bg-[#FF8A1F]/10 blur-3xl pointer-events-none"
         />
 
         <Reveal className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">

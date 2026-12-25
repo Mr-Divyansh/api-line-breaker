@@ -19,11 +19,15 @@ export function PublicHeader({
   floating = false,
 }: PublicHeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const ambPosRef = useRef<HTMLDivElement | null>(null);
   const ambFlipRef = useRef<HTMLDivElement | null>(null);
 
-  // Scroll-synchronized navbar ambulance with smooth damped motion: starts far-left facing right, glides left-to-right on scroll down, reverses right-to-left on scroll up, and settles smoothly when scrolling stops.
+  // Silky frame-rate-independent navbar ambulance riding on top of the header:
+  // - Scroll DOWN (Home -> Footer): smoothly drives LEFT -> RIGHT facing RIGHT (scaleX(1))
+  // - Scroll UP (Footer -> Home): smoothly rotates to face LEFT (scaleX(-1)) and glides RIGHT -> LEFT
+  // - Uses sustained scroll hysteresis so tiny trackpad wobble never causes jittery flips.
   useEffect(() => {
     const trackEl = trackRef.current;
     const posEl = ambPosRef.current;
@@ -35,10 +39,11 @@ export function PublicHeader({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     let lastScrollY = window.scrollY || 0;
-    let facingRight = true; // raw side image nose faces RIGHT, so scaleX(1) faces RIGHT
+    let facingRight = true;
     let currentProgress = 0;
     let targetProgress = 0;
     let rafId: number | null = null;
+    let lastTs: number | null = null;
 
     const computeTarget = () => {
       const maxScroll = Math.max(
@@ -59,21 +64,29 @@ export function PublicHeader({
       flipEl.style.transform = `scaleX(${facingRight ? 1 : -1})`;
     };
 
-    const step = () => {
+    const step = (ts: number) => {
       if (prefersReduced) {
         currentProgress = targetProgress;
         render(currentProgress);
         rafId = null;
+        lastTs = null;
         return;
       }
 
-      const diff = targetProgress - currentProgress;
-      currentProgress += diff * 0.12;
+      const dtSec =
+        lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
 
-      if (Math.abs(diff) < 0.0005) {
+      // Velvety exponential easing locked consistently across 60/120/144Hz
+      const alpha = 1 - Math.exp(-9.5 * dtSec);
+      const diff = targetProgress - currentProgress;
+      currentProgress += diff * alpha;
+
+      if (Math.abs(diff) < 0.00025) {
         currentProgress = targetProgress;
         render(currentProgress);
         rafId = null;
+        lastTs = null;
         return;
       }
 
@@ -83,47 +96,54 @@ export function PublicHeader({
 
     const kick = () => {
       if (rafId === null) {
+        lastTs = null;
         rafId = window.requestAnimationFrame(step);
       }
     };
 
-    const handleScroll = () => {
+    const onScroll = () => {
       const y = window.scrollY || 0;
       const delta = y - lastScrollY;
       lastScrollY = y;
 
-      if (delta > 0.5) {
-        facingRight = true; // scrolling DOWN -> drive LEFT to RIGHT
-      } else if (delta < -0.5) {
-        facingRight = false; // scrolling UP -> reverse RIGHT to LEFT
+      setScrolled(y > 24);
+
+      // Clean hysteresis so micro trackpad jitter never flips the van randomly
+      if (delta > 1.2) {
+        facingRight = true;
+      } else if (delta < -1.2) {
+        facingRight = false;
       }
-      if (y <= 2) {
-        facingRight = true; // parked far-left facing right ready to go
+      if (y <= 3) {
+        facingRight = true;
       }
 
       targetProgress = computeTarget();
       kick();
     };
 
-    const handleResize = () => {
+    const onResize = () => {
       targetProgress = computeTarget();
       render(currentProgress);
     };
 
     targetProgress = computeTarget();
     currentProgress = targetProgress;
+    setScrolled((window.scrollY || 0) > 24);
     render(currentProgress);
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
 
     return () => {
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleResize);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
+  }, [currentView]);
+
+  useEffect(() => {
+    setMobileOpen(false);
   }, [currentView]);
 
   const staffTarget: AppView = user
@@ -138,59 +158,67 @@ export function PublicHeader({
   };
 
   const navLinkClass = (active: boolean) =>
-    `relative py-1.5 text-[14px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+    `relative py-1.5 text-[14px] font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
       active
-        ? 'text-[#1677F2]'
-        : 'text-[#0B1428]/85 hover:text-[#1677F2]'
+        ? 'text-[#0B1428] font-semibold'
+        : 'text-[#475569] hover:text-[#0B1428]'
     }`;
 
   return (
     <header
       className={
         floating
-          ? 'fixed top-6 sm:top-7 left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 pt-6 sm:pt-7 pb-3 border-b border-slate-200/80'
+          ? 'fixed top-[28px] sm:top-[30px] left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
+          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 pt-[28px] sm:pt-[30px] pb-3 border-b border-slate-200/80'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
-        {/* Miniature Indian Maruti Omni ambulance synchronized directly with scrolling along the top edge of the navbar */}
+        {/* Smooth scroll-synchronized Maruti Omni ambulance riding ON TOP of the navbar with full headroom */}
         <div
           ref={trackRef}
           aria-hidden="true"
-          className="absolute left-3 right-3 bottom-full h-[28px] sm:h-[32px] pointer-events-none select-none overflow-hidden z-10"
+          className="absolute left-4 right-4 bottom-full h-[26px] sm:h-[28px] pointer-events-none select-none z-30"
         >
-          {/* Subtle micro road line hugging the top edge of the navbar */}
-          <div className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#FF8A1F]/30 via-[#FF8A1F]/55 to-[#FF8A1F]/30" />
+          {/* Subtle micro road rail sitting flush on the top edge of the navbar */}
+          <div className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full bg-gradient-to-r from-[#FF8A1F]/25 via-[#FF8A1F]/55 to-[#FF8A1F]/25" />
 
-          {/* Scroll-driven horizontal wrapper clamped strictly within [0, maxX] */}
+          {/* Smooth horizontal wrapper moving strictly left-to-right across the navbar */}
           <div
             ref={ambPosRef}
-            className="absolute bottom-0 left-0 w-[44px] sm:w-[50px] will-change-transform"
+            className="absolute bottom-[-1px] left-0 w-[38px] sm:w-[44px] will-change-transform"
           >
-            {/* Mirrored orientation wrapper: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
+            {/* Smooth horizontal turn flip: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
             <div
               ref={ambFlipRef}
-              className="relative w-full origin-center transition-transform duration-200 ease-out"
-              style={{ transform: 'scaleX(1)' }}
+              className="relative w-full origin-center"
+              style={{
+                transform: 'scaleX(1)',
+                transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
             >
-              {/* Soft ground contact shadow under the wheels */}
-              <span className="absolute left-[12%] right-[12%] bottom-[0.5px] h-[3px] rounded-full bg-[#0B1428]/35 blur-[2px]" />
-              {/* Subtle steady emergency lightbar tint halos */}
-              <span className="absolute top-[4%] left-[44%] w-[18%] h-[18%] rounded-full bg-[#F52235]/55 blur-[3px]" />
-              <span className="absolute top-[4%] left-[58%] w-[18%] h-[18%] rounded-full bg-[#1677F2]/55 blur-[3px]" />
-              {/* Extracted side-view Indian Maruti Omni cutout */}
+              {/* Soft ground shadow right beneath wheels */}
+              <span className="absolute left-[12%] right-[12%] bottom-[1px] h-[3px] rounded-full bg-[#071020]/35 blur-[2px]" />
+              {/* Subtle emergency lightbar tint halos */}
+              <span className="absolute top-[5%] left-[44%] w-[16%] h-[16%] rounded-full bg-[#F52235]/55 blur-[2.5px]" />
+              <span className="absolute top-[5%] left-[58%] w-[16%] h-[16%] rounded-full bg-[#1677F2]/55 blur-[2.5px]" />
               <img
                 src={uploadedOmniSide}
                 alt=""
                 draggable={false}
-                className="relative block w-full h-auto drop-shadow-[0_1px_2px_rgba(11,20,40,0.28)]"
+                className="relative block w-full h-auto drop-shadow-[0_1px_2px_rgba(7,16,32,0.28)]"
               />
             </div>
           </div>
         </div>
 
-        <div className="relative z-20 bg-white/95 backdrop-blur-xl border border-slate-200/70 rounded-2xl shadow-[0_12px_36px_rgba(11,20,40,0.16)] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Left: Brand Logo */}
+        <div
+          className={`relative z-20 bg-white/96 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8 transition-all duration-300 ${
+            scrolled
+              ? 'border border-slate-200/90 shadow-[0_14px_36px_rgba(7,16,32,0.16)]'
+              : 'border border-slate-200/75 shadow-[0_12px_32px_rgba(7,16,32,0.12)]'
+          }`}
+        >
+          {/* Left: Brand Wordmark */}
           <button
             type="button"
             onClick={() => handleLink('home')}
@@ -199,7 +227,7 @@ export function PublicHeader({
             <BrandLogo size="md" />
           </button>
 
-          {/* Center: Navigation Links */}
+          {/* Center: Clean Single-Line Navigation Links */}
           <nav
             aria-label="Primary navigation"
             className="hidden lg:flex items-center gap-7"
@@ -211,7 +239,7 @@ export function PublicHeader({
             >
               Home
               {currentView === 'home' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
@@ -222,7 +250,7 @@ export function PublicHeader({
             >
               Find Place
               {currentView === 'find-place' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
@@ -233,44 +261,44 @@ export function PublicHeader({
             >
               Track Token
               {currentView === 'track' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => handleLink('emergency')}
-              className={`relative py-1.5 inline-flex items-center gap-1.5 text-[14px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative py-1.5 inline-flex items-center gap-1.5 text-[14px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                 currentView === 'emergency'
                   ? 'text-[#D91629]'
-                  : 'text-[#F52235] hover:text-[#D91629]'
+                  : 'text-[#DC2626] hover:text-[#B91C1C]'
               }`}
             >
-              <Siren className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <Siren className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
               Emergency
               {currentView === 'emergency' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#F52235]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#DC2626]" />
               )}
             </button>
           </nav>
 
-          {/* Right: Staff & Patient Actions Only (No Admin) */}
+          {/* Right: Classic Pill Actions */}
           <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => handleLink(staffTarget)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-[#0B1428] bg-white border border-[#102B56]/22 rounded-xl hover:bg-[#F4F7FC] hover:border-[#102B56]/45 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
+              className="alb-btn-press inline-flex items-center gap-2 px-4 sm:px-[18px] py-2 text-[13px] font-medium text-[#1E293B] bg-white border border-slate-200/95 hover:border-slate-300 hover:bg-slate-50 rounded-full shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
             >
-              <User className="w-4 h-4 shrink-0 text-[#102B56]" strokeWidth={2} />
+              <User className="w-3.5 h-3.5 shrink-0 text-[#334155]" strokeWidth={2} />
               {user ? 'Staff Portal' : 'Login as Staff'}
             </button>
 
             <button
               type="button"
               onClick={() => handleLink('track')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-[#102B56] rounded-xl shadow-[0_6px_18px_rgba(11,20,40,0.24)] hover:bg-[#0B1428] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
+              className="alb-btn-press inline-flex items-center gap-2 px-4 sm:px-5 py-2 text-[13px] font-semibold text-white bg-[#0A2558] hover:bg-[#0D3275] rounded-full shadow-[0_6px_16px_rgba(10,37,88,0.24)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
             >
-              <UserRound className="w-4 h-4 shrink-0" strokeWidth={2} />
+              <UserRound className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               Login as Patient
             </button>
           </div>
@@ -281,7 +309,7 @@ export function PublicHeader({
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="lg:hidden p-2 rounded-xl text-[#0B1428] hover:bg-[#F4F7FC] transition-colors cursor-pointer shrink-0"
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -289,12 +317,12 @@ export function PublicHeader({
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden mt-2 bg-white/97 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-[0_14px_34px_rgba(11,20,40,0.18)] p-4 space-y-1">
+          <div className="alb-panel-enter lg:hidden mt-2 bg-white/98 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-[0_18px_42px_rgba(7,16,32,0.16)] p-3 space-y-1">
             <button
               type="button"
               onClick={() => handleLink('home')}
-              className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'home' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
+              className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                currentView === 'home' ? 'bg-slate-100 text-[#0B1428] font-semibold' : 'text-[#334155] hover:bg-slate-50'
               }`}
             >
               Home
@@ -302,8 +330,8 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink('find-place')}
-              className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'find-place' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
+              className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                currentView === 'find-place' ? 'bg-slate-100 text-[#0B1428] font-semibold' : 'text-[#334155] hover:bg-slate-50'
               }`}
             >
               Find Place
@@ -311,8 +339,8 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink('track')}
-              className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'track' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
+              className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                currentView === 'track' ? 'bg-slate-100 text-[#0B1428] font-semibold' : 'text-[#334155] hover:bg-slate-50'
               }`}
             >
               Track Token
@@ -320,25 +348,25 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink('emergency')}
-              className="flex items-center gap-2 w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold text-[#F52235] hover:bg-red-50 transition-colors cursor-pointer"
+              className="flex items-center gap-2 w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-semibold text-[#DC2626] hover:bg-red-50 transition-colors cursor-pointer"
             >
               <Siren className="w-4 h-4" />
               Emergency
             </button>
 
-            <div className="pt-3 mt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="pt-2.5 mt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleLink(staffTarget)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1428] bg-white border border-[#102B56]/22 rounded-xl hover:bg-[#F4F7FC] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] text-sm font-medium text-[#0B1428] bg-white border border-slate-200 rounded-full hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4 text-[#102B56]" />
+                <User className="w-4 h-4 text-[#475569]" />
                 {user ? 'Staff Portal' : 'Login as Staff'}
               </button>
               <button
                 type="button"
                 onClick={() => handleLink('track')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#102B56] hover:bg-[#0B1428] rounded-xl cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] text-sm font-semibold text-white bg-[#0A2558] hover:bg-[#0D3275] rounded-full transition-colors cursor-pointer"
               >
                 <UserRound className="w-4 h-4" />
                 Login as Patient
