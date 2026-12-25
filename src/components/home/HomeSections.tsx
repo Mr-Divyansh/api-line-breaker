@@ -236,7 +236,7 @@ export function HomeSections({
           ================================================================ */}
       <section
         id="solution"
-        className="relative overflow-hidden bg-[#F4F8FD] py-20 lg:py-24 border-b border-slate-200/70"
+        className="relative overflow-hidden bg-[#F4F7FC] py-20 lg:py-24 border-b border-slate-200/70"
       >
         {/* Subtle atmospheric hospital photo wash */}
         <div
@@ -311,7 +311,7 @@ export function HomeSections({
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-[#0B63F6] to-[#1778F2] rounded-xl shadow-[0_8px_22px_rgba(11,99,246,0.28)] hover:from-[#0852CE] hover:to-[#0B63F6] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_8px_22px_rgba(255,138,31,0.32)] transition-all cursor-pointer"
                 >
                   Try Patient Token Flow
                   <ArrowRight className="w-4 h-4" />
@@ -450,7 +450,7 @@ export function HomeSections({
               className="hidden lg:block absolute top-9 left-[12.5%] right-[12.5%] h-[3px] bg-[#E2E8F0] rounded-full overflow-hidden"
             >
               <div
-                className="alb-timeline-progress h-full bg-gradient-to-r from-[#0B63F6] via-[#1DA1FF] to-[#16A36A] rounded-full"
+                className="alb-timeline-progress h-full bg-gradient-to-r from-[#1677F2] via-[#22D3EE] to-[#FF8A1F] rounded-full"
                 style={{ transform: timelineVisible ? 'scaleX(1)' : 'scaleX(0)' }}
               />
             </div>
@@ -461,7 +461,7 @@ export function HomeSections({
               className="lg:hidden absolute top-6 bottom-6 left-7 w-[3px] bg-[#E2E8F0] rounded-full overflow-hidden"
             >
               <div
-                className="alb-timeline-progress w-full h-full bg-gradient-to-b from-[#0B63F6] via-[#1DA1FF] to-[#16A36A] rounded-full"
+                className="alb-timeline-progress w-full h-full bg-gradient-to-b from-[#1677F2] via-[#22D3EE] to-[#FF8A1F] rounded-full"
                 style={{ transform: timelineVisible ? 'scaleY(1)' : 'scaleY(0)' }}
               />
             </div>
@@ -500,7 +500,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 5 — KEY FEATURES (VARIED EDITORIAL / BENTO LAYOUT)
           ================================================================ */}
-      <section id="features" className="bg-[#F4F8FD] py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="features" className="bg-[#F4F7FC] py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="max-w-3xl">
             <p className="text-xs font-bold tracking-[0.14em] text-[#1769E0]">
@@ -550,22 +550,22 @@ export function HomeSections({
 
             {/* 02. Digital Token Generation — Token Slip Composition */}
             <Reveal delayMs={80} className="lg:col-span-5">
-              <div className="h-full bg-[#0A2558] text-white rounded-2xl p-7 flex flex-col justify-between gap-6 relative overflow-hidden">
+              <div className="h-full bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white rounded-2xl p-7 flex flex-col justify-between gap-6 relative overflow-hidden">
                 <div
                   aria-hidden="true"
-                  className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-[#38E1FF]/18 blur-2xl pointer-events-none"
+                  className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-[#22D3EE]/16 blur-2xl pointer-events-none"
                 />
                 <div className="relative">
-                  <span className="font-mono text-xs font-semibold text-[#38E1FF]">02</span>
+                  <span className="font-mono text-xs font-semibold text-[#22D3EE]">02</span>
                   <h3 className="mt-2 font-display text-xl font-bold text-white">
                     Digital Token Generation
                   </h3>
-                  <p className="mt-2 text-sm text-[#D6E6FF] leading-relaxed">
+                  <p className="mt-2 text-sm text-[#CBD5E1] leading-relaxed">
                     Generate tokens for selected departments instantly, complete with a private tracking link.
                   </p>
                 </div>
 
-                <div className="relative bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-4 flex items-center justify-between gap-4">
+                <div className="relative bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-[11px] text-[#7CC4FF]">Sample OPD Slip</p>
                     <p className="font-mono text-3xl font-extrabold text-white tabular-nums mt-0.5">
@@ -578,7 +578,7 @@ export function HomeSections({
                   <button
                     type="button"
                     onClick={() => onNavigate('register')}
-                    className="px-4 py-2 rounded-lg bg-[#38E1FF] text-[#052462] text-xs font-bold hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
                   >
                     Get Token
                   </button>
@@ -852,7 +852,7 @@ export function HomeSections({
                     <button
                       type="button"
                       onClick={() => onNavigate('register')}
-                      className="px-5 py-2.5 rounded-xl bg-[#1769E0] hover:bg-[#123B66] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-[#FF8A1F] hover:bg-[#E8750C] text-white text-sm font-bold shadow-[0_6px_18px_rgba(255,138,31,0.3)] transition-colors cursor-pointer"
                     >
                       Get a Token
                     </button>
@@ -906,10 +906,10 @@ export function HomeSections({
             </Reveal>
 
             {/* STAFF EXPERIENCE */}
-            <Reveal variant="scale" delayMs={80} className="rounded-3xl bg-[#0A2558] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
+            <Reveal variant="scale" delayMs={80} className="rounded-3xl bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
               <div
                 aria-hidden="true"
-                className="absolute -left-20 -bottom-20 w-72 h-72 rounded-full bg-[#1769E0]/30 blur-3xl pointer-events-none"
+                className="absolute -left-20 -bottom-20 w-72 h-72 rounded-full bg-[#1677F2]/24 blur-3xl pointer-events-none"
               />
               <div className="relative z-10 grid lg:grid-cols-12 gap-10 items-center">
                 {/* Realistic Desktop Dashboard Preview */}
@@ -1016,7 +1016,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 7 — A BETTER HOSPITAL EXPERIENCE (OUR IMPACT)
           ================================================================ */}
-      <section id="impact" className="bg-[#F4F8FD] py-20 lg:py-24">
+      <section id="impact" className="bg-[#F4F7FC] py-20 lg:py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-12 gap-12 items-center">
             <Reveal variant="image" className="lg:col-span-6">
@@ -1093,21 +1093,21 @@ export function HomeSections({
       {/* ================================================================
           SECTION 8 — FINAL CALL TO ACTION
           ================================================================ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#052462] via-[#0947B5] to-[#1D6FE2] text-white py-20 lg:py-24">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0B1428] via-[#102B56] to-[#0B1428] text-white py-20 lg:py-24">
         <div
           aria-hidden="true"
-          className="absolute left-1/4 -top-24 w-[460px] h-[460px] rounded-full bg-[#38E1FF]/18 blur-3xl pointer-events-none"
+          className="absolute left-1/4 -top-24 w-[460px] h-[460px] rounded-full bg-[#1677F2]/20 blur-3xl pointer-events-none"
         />
         <div
           aria-hidden="true"
-          className="absolute right-0 bottom-0 w-72 h-72 rounded-full bg-[#60A5FA]/20 blur-3xl pointer-events-none"
+          className="absolute right-0 bottom-0 w-72 h-72 rounded-full bg-[#FF8A1F]/16 blur-3xl pointer-events-none"
         />
 
         <Reveal className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.1] text-balance">
             Your Time Matters. Your Care Comes First.
           </h2>
-          <p className="mt-5 text-base sm:text-lg text-[#E0EEFF] leading-relaxed max-w-2xl mx-auto">
+          <p className="mt-5 text-base sm:text-lg text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto">
             Experience a smarter way to navigate hospital queues with API Line Breaker.
           </p>
 
@@ -1115,18 +1115,18 @@ export function HomeSections({
             <button
               type="button"
               onClick={() => onNavigate('register')}
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-bold text-[#052462] bg-white hover:bg-[#EAF3FF] rounded-xl shadow-[0_12px_30px_rgba(5,36,98,0.3)] transition-all cursor-pointer"
+              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_12px_30px_rgba(255,138,31,0.36)] transition-all cursor-pointer"
             >
-              <Ticket className="w-5 h-5 text-[#1769E0]" />
+              <Ticket className="w-5 h-5" />
               Get a Token
-              <ArrowRight className="w-4 h-4 text-[#1769E0]" />
+              <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => onNavigate('login')}
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-white/10 backdrop-blur-md border border-white/45 hover:bg-white/20 rounded-xl transition-all cursor-pointer"
+              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-white/8 backdrop-blur-md border border-white/35 hover:bg-white/16 hover:border-white/65 rounded-xl transition-all cursor-pointer"
             >
-              <Stethoscope className="w-4.5 h-4.5 text-[#38E1FF]" />
+              <Stethoscope className="w-4.5 h-4.5 text-[#22D3EE]" />
               Login as Staff
             </button>
           </div>

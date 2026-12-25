@@ -33,8 +33,8 @@ export function PublicHeader({
   const navLinkClass = (active: boolean) =>
     `relative py-1.5 text-[14px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
       active
-        ? 'text-[#0B63F6]'
-        : 'text-[#0E2A5C]/85 hover:text-[#0B63F6]'
+        ? 'text-[#1677F2]'
+        : 'text-[#0B1428]/85 hover:text-[#1677F2]'
     }`;
 
   return (
@@ -42,16 +42,16 @@ export function PublicHeader({
       className={
         floating
           ? 'fixed top-3 sm:top-4 left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F8FAFC]/90 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/70'
+          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80'
       }
     >
       <div className="max-w-7xl mx-auto pointer-events-auto">
-        <div className="bg-white/90 backdrop-blur-xl border border-white/80 rounded-2xl shadow-[0_10px_32px_rgba(11,52,120,0.14)] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="bg-white/95 backdrop-blur-xl border border-slate-200/70 rounded-2xl shadow-[0_12px_36px_rgba(11,20,40,0.16)] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand Logo */}
           <button
             type="button"
             onClick={() => handleLink('home')}
-            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0B63F6] rounded-lg"
+            className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1677F2] rounded-lg"
           >
             <BrandLogo size="md" />
           </button>
@@ -68,7 +68,7 @@ export function PublicHeader({
             >
               Home
               {currentView === 'home' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#0B63F6]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
@@ -79,7 +79,7 @@ export function PublicHeader({
             >
               Find Place
               {currentView === 'find-place' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#0B63F6]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
@@ -90,7 +90,7 @@ export function PublicHeader({
             >
               Track Token
               {currentView === 'track' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#0B63F6]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
@@ -99,14 +99,14 @@ export function PublicHeader({
               onClick={() => handleLink('emergency')}
               className={`relative py-1.5 inline-flex items-center gap-1.5 text-[14px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 currentView === 'emergency'
-                  ? 'text-[#DC2626]'
-                  : 'text-[#EF4444] hover:text-[#DC2626]'
+                  ? 'text-[#D91629]'
+                  : 'text-[#F52235] hover:text-[#D91629]'
               }`}
             >
               <Siren className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               Emergency
               {currentView === 'emergency' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#EF4444]" />
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-[#F52235]" />
               )}
             </button>
           </nav>
@@ -116,16 +116,16 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink(staffTarget)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-[#0B63F6] bg-white/90 border border-[#0B63F6]/45 rounded-xl hover:bg-[#EAF3FF] hover:border-[#0B63F6] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B63F6]"
+              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-[#0B1428] bg-white border border-[#102B56]/22 rounded-xl hover:bg-[#F4F7FC] hover:border-[#102B56]/45 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
             >
-              <User className="w-4 h-4 shrink-0" strokeWidth={2} />
+              <User className="w-4 h-4 shrink-0 text-[#102B56]" strokeWidth={2} />
               {user ? 'Staff Portal' : 'Login as Staff'}
             </button>
 
             <button
               type="button"
               onClick={() => handleLink('track')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-gradient-to-r from-[#0B63F6] to-[#1778F2] rounded-xl shadow-[0_6px_18px_rgba(11,99,246,0.3)] hover:from-[#0852CE] hover:to-[#0B63F6] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B63F6]"
+              className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-[#102B56] rounded-xl shadow-[0_6px_18px_rgba(11,20,40,0.24)] hover:bg-[#0B1428] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
             >
               <UserRound className="w-4 h-4 shrink-0" strokeWidth={2} />
               Login as Patient
@@ -138,7 +138,7 @@ export function PublicHeader({
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="lg:hidden p-2 rounded-xl text-[#0E2A5C] hover:bg-[#EAF3FF] transition-colors cursor-pointer shrink-0"
+            className="lg:hidden p-2 rounded-xl text-[#0B1428] hover:bg-[#F4F7FC] transition-colors cursor-pointer shrink-0"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -146,12 +146,12 @@ export function PublicHeader({
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden mt-2 bg-white/95 backdrop-blur-xl border border-white/80 rounded-2xl shadow-[0_14px_34px_rgba(11,52,120,0.18)] p-4 space-y-1">
+          <div className="lg:hidden mt-2 bg-white/97 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-[0_14px_34px_rgba(11,20,40,0.18)] p-4 space-y-1">
             <button
               type="button"
               onClick={() => handleLink('home')}
               className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'home' ? 'bg-[#EAF3FF] text-[#0B63F6]' : 'text-[#0E2A5C] hover:bg-slate-50'
+                currentView === 'home' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
               }`}
             >
               Home
@@ -160,7 +160,7 @@ export function PublicHeader({
               type="button"
               onClick={() => handleLink('find-place')}
               className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'find-place' ? 'bg-[#EAF3FF] text-[#0B63F6]' : 'text-[#0E2A5C] hover:bg-slate-50'
+                currentView === 'find-place' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
               }`}
             >
               Find Place
@@ -169,7 +169,7 @@ export function PublicHeader({
               type="button"
               onClick={() => handleLink('track')}
               className={`block w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                currentView === 'track' ? 'bg-[#EAF3FF] text-[#0B63F6]' : 'text-[#0E2A5C] hover:bg-slate-50'
+                currentView === 'track' ? 'bg-[#EBF4FF] text-[#1677F2]' : 'text-[#0B1428] hover:bg-[#F4F7FC]'
               }`}
             >
               Track Token
@@ -177,7 +177,7 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink('emergency')}
-              className="flex items-center gap-2 w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold text-[#EF4444] hover:bg-red-50 transition-colors cursor-pointer"
+              className="flex items-center gap-2 w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold text-[#F52235] hover:bg-red-50 transition-colors cursor-pointer"
             >
               <Siren className="w-4 h-4" />
               Emergency
@@ -187,15 +187,15 @@ export function PublicHeader({
               <button
                 type="button"
                 onClick={() => handleLink(staffTarget)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B63F6] bg-white border border-[#0B63F6]/45 rounded-xl hover:bg-[#EAF3FF] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1428] bg-white border border-[#102B56]/22 rounded-xl hover:bg-[#F4F7FC] cursor-pointer"
               >
-                <User className="w-4 h-4" />
+                <User className="w-4 h-4 text-[#102B56]" />
                 {user ? 'Staff Portal' : 'Login as Staff'}
               </button>
               <button
                 type="button"
                 onClick={() => handleLink('track')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-[#0B63F6] to-[#1778F2] rounded-xl cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#102B56] hover:bg-[#0B1428] rounded-xl cursor-pointer"
               >
                 <UserRound className="w-4 h-4" />
                 Login as Patient

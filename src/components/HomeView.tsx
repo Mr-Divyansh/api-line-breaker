@@ -43,67 +43,60 @@ export function HomeView({
       title: 'QR-Based Registration',
       desc: 'Quick and hassle-free check-in',
       icon: QrCode,
-      boxClass: 'bg-[#DCEBFF] text-[#0B63F6]',
+      boxClass: 'bg-[#EBF4FF] text-[#1677F2]',
       action: () => setQrOpen(true),
     },
     {
       title: 'Real-Time Tracking',
       desc: 'Track your queue live',
       icon: Clock,
-      boxClass: 'bg-[#CFF8FA] text-[#0891B2]',
+      boxClass: 'bg-[#E6FAFD] text-[#0891B2]',
       action: () => onNavigate('track'),
     },
     {
       title: 'Smart Notifications',
       desc: 'Get updates on your turn',
       icon: Bell,
-      boxClass: 'bg-[#EAE2FF] text-[#7C3AED]',
+      boxClass: 'bg-[#EEF2FF] text-[#1677F2]',
       action: () => onNavigate('track'),
     },
     {
       title: 'Department Navigation',
       desc: 'Find your way easily',
       icon: MapPin,
-      boxClass: 'bg-[#FFEBD1] text-[#EA580C]',
+      boxClass: 'bg-[#FFF2E6] text-[#FF8A1F]',
       action: () => onNavigate('find-place'),
     },
   ];
 
   return (
-    <div className="bg-[#F4F8FD] overflow-x-clip">
+    <div className="bg-[#F4F7FC] overflow-x-clip">
       {/* ================================================================
           PREMIUM HEALTHCARE SAAS HERO SECTION
+          Deep Navy (#0B1428 / #102B56) + Orange (#FF8A1F) + Healthcare Blue (#1677F2)
           ================================================================ */}
-      <section className="relative overflow-hidden text-white bg-[#052462]">
-        {/* Continuous Pure-CSS Hero Background Gradient */}
-        <div
-          aria-hidden="true"
-          className="hidden lg:block absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(102deg, #041E54 0%, #073184 26%, #0B54C9 44%, #2B87EC 58%, #9ED1FA 78%, #D8EEFD 100%)',
-          }}
-        />
+      <section className="relative overflow-hidden text-white bg-[#0B1428]">
+        {/* Mobile Deep Navy Gradient Base */}
         <div
           aria-hidden="true"
           className="lg:hidden absolute inset-0 pointer-events-none"
           style={{
             background:
-              'linear-gradient(168deg, #041E54 0%, #062C75 36%, #0B54C9 60%, #3A8EEB 82%, #B5DCFB 100%)',
+              'linear-gradient(170deg, #0B1428 0%, #102B56 58%, #0E2347 100%)',
           }}
         />
 
-        {/* Desktop Right-Side Healthcare Visual (Large, flush right & top, zero card box) */}
+        {/* Desktop Right-Side Healthcare Backdrop (clean light clinical tone behind photo) */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block absolute inset-y-0 right-0 w-[62%] pointer-events-none bg-gradient-to-br from-[#DCECFB] via-[#EAF4FD] to-[#F4F7FC]"
+        />
+
+        {/* Desktop Right-Side Healthcare Photograph (Large, flush right & top, clearly visible) */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-14 w-[62%] xl:w-[60%] 2xl:w-[58%] pointer-events-none select-none overflow-hidden"
-            style={{
-              WebkitMaskImage:
-                'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.18) 5%, rgba(0,0,0,0.68) 12%, rgba(0,0,0,0.96) 18%, #000 22%, #000 100%)',
-              maskImage:
-                'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.18) 5%, rgba(0,0,0,0.68) 12%, rgba(0,0,0,0.96) 18%, #000 22%, #000 100%)',
-            }}
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[60%] xl:w-[59%] 2xl:w-[58%] pointer-events-none select-none overflow-hidden z-[1]"
           >
             <img
               src={HERO_BP_IMAGE}
@@ -111,64 +104,89 @@ export function HomeView({
               loading="eager"
               decoding="async"
               onError={() => setHeroError(true)}
-              className="block w-full h-full object-cover object-[48%_46%]"
-              style={{
-                WebkitMaskImage:
-                  'linear-gradient(180deg, #000 0%, #000 84%, rgba(0,0,0,0.65) 93%, transparent 100%)',
-                maskImage:
-                  'linear-gradient(180deg, #000 0%, #000 84%, rgba(0,0,0,0.65) 93%, transparent 100%)',
-              }}
+              className="block w-full h-full object-cover object-[42%_46%]"
             />
           </div>
         )}
 
-        {/* Whisper-soft left-side readability bridge ONLY along the seam behind text */}
-        <div
+        {/* Desktop Curved Navy Transition + Thin Orange Accent Arc */}
+        <svg
           aria-hidden="true"
-          className="hidden lg:block absolute inset-y-0 left-0 w-[49%] pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(4,30,84,0.62) 0%, rgba(7,49,132,0.52) 55%, rgba(11,84,201,0.18) 82%, transparent 100%)',
-          }}
-        />
+          viewBox="0 0 1440 620"
+          preserveAspectRatio="none"
+          className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-[2]"
+        >
+          <defs>
+            <linearGradient id="albHeroNavy" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#081022" />
+              <stop offset="52%" stopColor="#0B1428" />
+              <stop offset="100%" stopColor="#102B56" />
+            </linearGradient>
+            <linearGradient id="albHeroOrangeArc" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FF9B38" />
+              <stop offset="65%" stopColor="#FF8A1F" />
+              <stop offset="100%" stopColor="#FF8A1F" stopOpacity="0.15" />
+            </linearGradient>
+          </defs>
 
-        {/* Subtle Ambient Lighting & Decorative Accents */}
+          {/* Soft translucent slate-navy shadow sweep hugging the curve */}
+          <path
+            d="M 0 0 L 810 0 C 712 115, 682 232, 708 362 C 736 476, 816 555, 922 620 L 0 620 Z"
+            fill="#102B56"
+            fillOpacity="0.32"
+          />
+
+          {/* Main deep navy left panel with elegant concave sweeping curve */}
+          <path
+            d="M 0 0 L 772 0 C 682 112, 656 226, 682 356 C 708 468, 782 555, 878 620 L 0 620 Z"
+            fill="url(#albHeroNavy)"
+          />
+
+          {/* Subtle, thin tapered orange curved accent along upper image boundary */}
+          <path
+            d="M 770 0 C 680 112, 654 226, 680 356 L 675 356 C 643 224, 666 108, 749 0 Z"
+            fill="url(#albHeroOrangeArc)"
+          />
+
+          {/* Subtle bottom-left healthcare-blue wave accent */}
+          <path
+            d="M 0 438 C 72 478, 128 548, 152 620 L 0 620 Z"
+            fill="#1677F2"
+            fillOpacity="0.38"
+          />
+          <path
+            d="M 0 492 C 52 526, 88 572, 108 620 L 0 620 Z"
+            fill="#102B56"
+            fillOpacity="0.55"
+          />
+
+          {/* Tiny tasteful bottom-right orange corner curve */}
+          <path
+            d="M 1318 620 C 1352 574, 1396 556, 1440 554 L 1440 620 Z"
+            fill="#FF8A1F"
+            fillOpacity="0.92"
+          />
+        </svg>
+
+        {/* Subtle Ambient Glow & Minimal Dot Matrix */}
         <div
           aria-hidden="true"
-          className="absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#38E1FF]/20 blur-3xl pointer-events-none"
+          className="absolute -left-24 top-1/4 w-[380px] h-[380px] rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none z-[3]"
         />
         <div
           aria-hidden="true"
-          className="absolute left-0 top-16 bottom-24 w-28 opacity-25 pointer-events-none hidden sm:block"
+          className="absolute left-4 top-24 w-24 h-28 opacity-25 pointer-events-none hidden sm:block z-[3]"
           style={{
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.7) 1.4px, transparent 1.4px)',
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.72) 1.35px, transparent 1.35px)',
             backgroundSize: '14px 14px',
           }}
         />
         <div
           aria-hidden="true"
-          className="absolute right-0 bottom-0 w-44 h-44 opacity-30 pointer-events-none hidden sm:block"
+          className="absolute right-3 bottom-2 w-24 h-14 opacity-25 pointer-events-none hidden lg:block z-[3]"
           style={{
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.85) 1.6px, transparent 1.6px)',
-            backgroundSize: '14px 14px',
-          }}
-        />
-        {/* Gentle bottom blue anchor glaze behind the feature strip */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-28 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(11,99,246,0) 0%, rgba(11,84,201,0.22) 55%, rgba(7,52,140,0.45) 100%)',
-          }}
-        />
-        {/* Crisp sweeping light arc at bottom */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-24 pointer-events-none opacity-45"
-          style={{
-            background:
-              'radial-gradient(120% 100% at 80% 100%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 60%)',
+            backgroundImage: 'radial-gradient(rgba(11,20,40,0.45) 1.4px, transparent 1.4px)',
+            backgroundSize: '12px 12px',
           }}
         />
 
@@ -179,8 +197,8 @@ export function HomeView({
             <div className="relative z-10">
               {/* Introductory Pill + Subtle Cyan ECG Accent */}
               <div className="flex flex-wrap items-center gap-3 mb-4 lg:mb-5">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-[#38E1FF]/45 text-[11px] font-bold tracking-[0.09em] text-white shadow-[0_0_20px_rgba(56,225,255,0.18)]">
-                  <span className="w-2 h-2 rounded-full bg-[#38E1FF] shadow-[0_0_8px_#38E1FF]" />
+                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#102B56]/90 backdrop-blur-md border border-white/15 text-[11px] font-bold tracking-[0.09em] text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.22)]">
+                  <span className="w-2 h-2 rounded-full bg-[#22D3EE] shadow-[0_0_8px_#22D3EE]" />
                   SMART HOSPITAL QUEUE MANAGEMENT
                 </span>
                 <svg
@@ -189,11 +207,11 @@ export function HomeView({
                   viewBox="0 0 88 28"
                   fill="none"
                   aria-hidden="true"
-                  className="hidden sm:block opacity-90 drop-shadow-[0_0_6px_rgba(56,225,255,0.75)]"
+                  className="hidden sm:block opacity-90 drop-shadow-[0_0_6px_rgba(34,211,238,0.65)]"
                 >
                   <path
                     d="M2 15H24L29 10L34 20L39 4L45 24L50 11L54 15H86"
-                    stroke="#38E1FF"
+                    stroke="#22D3EE"
                     strokeWidth="2.1"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -202,18 +220,18 @@ export function HomeView({
               </div>
 
               {/* Hero Headline */}
-              <h1 className="font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[48px] 2xl:text-[54px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white drop-shadow-[0_2px_16px_rgba(6,32,88,0.35)]">
+              <h1 className="font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[48px] 2xl:text-[54px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white">
                 Break the{' '}
-                <span className="text-[#38E1FF]">Queue.</span>
+                <span className="text-[#1677F2]">Queue.</span>
                 <br />
                 Not the{' '}
-                <span className="bg-gradient-to-r from-[#38E1FF] to-[#5CEBFF] bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#1677F2] to-[#22D3EE] bg-clip-text text-transparent">
                   Patient’s Time.
                 </span>
               </h1>
 
               {/* Supporting Copy */}
-              <p className="mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#E6F1FF] leading-relaxed max-w-[470px] font-normal">
+              <p className="mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#CBD5E1] leading-relaxed max-w-[470px] font-normal">
                 Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
               </p>
 
@@ -222,7 +240,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-bold text-white bg-gradient-to-r from-[#0B63F6] via-[#1374FF] to-[#1DA1FF] rounded-xl border border-[#7CC4FF]/50 shadow-[0_10px_28px_rgba(14,132,255,0.48),inset_0_1px_0_rgba(255,255,255,0.35)] hover:from-[#0852CE] hover:to-[#0B78E8] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38E1FF]"
+                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-bold text-white bg-[#FF8A1F] rounded-xl shadow-[0_10px_26px_rgba(255,138,31,0.38)] hover:bg-[#E8750C] hover:shadow-[0_12px_30px_rgba(255,138,31,0.48)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
                 >
                   <Ticket className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
                   Get a Token
@@ -232,24 +250,24 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('find-place')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold text-white bg-white/10 backdrop-blur-md border border-white/50 rounded-xl hover:bg-white/20 hover:border-white/80 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold text-white bg-[#0B1428]/55 backdrop-blur-sm border border-white/35 rounded-xl hover:bg-white/12 hover:border-white/70 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <MapPin className="w-4.5 h-4.5 shrink-0" strokeWidth={2.1} />
                   Find a Place
                 </button>
               </div>
 
-              {/* Compact Emergency Assistance Card (Cancel My Token intentionally removed) */}
-              <div className="mt-6 lg:mt-7 max-w-[440px] bg-[#FFE4E8]/95 backdrop-blur-md border border-[#FCA5A5]/70 rounded-2xl px-4 py-3.5 shadow-[0_12px_28px_rgba(7,31,84,0.25)] flex items-center justify-between gap-3">
+              {/* Compact Emergency Assistance Card — Strictly Red (#F52235) */}
+              <div className="mt-6 lg:mt-7 max-w-[440px] bg-white/98 border border-red-100 rounded-2xl px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-[#FF1F2D] text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(255,31,45,0.42)]">
+                  <div className="w-11 h-11 rounded-full bg-[#F52235] text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(245,34,53,0.38)]">
                     <Siren className="w-5 h-5" strokeWidth={2.2} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-extrabold text-[#DC1E2C] leading-tight">
+                    <p className="text-[15px] font-extrabold text-[#F52235] leading-tight">
                       Emergency Assistance
                     </p>
-                    <p className="text-xs sm:text-[13px] font-medium text-[#334155] mt-0.5 truncate">
+                    <p className="text-xs sm:text-[13px] font-medium text-[#475569] mt-0.5 truncate">
                       For immediate emergencies, call 112.
                     </p>
                   </div>
@@ -257,7 +275,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => setConfirmCallOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold text-white bg-[#FF1F2D] rounded-xl shadow-[0_4px_12px_rgba(255,31,45,0.35)] hover:bg-[#DC1E2C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold text-white bg-[#F52235] rounded-xl shadow-[0_4px_12px_rgba(245,34,53,0.32)] hover:bg-[#D91629] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <PhoneCall className="w-3.5 h-3.5" strokeWidth={2.3} />
                   Call 112
@@ -266,29 +284,42 @@ export function HomeView({
             </div>
           </div>
 
-          {/* Mobile / Tablet: Large full-width photograph stacked directly below text & CTAs */}
+          {/* Mobile / Tablet: Thin Orange Curved Divider + Large Uncropped Healthcare Photograph */}
           {!heroError && (
-            <div className="lg:hidden mt-6 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden">
-              <img
-                src={HERO_BP_IMAGE}
-                alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
-                loading="eager"
-                decoding="async"
-                onError={() => setHeroError(true)}
-                className="block w-full h-auto object-contain object-center select-none"
-                style={{
-                  WebkitMaskImage:
-                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.72) 10%, #000 20%, #000 86%, rgba(0,0,0,0.65) 95%, transparent 100%)',
-                  maskImage:
-                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.72) 10%, #000 20%, #000 86%, rgba(0,0,0,0.65) 95%, transparent 100%)',
-                }}
-              />
+            <div className="lg:hidden mt-7 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 600 28"
+                preserveAspectRatio="none"
+                className="block w-full h-5 -mb-px"
+              >
+                <path
+                  d="M0 0 Q300 28 600 0 L600 28 L0 28 Z"
+                  fill="#DCECFB"
+                />
+                <path
+                  d="M0 0 Q300 28 600 0"
+                  fill="none"
+                  stroke="#FF8A1F"
+                  strokeWidth="3.5"
+                />
+              </svg>
+              <div className="bg-[#DCECFB]">
+                <img
+                  src={HERO_BP_IMAGE}
+                  alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
+                  loading="eager"
+                  decoding="async"
+                  onError={() => setHeroError(true)}
+                  className="block w-full h-auto object-contain object-center select-none"
+                />
+              </div>
             </div>
           )}
 
-          {/* Bottom Translucent 4-Feature Strip */}
-          <div className="mt-6 lg:mt-10 bg-white/88 backdrop-blur-xl border border-white/85 rounded-2xl shadow-[0_14px_40px_rgba(8,42,102,0.2)] overflow-hidden">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[#1E3A8A]/12">
+          {/* Bottom Clean White 4-Feature Strip */}
+          <div className="mt-6 lg:mt-10 bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/80">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;
                 return (
@@ -296,9 +327,9 @@ export function HomeView({
                     key={feat.title}
                     type="button"
                     onClick={feat.action}
-                    className={`flex items-center gap-3.5 px-5 py-4 text-left hover:bg-white/75 transition-colors cursor-pointer group ${
-                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-[#1E3A8A]/12' : ''
-                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-[#1E3A8A]/12' : ''}`}
+                    className={`flex items-center gap-3.5 px-5 py-4 text-left hover:bg-[#F4F7FC] transition-colors cursor-pointer group ${
+                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/80' : ''
+                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/80' : ''}`}
                   >
                     <span
                       className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${feat.boxClass}`}
@@ -306,10 +337,10 @@ export function HomeView({
                       <Icon className="w-5 h-5" strokeWidth={2.1} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[14px] font-bold text-[#0E2A5C] leading-snug">
+                      <span className="block text-[14px] font-bold text-[#0B1428] leading-snug">
                         {feat.title}
                       </span>
-                      <span className="block text-xs text-[#475569] mt-0.5 leading-snug">
+                      <span className="block text-xs text-[#64748B] mt-0.5 leading-snug">
                         {feat.desc}
                       </span>
                     </span>
@@ -330,14 +361,14 @@ export function HomeView({
       />
 
       {/* Section 9 — Professional Footer */}
-      <footer className="bg-[#061A40] text-white border-t border-white/10">
+      <footer className="bg-[#0B1428] text-white border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <Reveal variant="fade">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
             {/* Brand Column */}
             <div className="md:col-span-5 space-y-4">
               <BrandLogo size="md" inverted />
-              <p className="text-sm font-medium italic text-[#7CC4FF]">
+              <p className="text-sm font-medium italic text-[#22D3EE]">
                 Break the Queue. Not the Patient&apos;s Time.
               </p>
               <p className="text-xs sm:text-sm text-white/70 leading-relaxed max-w-sm">
@@ -395,7 +426,7 @@ export function HomeView({
               </div>
 
               <div className="rounded-xl bg-white/6 border border-white/12 p-4 space-y-1.5">
-                <p className="text-xs font-semibold text-[#7CC4FF]">Prototype Notice</p>
+                <p className="text-xs font-semibold text-[#FF8A1F]">Prototype Notice</p>
                 <p className="text-xs text-white/70 leading-relaxed">
                   This platform is currently a hackathon prototype and may use demonstration data. It is not connected to live hospital operations.
                 </p>
@@ -416,16 +447,16 @@ export function HomeView({
       {/* Explicit Emergency 112 Call Confirmation Modal */}
       {confirmCallOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A2558]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0B1428]/60 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Confirm emergency call to 112"
         >
           <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[#DC2626]">
+              <div className="flex items-center gap-2.5 text-[#F52235]">
                 <PhoneCall className="w-5 h-5 shrink-0" />
-                <h2 className="font-display text-lg font-bold text-[#123B66]">
+                <h2 className="font-display text-lg font-bold text-[#0B1428]">
                   Confirm Call to 112
                 </h2>
               </div>
@@ -438,21 +469,21 @@ export function HomeView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-[#172B4D] leading-relaxed">
+            <p className="text-sm text-[#334155] leading-relaxed">
               This will open your device&apos;s phone dialer to call <strong>112</strong> for immediate emergency assistance. This prototype does not automatically dispatch ambulances.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmCallOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
               >
                 Cancel
               </button>
               <a
                 href="tel:112"
                 onClick={() => setConfirmCallOpen(false)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#FF1F2D] rounded-xl hover:bg-[#DC1E2C] transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#F52235] rounded-xl hover:bg-[#D91629] transition-colors"
               >
                 <PhoneCall className="w-4 h-4" />
                 Call 112
@@ -509,7 +540,7 @@ export function HomeView({
                   setQrOpen(false);
                   onNavigate('register');
                 }}
-                className="px-4 py-2 text-sm font-semibold text-white bg-[#0B63F6] rounded-xl hover:bg-[#0852CE] cursor-pointer"
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#FF8A1F] rounded-xl hover:bg-[#E8750C] transition-colors cursor-pointer"
               >
                 Open Registration
               </button>
