@@ -128,11 +128,11 @@ export function HomeView({
           }}
         />
 
-        {/* Desktop Right-Side Photograph with gentle scroll parallax & soft dark left vignette */}
+        {/* Desktop Right-Side Photograph — wider framing so the doctor & BP monitor read clearly */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[56%] xl:w-[54%] 2xl:w-[52%] pointer-events-none select-none overflow-hidden z-[1] bg-[#0D1E3D]"
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[64%] xl:w-[62%] 2xl:w-[60%] pointer-events-none select-none overflow-hidden z-[1] bg-[#DCE8F6]"
           >
             <img
               ref={heroPhotoRef}
@@ -143,43 +143,82 @@ export function HomeView({
               referrerPolicy="no-referrer"
               onLoad={() => setHeroLoaded(true)}
               onError={() => setHeroError(true)}
-              className={`block w-full h-full object-cover object-[42%_42%] will-change-transform transition-opacity duration-700 ease-out ${
+              className={`block w-full h-full object-cover object-[48%_40%] will-change-transform transition-opacity duration-700 ease-out ${
                 heroLoaded ? 'opacity-100' : 'opacity-0'
               }`}
               style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
             />
+            {/* Soft sunlit top wash so the floating navbar reads serenely over the photo */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#071020]/18 via-transparent to-[#071020]/10"
+              className="absolute inset-0 bg-gradient-to-b from-white/18 via-transparent to-[#071020]/10"
             />
-            {/* Delicate floating medical plus accents matching the original UI */}
+            {/* Delicate floating medical plus accents + layered corner dot matrix */}
             <svg
               aria-hidden="true"
-              viewBox="0 0 600 680"
+              viewBox="0 0 680 680"
               className="absolute inset-0 w-full h-full pointer-events-none"
             >
-              <g fill="#4F9CF9" fillOpacity="0.34">
-                <path d="M 380 142 h 10 v 11 h 11 v 10 h -11 v 11 h -10 v -11 h -11 v -10 h 11 z" />
-                <path d="M 526 300 h 13 v 13 h 13 v 13 h -13 v 13 h -13 v -13 h -13 v -13 h 13 z" />
+              <defs>
+                <linearGradient id="albCornerOrange" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#F96B07" />
+                  <stop offset="55%" stopColor="#FF8A1F" />
+                  <stop offset="100%" stopColor="#FFB65C" />
+                </linearGradient>
+                <linearGradient id="albCornerBlue" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#0D3275" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.06" />
+                </linearGradient>
+              </defs>
+
+              <g fill="#3B82F6" fillOpacity="0.32">
+                <path d="M 442 138 h 10 v 10 h 10 v 10 h -10 v 10 h -10 v -10 h -10 v -10 h 10 z" />
+                <path d="M 594 294 h 13 v 13 h 13 v 13 h -13 v 13 h -13 v -13 h -13 v -13 h 13 z" />
               </g>
-              {/* Subtle dot grid bottom right */}
-              <g fill="#64748B" fillOpacity="0.28">
+              <g fill="#60A5FA" fillOpacity="0.24">
+                <path d="M 538 196 h 6 v 6 h 6 v 6 h -6 v 6 h -6 v -6 h -6 v -6 h 6 z" />
+              </g>
+
+              {/* Soft fading dot grid at bottom right */}
+              <g fill="#475569">
                 {Array.from({ length: 4 }).map((_, r) =>
-                  Array.from({ length: 5 }).map((__, c) => (
-                    <circle key={`${r}-${c}`} cx={522 + c * 15} cy={556 + r * 15} r="2" />
-                  )),
+                  Array.from({ length: 6 }).map((__, c) => {
+                    const opacity = (0.08 + (c / 5) * 0.24) * (0.65 + (r / 3) * 0.35);
+                    return (
+                      <circle
+                        key={`${r}-${c}`}
+                        cx={566 + c * 15}
+                        cy={536 + r * 15}
+                        r="2"
+                        fillOpacity={opacity.toFixed(2)}
+                      />
+                    );
+                  }),
                 )}
               </g>
+
+              {/* Sculpted layered dual-arc corner ornament (replaces plain circle) */}
+              <path
+                d="M 548 680 C 578 606, 628 564, 680 546 L 680 680 Z"
+                fill="url(#albCornerBlue)"
+              />
+              <path
+                d="M 578 680 C 600 622, 638 588, 680 572 L 680 680 Z"
+                fill="url(#albCornerOrange)"
+              />
+              <path
+                d="M 578 680 C 600 622, 638 588, 680 572"
+                fill="none"
+                stroke="#FFD8A8"
+                strokeOpacity="0.7"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
             </svg>
-            {/* Subtle warm orange corner swoop at far bottom-right */}
-            <div
-              aria-hidden="true"
-              className="absolute -bottom-16 -right-14 w-44 h-44 rounded-full bg-gradient-to-tr from-[#FF7A18] to-[#FFA23A] opacity-90 pointer-events-none"
-            />
           </div>
         )}
 
-        {/* Desktop Classic Curved Split + Layered Translucent Sweep + Crisp Orange Arc */}
+        {/* Desktop Sleeker Curved Split — pulled left to showcase the BP photograph clearly */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 680"
@@ -189,40 +228,55 @@ export function HomeView({
           <defs>
             <linearGradient id="albHeroNavy" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#071020" />
-              <stop offset="52%" stopColor="#0C182E" />
-              <stop offset="100%" stopColor="#14294A" />
+              <stop offset="56%" stopColor="#0C1930" />
+              <stop offset="100%" stopColor="#132A4F" />
             </linearGradient>
             <linearGradient id="albHeroSweep" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#64748B" stopOpacity="0.30" />
-              <stop offset="55%" stopColor="#1E3A5F" stopOpacity="0.38" />
-              <stop offset="100%" stopColor="#0F172A" stopOpacity="0.12" />
+              <stop offset="0%" stopColor="#475569" stopOpacity="0.28" />
+              <stop offset="50%" stopColor="#1E3A5F" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#0F172A" stopOpacity="0.10" />
             </linearGradient>
-            <linearGradient id="albHeroArcStroke" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFA448" stopOpacity="0.96" />
-              <stop offset="50%" stopColor="#FF8A1F" stopOpacity="1" />
-              <stop offset="100%" stopColor="#FF7A18" stopOpacity="0.88" />
+            <linearGradient id="albHeroArcRibbon" x1="0" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stopColor="#FFB65C" stopOpacity="0.98" />
+              <stop offset="48%" stopColor="#FF8A1F" stopOpacity="1" />
+              <stop offset="100%" stopColor="#F46605" stopOpacity="0.92" />
             </linearGradient>
+            <linearGradient id="albHeroInnerRim" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.08" />
+              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.12" />
+            </linearGradient>
+            <filter id="albHeroArcGlow" x="-20%" y="-10%" width="140%" height="120%">
+              <feDropShadow dx="4" dy="2" stdDeviation="8" floodColor="#FF8A1F" floodOpacity="0.32" />
+            </filter>
           </defs>
 
-          {/* Translucent layered glass-like sweep behind the main orange curve */}
+          {/* Translucent layered glass-like trailing sweep behind the curve */}
           <path
-            d="M 1032 0 C 930 165, 920 338, 976 492 C 1012 586, 1072 642, 1148 680 L 0 680 L 0 0 Z"
+            d="M 884 0 C 794 158, 778 338, 846 498 C 888 592, 956 646, 1044 680 L 0 680 L 0 0 Z"
             fill="url(#albHeroSweep)"
           />
 
-          {/* Main deep navy hero canvas preserving generous clearance for both road and copy */}
+          {/* Main deep navy hero panel pulled cleanly left */}
           <path
-            d="M 0 0 L 990 0 C 918 150, 902 300, 926 442 C 946 544, 996 620, 1058 680 L 0 680 Z"
+            d="M 0 0 L 820 0 C 745 148, 728 308, 764 468 C 794 576, 856 640, 932 680 L 0 680 Z"
             fill="url(#albHeroNavy)"
           />
 
-          {/* Crisp tapered orange dividing arc matching the original UI */}
+          {/* Subtle cool sky-blue inner edge rim for crisp optical depth */}
           <path
-            d="M 990 0 C 918 150, 902 300, 926 442 C 946 544, 996 620, 1058 680"
+            d="M 808 0 C 733 148, 716 308, 752 468 C 782 576, 844 640, 920 680"
             fill="none"
-            stroke="url(#albHeroArcStroke)"
-            strokeWidth="7"
+            stroke="url(#albHeroInnerRim)"
+            strokeWidth="2.4"
             strokeLinecap="round"
+          />
+
+          {/* Sculpted tapered crescent orange dividing ribbon */}
+          <path
+            d="M 818 0 C 742 148, 726 308, 762 468 C 792 576, 854 640, 930 680 L 948 680 C 868 638, 804 572, 775 464 C 740 306, 758 148, 836 0 Z"
+            fill="url(#albHeroArcRibbon)"
+            filter="url(#albHeroArcGlow)"
           />
         </svg>
 
@@ -235,20 +289,20 @@ export function HomeView({
         {/* Subtle left-edge miniature hospital + scroll-linked ambulance (desktop ambient accent) */}
         <HeroRoadAmbulance />
 
-        {/* Hero Main Content — viewport-aligned on lg+ so copy NEVER covers the left road/ambulance OR touches the right curve */}
-        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[212px] lg:pr-8 xl:pl-[256px] 2xl:pl-[282px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-8 sm:pb-10 lg:pb-10">
-          {/* Copy column safely framed between the visible road and the right orange curve */}
-          <div className="max-w-[540px] lg:max-w-[405px] xl:max-w-[505px] 2xl:max-w-[555px]">
+        {/* Hero Main Content — sits cleanly over the background while road & ambulance run smoothly behind */}
+        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[194px] lg:pr-8 xl:pl-[232px] 2xl:pl-[256px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-6 sm:pb-8 lg:pb-8">
+          {/* Copy column safely framed between the visible road and the slimmer navy curve */}
+          <div className="max-w-[540px] lg:max-w-[330px] xl:max-w-[428px] 2xl:max-w-[515px]">
             {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
             <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E2E8F0]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] text-[#E2E8F0]">
                 <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399]" />
                 Smart Hospital Queue Management
               </span>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 112 32"
-                className="hidden sm:block w-[92px] h-[26px] shrink-0 overflow-visible"
+                className="hidden sm:block lg:hidden xl:block w-[82px] h-[24px] shrink-0 overflow-visible"
                 style={{ filter: 'drop-shadow(0 0 6px rgba(56,189,248,0.65))' }}
               >
                 <path
@@ -264,7 +318,7 @@ export function HomeView({
 
             {/* Classic Stacked Display Headline with Vibrant Blue Accents */}
             <h1
-              className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[43px] xl:text-[52px] 2xl:text-[56px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
+              className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[35px] xl:text-[44px] 2xl:text-[54px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
               style={{ animationDelay: '60ms' }}
             >
               Break the <span className="text-[#2D9CFF]">Queue.</span>
@@ -276,7 +330,7 @@ export function HomeView({
 
             {/* Supporting Copy */}
             <p
-              className="alb-hero-rise mt-4 sm:mt-5 text-[15px] sm:text-[16px] xl:text-[16.5px] text-[#CBD5E1] leading-[1.6] max-w-[430px] xl:max-w-[455px]"
+              className="alb-hero-rise mt-4 sm:mt-5 text-[15px] sm:text-[16px] lg:text-[14.5px] xl:text-[15.5px] 2xl:text-[16.5px] text-[#CBD5E1] leading-[1.6] max-w-[420px] xl:max-w-[410px] 2xl:max-w-[455px]"
               style={{ animationDelay: '120ms' }}
             >
               Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
@@ -364,10 +418,12 @@ export function HomeView({
               </div>
             </div>
           )}
+        </div>
 
-          {/* Bottom Classic 4-Column White Feature Strip — sits strictly right of the vertical road on desktop so the road runs unobstructed */}
+        {/* Bottom Classic 4-Column White Feature Strip — centered independently on z-20 so the road & ambulance smoothly pass underneath */}
+        <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 pb-8 sm:pb-10 lg:pb-9">
           <div
-            className="alb-hero-rise relative z-20 mt-6 sm:mt-8 lg:mt-10 max-w-[1180px] bg-white/98 backdrop-blur-sm border border-slate-200/80 rounded-[24px] sm:rounded-[28px] shadow-[0_18px_42px_rgba(7,16,32,0.16)] overflow-hidden"
+            className="alb-hero-rise bg-white/98 backdrop-blur-sm border border-slate-200/80 rounded-[24px] sm:rounded-[28px] shadow-[0_18px_42px_rgba(7,16,32,0.16)] overflow-hidden"
             style={{ animationDelay: '280ms' }}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/75">

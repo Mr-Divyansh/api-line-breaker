@@ -271,7 +271,7 @@ export function HeroRoadAmbulance() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="hidden lg:block absolute top-[72px] bottom-0 -left-[18px] xl:-left-[16px] 2xl:-left-[12px] w-[206px] xl:w-[238px] 2xl:w-[258px] pointer-events-none select-none overflow-hidden z-[4] opacity-100"
+      className="hidden lg:block absolute top-[72px] bottom-0 -left-[18px] xl:-left-[16px] 2xl:-left-[12px] w-[190px] xl:w-[220px] 2xl:w-[244px] pointer-events-none select-none overflow-hidden z-[4] opacity-100"
       style={{
         maskImage:
           'linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 90%, rgba(0,0,0,0) 100%)',

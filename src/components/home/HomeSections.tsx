@@ -21,6 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Reveal } from '../Reveal';
+import { SolutionSideAmbulance } from '../SolutionSideAmbulance';
 import type { Department } from '../../types';
 import { formatWaitMins, type AppView } from '../../lib/format';
 
@@ -260,6 +261,9 @@ export function HomeSections({
           className="absolute -right-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#3B82F6]/[0.07] blur-3xl pointer-events-none"
         />
 
+        {/* Purely decorative right-side road + scroll-driven ambulance (zero layout impact) */}
+        <SolutionSideAmbulance />
+
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             {/* Left Copy & 3 Key Benefits */}
@@ -438,7 +442,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 4 — HOW IT WORKS (4-STEP TIMELINE)
           ================================================================ */}
-      <section id="how-it-works" className="bg-white py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="how-it-works" className="relative z-20 bg-white py-20 lg:py-24 border-b border-slate-200/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
