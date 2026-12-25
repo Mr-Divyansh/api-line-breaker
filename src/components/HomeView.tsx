@@ -53,8 +53,8 @@ export function HomeView({
     const update = () => {
       const rect = sectionEl.getBoundingClientRect();
       const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, sectionEl.offsetHeight)));
-      const yOffset = progress * 34;
-      imgEl.style.transform = `translate3d(0, ${yOffset.toFixed(2)}px, 0) scale(1.06)`;
+      const yOffset = progress * 24;
+      imgEl.style.transform = `translate3d(0, ${yOffset.toFixed(2)}px, 0) scale(1.03)`;
       rafId = null;
     };
 
@@ -128,11 +128,11 @@ export function HomeView({
           }}
         />
 
-        {/* Desktop Right-Side Photograph — wider framing so the doctor & BP monitor read clearly */}
+        {/* Desktop Right-Side Photograph — wide framing so patient's arm/hand & doctor's BP monitor read completely */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[64%] xl:w-[62%] 2xl:w-[60%] pointer-events-none select-none overflow-hidden z-[1] bg-[#DCE8F6]"
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[68%] xl:w-[66%] 2xl:w-[64%] pointer-events-none select-none overflow-hidden z-[1] bg-[#DCE8F6]"
           >
             <img
               ref={heroPhotoRef}
@@ -143,10 +143,10 @@ export function HomeView({
               referrerPolicy="no-referrer"
               onLoad={() => setHeroLoaded(true)}
               onError={() => setHeroError(true)}
-              className={`block w-full h-full object-cover object-[48%_40%] will-change-transform transition-opacity duration-700 ease-out ${
+              className={`block w-full h-full object-cover object-[42%_48%] will-change-transform transition-opacity duration-700 ease-out ${
                 heroLoaded ? 'opacity-100' : 'opacity-0'
               }`}
-              style={{ transform: 'translate3d(0, 0, 0) scale(1.06)' }}
+              style={{ transform: 'translate3d(0, 0, 0) scale(1.03)' }}
             />
             {/* Soft sunlit top wash so the floating navbar reads serenely over the photo */}
             <div
@@ -232,9 +232,9 @@ export function HomeView({
               <stop offset="100%" stopColor="#132A4F" />
             </linearGradient>
             <linearGradient id="albHeroSweep" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#475569" stopOpacity="0.28" />
-              <stop offset="50%" stopColor="#1E3A5F" stopOpacity="0.34" />
-              <stop offset="100%" stopColor="#0F172A" stopOpacity="0.10" />
+              <stop offset="0%" stopColor="#475569" stopOpacity="0.18" />
+              <stop offset="50%" stopColor="#1E3A5F" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#0F172A" stopOpacity="0.04" />
             </linearGradient>
             <linearGradient id="albHeroArcRibbon" x1="0" y1="0" x2="0.2" y2="1">
               <stop offset="0%" stopColor="#FFB65C" stopOpacity="0.98" />
@@ -251,21 +251,21 @@ export function HomeView({
             </filter>
           </defs>
 
-          {/* Translucent layered glass-like trailing sweep behind the curve */}
+          {/* Soft translucent trailing glass sweep kept light so the patient's arm/hand stays crisp */}
           <path
-            d="M 884 0 C 794 158, 778 338, 846 498 C 888 592, 956 646, 1044 680 L 0 680 L 0 0 Z"
+            d="M 838 0 C 760 152, 748 318, 800 478 C 836 576, 896 638, 968 680 L 0 680 L 0 0 Z"
             fill="url(#albHeroSweep)"
           />
 
-          {/* Main deep navy hero panel pulled cleanly left */}
+          {/* Main deep navy hero panel shaped compactly so the patient's upturned hand & BP monitor both shine */}
           <path
-            d="M 0 0 L 820 0 C 745 148, 728 308, 764 468 C 794 576, 856 640, 932 680 L 0 680 Z"
+            d="M 0 0 L 795 0 C 724 148, 706 300, 732 452 C 756 558, 808 626, 874 680 L 0 680 Z"
             fill="url(#albHeroNavy)"
           />
 
           {/* Subtle cool sky-blue inner edge rim for crisp optical depth */}
           <path
-            d="M 808 0 C 733 148, 716 308, 752 468 C 782 576, 844 640, 920 680"
+            d="M 783 0 C 712 148, 694 300, 720 452 C 744 558, 796 626, 862 680"
             fill="none"
             stroke="url(#albHeroInnerRim)"
             strokeWidth="2.4"
@@ -274,7 +274,7 @@ export function HomeView({
 
           {/* Sculpted tapered crescent orange dividing ribbon */}
           <path
-            d="M 818 0 C 742 148, 726 308, 762 468 C 792 576, 854 640, 930 680 L 948 680 C 868 638, 804 572, 775 464 C 740 306, 758 148, 836 0 Z"
+            d="M 793 0 C 722 148, 704 300, 730 452 C 754 558, 806 626, 872 680 L 890 680 C 820 624, 766 554, 742 448 C 718 298, 736 148, 811 0 Z"
             fill="url(#albHeroArcRibbon)"
             filter="url(#albHeroArcGlow)"
           />
@@ -290,9 +290,9 @@ export function HomeView({
         <HeroRoadAmbulance />
 
         {/* Hero Main Content — sits cleanly over the background while road & ambulance run smoothly behind */}
-        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[194px] lg:pr-8 xl:pl-[232px] 2xl:pl-[256px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-6 sm:pb-8 lg:pb-8">
+        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[190px] lg:pr-8 xl:pl-[228px] 2xl:pl-[256px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-6 sm:pb-8 lg:pb-8">
           {/* Copy column safely framed between the visible road and the slimmer navy curve */}
-          <div className="max-w-[540px] lg:max-w-[330px] xl:max-w-[428px] 2xl:max-w-[515px]">
+          <div className="max-w-[540px] lg:max-w-[310px] xl:max-w-[400px] 2xl:max-w-[505px]">
             {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
             <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] text-[#E2E8F0]">
@@ -318,7 +318,7 @@ export function HomeView({
 
             {/* Classic Stacked Display Headline with Vibrant Blue Accents */}
             <h1
-              className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[35px] xl:text-[44px] 2xl:text-[54px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
+              className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[34px] xl:text-[43px] 2xl:text-[54px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
               style={{ animationDelay: '60ms' }}
             >
               Break the <span className="text-[#2D9CFF]">Queue.</span>
