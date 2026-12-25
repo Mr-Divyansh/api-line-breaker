@@ -9,6 +9,7 @@ import { RegisterTokenView } from './components/RegisterTokenView';
 import { TrackTokenView } from './components/TrackTokenView';
 import { FindPlaceView } from './components/FindPlaceView';
 import { EmergencyView } from './components/EmergencyView';
+import { AboutView } from './components/AboutView';
 import { DisplayScreenView } from './components/DisplayScreenView';
 import { StaffLoginView } from './components/StaffLoginView';
 import { WorkspaceShell } from './components/WorkspaceShell';
@@ -53,6 +54,8 @@ export default function App() {
         setView('find-place');
       } else if (actionQ === 'emergency') {
         setView('emergency');
+      } else if (actionQ === 'about') {
+        setView('about');
       }
     }
 
@@ -209,6 +212,7 @@ export default function App() {
         {view === 'emergency' && (
           <EmergencyView onOpenRoute={openIndoorRoute} onNavigate={navigate} />
         )}
+        {view === 'about' && <AboutView onNavigate={navigate} />}
         {(view === 'login' || (isWorkspaceView && !user)) && (
           <StaffLoginView
             onLoginSuccess={handleLoginSuccess}

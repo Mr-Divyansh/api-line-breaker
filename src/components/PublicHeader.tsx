@@ -276,6 +276,17 @@ export function PublicHeader({
 
             <button
               type="button"
+              onClick={() => handleLink('about')}
+              className={navLinkClass(currentView === 'about')}
+            >
+              About
+              {currentView === 'about' && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleLink('emergency')}
               className={`relative py-1.5 inline-flex items-center gap-1.5 text-[14px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                 currentView === 'emergency'
@@ -353,6 +364,15 @@ export function PublicHeader({
               }`}
             >
               Track Token
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLink('about')}
+              className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                currentView === 'about' ? 'bg-slate-100 text-[#0B1428] font-semibold' : 'text-[#334155] hover:bg-slate-50'
+              }`}
+            >
+              About
             </button>
             <button
               type="button"

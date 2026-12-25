@@ -126,17 +126,18 @@ export function WorkspaceShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="lg:hidden font-display font-extrabold text-[#123B66] whitespace-nowrap">
-              API Line Breaker
+        <header className="min-h-16 bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
+            <span className="lg:hidden font-display text-sm font-extrabold text-[#123B66] whitespace-nowrap">
+              <span className="sm:hidden">ALB Staff</span>
+              <span className="hidden sm:inline">API Line Breaker</span>
             </span>
             <span className="text-sm text-[#64748B] truncate hidden sm:inline">
               Staff Portal / <strong className="text-[#123B66] font-semibold capitalize">{currentView}</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full">
             <div className="lg:hidden flex items-center gap-1">
               {navItems
                 .filter((i) => i.visible && ['reception', 'doctor', 'admin'].includes(i.view))
@@ -145,7 +146,7 @@ export function WorkspaceShell({
                     key={i.view}
                     type="button"
                     onClick={() => onNavigate(i.view)}
-                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
                       currentView === i.view
                         ? 'bg-[#EAF3FF] text-[#1769E0]'
                         : 'text-[#64748B]'
@@ -158,7 +159,7 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={onLogout}
-              className="lg:hidden px-3 py-1.5 text-xs font-semibold text-[#64748B] border border-slate-300 rounded-md whitespace-nowrap cursor-pointer"
+              className="lg:hidden min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-[#64748B] border border-slate-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sign Out
             </button>

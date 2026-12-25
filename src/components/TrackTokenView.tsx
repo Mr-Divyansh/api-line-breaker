@@ -506,7 +506,7 @@ export function TrackTokenView({
       )}
 
       {/* ===================== 2. TRACK TOKEN HERO / HEADER ===================== */}
-      <section className="relative overflow-hidden border-b border-sky-200/60 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#0B4DA2] pb-16 pt-24 text-white sm:pt-28">
+      <section className="relative overflow-hidden border-b border-sky-200/60 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#0B4DA2] pb-16 pt-10 text-white sm:pt-12">
         {/* Subtle healthcare cyan grid & ambient pulse */}
         <div
           aria-hidden="true"
@@ -1519,6 +1519,15 @@ export function TrackTokenView({
                     className="hover:text-white"
                   >
                     Emergency
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('about')}
+                    className="hover:text-white"
+                  >
+                    About
                   </button>
                 </li>
                 <li>

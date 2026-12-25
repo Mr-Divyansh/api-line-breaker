@@ -507,6 +507,11 @@ export function HomeView({
                     </button>
                   </li>
                   <li>
+                    <button type="button" onClick={() => onNavigate('about')} className="hover:text-white transition-colors cursor-pointer">
+                      About
+                    </button>
+                  </li>
+                  <li>
                     <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
                       Staff Login
                     </button>

@@ -379,6 +379,7 @@ export function RegisterTokenView({
                 <input
                   id="reg-age"
                   type="number"
+                  inputMode="numeric"
                   required
                   min={0}
                   max={120}
@@ -396,6 +397,7 @@ export function RegisterTokenView({
                 <input
                   id="reg-phone"
                   type="tel"
+                  inputMode="tel"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -461,18 +463,18 @@ export function RegisterTokenView({
               Privacy notice: Your phone number, age, and visit note are never shown on public displays or public lookup endpoints. In Demo Mode, please enter fictional sample details only.
             </p>
 
-            <div className="pt-2 flex items-center justify-between gap-3">
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="px-4 py-2.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
               >
                 ← Back
               </button>
               <button
                 type="submit"
                 disabled={submitting || !selectedDeptId}
-                className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-60 transition-colors cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting ? 'Generating Token...' : 'Generate My Token'}
               </button>
@@ -492,7 +494,7 @@ export function RegisterTokenView({
           <div className="grid md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-8">
               <p className="text-xs font-medium text-[#64748B]">Your Department Token</p>
-              <p className="font-mono text-6xl font-bold text-[#123B66] tracking-tight tabular-nums mt-1">
+              <p className="font-mono text-5xl sm:text-6xl font-bold text-[#123B66] tracking-tight tabular-nums mt-1">
                 {issuedResult.token.token_number}
               </p>
               <p className="mt-2 font-display text-xl font-bold text-[#172B4D]">

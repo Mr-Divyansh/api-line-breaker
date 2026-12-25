@@ -133,7 +133,7 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F7FAFF] to-[#EEF4FC] text-slate-800">
       {/* ===================== 2. EMERGENCY HERO SECTION ===================== */}
-      <section className="relative overflow-hidden border-b border-rose-200/40 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#132E5C] pb-16 pt-24 text-white sm:pt-28">
+      <section className="relative overflow-hidden border-b border-rose-200/40 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#132E5C] pb-16 pt-10 text-white sm:pt-12">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-20 -top-16 h-80 w-80 rounded-full bg-rose-500/20 blur-3xl"
@@ -597,6 +597,15 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
                     className="hover:text-white"
                   >
                     Emergency Map
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('about')}
+                    className="hover:text-white"
+                  >
+                    About
                   </button>
                 </li>
                 <li>

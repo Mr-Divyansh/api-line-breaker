@@ -188,7 +188,7 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F5F9FF] to-[#EEF4FC] text-slate-800">
       {/* ===================== COMPACT HEADER BANNER ===================== */}
-      <section className="relative overflow-hidden border-b border-sky-100/80 bg-[#E3F0FF] pb-14 pt-24 sm:pt-28 lg:pb-16">
+      <section className="relative overflow-hidden border-b border-sky-100/80 bg-[#E3F0FF] pb-14 pt-10 sm:pt-12 lg:pb-16">
         <img
           src={hospitalBannerImg}
           alt="Modern hospital glass exterior"
@@ -577,6 +577,15 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                     className="hover:text-white"
                   >
                     Emergency
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('about')}
+                    className="hover:text-white"
+                  >
+                    About
                   </button>
                 </li>
                 <li>

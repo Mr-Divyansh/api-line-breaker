@@ -73,6 +73,7 @@ export type AppView =
   | 'track'
   | 'find-place'
   | 'emergency'
+  | 'about'
   | 'display'
   | 'login'
   | 'reception'
