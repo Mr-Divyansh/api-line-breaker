@@ -196,6 +196,7 @@ export default function App() {
               setSelectedDeptForRegister(null);
               navigate('register');
             }}
+            onNavigate={navigate}
           />
         )}
         {view === 'find-place' && (
@@ -205,7 +206,9 @@ export default function App() {
             onNavigate={navigate}
           />
         )}
-        {view === 'emergency' && <EmergencyView onOpenRoute={openIndoorRoute} />}
+        {view === 'emergency' && (
+          <EmergencyView onOpenRoute={openIndoorRoute} onNavigate={navigate} />
+        )}
         {(view === 'login' || (isWorkspaceView && !user)) && (
           <StaffLoginView
             onLoginSuccess={handleLoginSuccess}

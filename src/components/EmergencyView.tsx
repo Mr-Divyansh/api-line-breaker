@@ -1,234 +1,639 @@
-import { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  AlertTriangle,
+  Activity,
   Ambulance,
   ArrowRight,
-  Clock,
+  ArrowUpDown,
+  BriefcaseMedical,
+  Car,
+  CheckCircle2,
+  Droplets,
+  FlaskConical,
+  Hospital,
   Info,
   MapPin,
   Navigation,
+  Phone,
   PhoneCall,
+  Pill,
   ShieldAlert,
-  X,
+  Siren,
+  UserRound,
+  Users,
 } from 'lucide-react';
+import {
+  getBuildingShort,
+  getFloorLabel,
+  getLocationById,
+  type RoomVisualKind,
+} from '../data/hospitalMapData';
+import type { AppView } from '../lib/format';
+import {
+  EMERGENCY_CONTACTS,
+  type EmergencyContactItem,
+} from './emergency/emergencyContactsData';
+import { EmergencyCallDialog } from './emergency/EmergencyCallDialog';
+import { EmergencyMapPreview } from './emergency/EmergencyMapPreview';
 
 interface EmergencyViewProps {
   onOpenRoute: (fromCode: string, toCode: string) => void;
+  onNavigate?: (view: AppView) => void;
 }
 
-const WARNING_SIGNS = [
-  'Severe chest pain, pressure, or pain spreading to arm or jaw',
-  'Difficulty breathing, shortness of breath, or choking',
-  'Sudden numbness, weakness, confusion, or trouble speaking',
-  'Heavy bleeding, deep trauma, burns, or suspected fracture',
-  'Seizures, fainting, or loss of consciousness',
-  'Severe allergic reaction (swelling of face, lips, or throat)',
+const ASSISTANCE_LOCATION_IDS = [
+  'a-g-emergency',
+  'a-g-reception',
+  'a-g-registration',
+  'a-g-parking',
+  'a-g-waiting',
+  'a-g-pharmacy',
+  'a-1-lab',
+  'a-2-bloodbank',
+  'a-g-lift',
 ];
 
-export function EmergencyView({ onOpenRoute }: EmergencyViewProps) {
-  const [confirmCallOpen, setConfirmCallOpen] = useState(false);
+const EMERGENCY_STEPS = [
+  {
+    num: '01',
+    title: 'Contact Emergency Services',
+    text: 'For immediate emergencies, call 112 right away using your phone dialer.',
+    icon: PhoneCall,
+  },
+  {
+    num: '02',
+    title: 'Share Your Location',
+    text: 'Clearly communicate your location, landmark, and relevant details to emergency responders.',
+    icon: MapPin,
+  },
+  {
+    num: '03',
+    title: 'Follow Professional Guidance',
+    text: 'Follow instructions from qualified emergency responders and healthcare professionals.',
+    icon: ShieldAlert,
+  },
+  {
+    num: '04',
+    title: 'Reach the Emergency Department',
+    text: 'Use the designated emergency entrance (Block A, Ground Floor) when directed.',
+    icon: Navigation,
+  },
+];
+
+function getFacilityIcon(kind: RoomVisualKind) {
+  switch (kind) {
+    case 'emergency':
+      return <Siren className="h-5 w-5 text-rose-600" />;
+    case 'reception':
+      return <UserRound className="h-5 w-5 text-blue-600" />;
+    case 'registration':
+      return <BriefcaseMedical className="h-5 w-5 text-blue-600" />;
+    case 'parking':
+      return <Car className="h-5 w-5 text-slate-700" />;
+    case 'waiting':
+      return <Users className="h-5 w-5 text-sky-700" />;
+    case 'pharmacy':
+      return <Pill className="h-5 w-5 text-emerald-600" />;
+    case 'lab':
+      return <FlaskConical className="h-5 w-5 text-indigo-600" />;
+    case 'bloodbank':
+      return <Droplets className="h-5 w-5 text-rose-600" />;
+    case 'lift':
+      return <ArrowUpDown className="h-5 w-5 text-blue-700" />;
+    default:
+      return <Hospital className="h-5 w-5 text-blue-600" />;
+  }
+}
+
+export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
+  const [dialogTarget, setDialogTarget] = useState<{
+    name: string;
+    phone: string;
+  } | null>(null);
+
+  const contactsRef = useRef<HTMLElement>(null);
+  const facilitiesRef = useRef<HTMLElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
+
+  const assistanceFacilities = ASSISTANCE_LOCATION_IDS.map((id) =>
+    getLocationById(id),
+  ).filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const openCallDialog = (name: string, phone: string) => {
+    setDialogTarget({ name, phone });
+  };
+
+  const scrollToSection = (ref: React.RefObject<HTMLElement | null>) => {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const openFacilityInMap = (locationCode: string) => {
+    onOpenRoute('REC-01', locationCode);
+  };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Urgent Header Banner */}
-      <section className="bg-[#DC4545] text-white rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-md">
-              <AlertTriangle className="w-4 h-4" />
-              Urgent Care — No OPD Token Required
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-              Need Immediate Emergency Help?
-            </h1>
-            <p className="text-sm sm:text-base text-white/90 leading-relaxed">
-              Do not wait in an outpatient queue. Proceed directly to the 24/7 Emergency Department on the Ground Floor or call emergency services immediately.
-            </p>
-          </div>
+    <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F7FAFF] to-[#EEF4FC] text-slate-800">
+      {/* ===================== 2. EMERGENCY HERO SECTION ===================== */}
+      <section className="relative overflow-hidden border-b border-rose-200/40 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#132E5C] pb-16 pt-24 text-white sm:pt-28">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-16 h-80 w-80 rounded-full bg-rose-500/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-20 bottom-0 h-64 w-64 rounded-full bg-cyan-500/15 blur-3xl"
+        />
 
-          <div className="flex flex-col gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setConfirmCallOpen(true)}
-              className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 text-base font-bold text-[#DC4545] bg-white rounded-xl hover:bg-red-50 transition-colors cursor-pointer"
-            >
-              <PhoneCall className="w-5 h-5" />
-              Call 112 (Emergency)
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenRoute('ENT-01', 'EMG-02')}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#123B66] rounded-xl hover:bg-[#0D2A4A] transition-colors cursor-pointer"
-            >
-              <Navigation className="w-4 h-4" />
-              Route to Emergency Dept
-            </button>
+        <div className="relative z-10 mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-2 rounded-full border border-rose-400/40 bg-rose-500/20 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-rose-100">
+                <Siren className="h-3.5 w-3.5 text-rose-300" />
+                Emergency Assistance
+              </span>
+              <h1 className="mt-4 text-[32px] font-extrabold leading-[1.08] tracking-tight text-white sm:text-[44px]">
+                Need Immediate <span className="text-rose-400">Help?</span>
+              </h1>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-sky-100/90 sm:text-[16px]">
+                For immediate emergencies, contact emergency services. Find essential hospital emergency facilities and assistance information here.
+              </p>
+
+              {/* Prominent High-Contrast Primary & Secondary Actions */}
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCallDialog('National Emergency Services', '112')
+                  }
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full bg-rose-600 px-7 py-4 text-[15px] font-extrabold tracking-wide text-white shadow-[0_12px_30px_rgba(225,29,72,0.42)] transition-colors hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-300/60"
+                >
+                  <PhoneCall className="h-5 w-5" />
+                  CALL EMERGENCY — 112
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenRoute('REC-01', 'EMG-01')}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 py-4 text-[14px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-cyan-300/40"
+                >
+                  <Navigation className="h-4 w-4 text-cyan-300" />
+                  FIND EMERGENCY DEPARTMENT
+                </button>
+              </div>
+            </div>
+
+            {/* Honest Prototype Non-Dispatch Notice */}
+            <div className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:max-w-[330px]">
+              <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-cyan-200">
+                <Info className="h-4 w-4 shrink-0 text-cyan-300" />
+                Important Notice
+              </div>
+              <p className="mt-2.5 text-[13px] leading-relaxed text-sky-100/90">
+                This prototype does <strong>not</strong> place calls automatically or dispatch ambulances. Selecting Call 112 opens your device dialer only after you confirm.
+              </p>
+              <p className="mt-2.5 text-[11.5px] font-medium text-sky-200/80">
+                No login required · Accessible 24/7
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Honest Non-Dispatch Notice */}
-      <div className="flex items-start gap-3 p-4 rounded-xl bg-[#EAF3FF] border border-[#1769E0]/25 text-sm text-[#123B66]">
-        <Info className="w-5 h-5 text-[#1769E0] shrink-0 mt-0.5" />
-        <p className="leading-relaxed">
-          <strong>Important notice:</strong> API Line Breaker does <strong>not</strong> provide medical diagnosis and does <strong>not</strong> automatically contact ambulances or dispatch emergency responders. Calling 112 opens your device&apos;s phone dialer only after you confirm below.
-        </p>
-      </div>
-
-      {/* Quick Indoor Emergency Routes */}
-      <section className="grid md:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-[#DC4545] font-display font-bold text-lg">
-              <ShieldAlert className="w-5 h-5" />
-              Emergency Department (24/7 Triage)
-            </div>
-            <p className="text-sm text-[#64748B] leading-relaxed">
-              Located on the Ground Floor East Wing (<span className="font-mono text-[#123B66]">EMG-02</span>). Direct wheelchair-accessible corridor from the Main Entrance with urgent stabilization rooms.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#64748B]">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#1769E0]" />
-                Ground Floor · East Wing
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#16A36A]" />
-                Open 24 Hours
-              </span>
-            </div>
-          </div>
+      {/* ===================== 3. EMERGENCY QUICK ACTION CARDS ===================== */}
+      <section className="relative z-20 mx-auto -mt-9 max-w-[1200px] px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Card 1: Call Emergency */}
           <button
             type="button"
-            onClick={() => onOpenRoute('ENT-01', 'EMG-02')}
-            className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] transition-colors cursor-pointer"
+            onClick={() => openCallDialog('National Emergency Services', '112')}
+            className="group flex flex-col justify-between rounded-2xl border border-rose-200 bg-white p-5 text-left shadow-[0_12px_30px_rgba(15,43,91,0.08)] transition-all hover:-translate-y-0.5 hover:border-rose-400 hover:shadow-[0_16px_34px_rgba(225,29,72,0.14)]"
           >
-            Open Indoor Route from Main Entrance
-            <ArrowRight className="w-4 h-4" />
+            <div>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                <Phone className="h-5 w-5" />
+              </span>
+              <h2 className="mt-4 text-[17px] font-extrabold text-[#0F2B5B]">
+                Call 112
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                Contact India&apos;s emergency response services.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-[12.5px] font-bold text-rose-600 group-hover:gap-2 transition-all">
+              Open Dialer
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
           </button>
-        </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-[#123B66] font-display font-bold text-lg">
-              <Ambulance className="w-5 h-5 text-[#DC4545]" />
-              Emergency &amp; Ambulance Entrance
-            </div>
-            <p className="text-sm text-[#64748B] leading-relaxed">
-              Direct ambulance drop-off bay and urgent walk-in entry (<span className="font-mono text-[#123B66]">EMG-01</span>) on the Ground Floor south-east side. Skip regular OPD registration completely.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#64748B]">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#1769E0]" />
-                Ground Floor · Ambulance Bay
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Navigation className="w-3.5 h-3.5 text-[#16A36A]" />
-                Step-Free Entry
-              </span>
-            </div>
-          </div>
+          {/* Card 2: Find Emergency Department */}
           <button
             type="button"
-            onClick={() => onOpenRoute('ENT-01', 'EMG-01')}
-            className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 text-sm font-semibold text-[#123B66] bg-[#EAF3FF] border border-[#1769E0]/25 rounded-lg hover:bg-[#1769E0]/15 transition-colors cursor-pointer"
+            onClick={() => onOpenRoute('REC-01', 'EMG-01')}
+            className="group flex flex-col justify-between rounded-2xl border border-sky-100 bg-white p-5 text-left shadow-[0_12px_30px_rgba(15,43,91,0.08)] transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-[0_16px_34px_rgba(22,119,242,0.12)]"
           >
-            Guide Me to Ambulance Entrance
-            <ArrowRight className="w-4 h-4" />
+            <div>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-100 text-blue-700">
+                <MapPin className="h-5 w-5" />
+              </span>
+              <h2 className="mt-4 text-[17px] font-extrabold text-[#0F2B5B]">
+                Find Emergency Department
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                Locate the hospital&apos;s emergency department.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-[12.5px] font-bold text-blue-700 group-hover:gap-2 transition-all">
+              Open on Floor Map
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </button>
+
+          {/* Card 3: Ambulance Information */}
+          <button
+            type="button"
+            onClick={() => scrollToSection(contactsRef)}
+            className="group flex flex-col justify-between rounded-2xl border border-sky-100 bg-white p-5 text-left shadow-[0_12px_30px_rgba(15,43,91,0.08)] transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-[0_16px_34px_rgba(22,119,242,0.12)]"
+          >
+            <div>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700">
+                <Ambulance className="h-5 w-5" />
+              </span>
+              <h2 className="mt-4 text-[17px] font-extrabold text-[#0F2B5B]">
+                Ambulance Information
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                View available verified ambulance contact information.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-[12.5px] font-bold text-cyan-700 group-hover:gap-2 transition-all">
+              View Contacts
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </button>
+
+          {/* Card 4: Hospital Assistance */}
+          <button
+            type="button"
+            onClick={() => scrollToSection(facilitiesRef)}
+            className="group flex flex-col justify-between rounded-2xl border border-sky-100 bg-white p-5 text-left shadow-[0_12px_30px_rgba(15,43,91,0.08)] transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-[0_16px_34px_rgba(22,119,242,0.12)]"
+          >
+            <div>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                <Hospital className="h-5 w-5" />
+              </span>
+              <h2 className="mt-4 text-[17px] font-extrabold text-[#0F2B5B]">
+                Hospital Assistance
+              </h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                Find reception, registration and available assistance facilities.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-[12.5px] font-bold text-indigo-700 group-hover:gap-2 transition-all">
+              Browse Facilities
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
           </button>
         </div>
       </section>
 
-      {/* Warning Signs Checklist */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7">
-        <h2 className="font-display text-xl font-bold text-[#123B66]">
-          When to Seek Immediate Emergency Care
-        </h2>
-        <p className="text-sm text-[#64748B] mt-1">
-          If you or someone with you experiences any of the following, ask nearby hospital staff for immediate assistance or call 112:
-        </p>
-        <ul className="mt-5 grid sm:grid-cols-2 gap-3.5">
-          {WARNING_SIGNS.map((item) => (
-            <li
-              key={item}
-              className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-sm text-[#172B4D]"
-            >
-              <AlertTriangle className="w-4 h-4 text-[#DC4545] shrink-0 mt-0.5" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
+      {/* ===================== 4. HOSPITAL EMERGENCY LOCATION MAP PREVIEW ===================== */}
+      <section
+        ref={mapRef}
+        className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8"
+      >
+        <EmergencyMapPreview onOpenRoute={onOpenRoute} />
       </section>
 
-      {/* Hospital Desk Contact Numbers (Sample / Demo Info) */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="font-display font-bold text-[#123B66]">
-            Demo Hospital Helpdesk &amp; Emergency Contacts
-          </h3>
-          <p className="text-xs text-[#64748B] mt-1">
-            National emergency number 112 (India). Helpdesk details below are fictional demo placeholders.
+      {/* ===================== 5. EMERGENCY CONTACT DIRECTORY ===================== */}
+      <section
+        ref={contactsRef}
+        id="emergency-contacts"
+        className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8"
+      >
+        <div className="mb-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-rose-600">
+            Verified Directory
+          </p>
+          <h2 className="mt-1 text-[28px] font-extrabold tracking-tight text-[#0F2B5B]">
+            Important Emergency Contacts
+          </h2>
+          <p className="mt-1 text-[13.5px] text-slate-600">
+            Quick access to verified emergency helplines and hospital desk availability. Unconfigured hospital phone numbers are never fabricated.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-sm font-mono tabular-nums">
-          <div className="px-4 py-2 rounded-lg bg-[#F8FAFC] border border-slate-200">
-            <span className="font-sans text-[11px] block text-[#64748B]">Emergency Helpline</span>
-            <strong className="text-[#DC4545]">112</strong>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {EMERGENCY_CONTACTS.map((contact: EmergencyContactItem) => {
+            const isPrimary = contact.phoneNumber === '112';
+            return (
+              <article
+                key={contact.contactId}
+                className={`flex flex-col justify-between rounded-2xl border p-5 shadow-[0_6px_20px_rgba(15,43,91,0.04)] ${
+                  isPrimary
+                    ? 'border-rose-200 bg-gradient-to-br from-rose-50/60 to-white'
+                    : contact.isAvailable
+                      ? 'border-sky-200/80 bg-white'
+                      : 'border-slate-200 bg-slate-50/75'
+                }`}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {contact.contactCategory}
+                    </span>
+                    {contact.isVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Verified
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-600">
+                        Not Configured
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="mt-2.5 text-[18px] font-extrabold text-[#0F2B5B]">
+                    {contact.contactName}
+                  </h3>
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                    {contact.description}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <div>
+                    <p
+                      className={`font-mono text-[22px] font-extrabold leading-none ${
+                        contact.isAvailable
+                          ? isPrimary
+                            ? 'text-rose-600'
+                            : 'text-[#0F2B5B]'
+                          : 'text-[14px] font-sans font-semibold text-slate-500'
+                      }`}
+                    >
+                      {contact.phoneNumber ?? 'Phone unavailable'}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {contact.availabilityNote}
+                    </p>
+                  </div>
+
+                  {contact.isAvailable && contact.phoneNumber ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCallDialog(
+                          contact.contactName,
+                          contact.phoneNumber!,
+                        )
+                      }
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-5 py-2.5 text-[12.5px] font-bold text-white transition-colors ${
+                        isPrimary
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-[#0F2B5B] hover:bg-[#173d80]'
+                      }`}
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Call {contact.phoneNumber}
+                    </button>
+                  ) : contact.fallbackLocationCode ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openFacilityInMap(contact.fallbackLocationCode!)
+                      }
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200 bg-white px-4 py-2 text-[12px] font-semibold text-blue-700 transition-colors hover:bg-sky-50"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      Find Desk on Map
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ===================== 6. EMERGENCY INSTRUCTIONS ===================== */}
+      <section className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-sky-100 bg-white p-6 shadow-[0_10px_28px_rgba(15,43,91,0.05)] sm:p-8">
+          <div className="mb-6">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">
+              Basic Guidance
+            </p>
+            <h2 className="mt-1 text-[26px] font-extrabold tracking-tight text-[#0F2B5B]">
+              What Should You Do in an Emergency?
+            </h2>
+            <p className="mt-1 text-[13px] text-slate-600">
+              General safety steps only — this information is not a substitute for professional emergency care.
+            </p>
           </div>
-          <div className="px-4 py-2 rounded-lg bg-[#F8FAFC] border border-slate-200">
-            <span className="font-sans text-[11px] block text-[#64748B]">OPD Helpdesk (Demo)</span>
-            <strong className="text-[#123B66]">Ext. 100</strong>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {EMERGENCY_STEPS.map((step) => {
+              const Icon = step.icon;
+              return (
+                <div
+                  key={step.num}
+                  className="rounded-2xl border border-sky-100 bg-gradient-to-b from-sky-50/55 to-white p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[13px] font-extrabold text-blue-600">
+                      {step.num}
+                    </span>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#0F2B5B] shadow-sm border border-sky-100">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-[15.5px] font-bold text-[#0F2B5B]">
+                    {step.title}
+                  </h3>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">
+                    {step.text}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Explicit Confirmation Modal before dialing tel:112 */}
-      {confirmCallOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#123B66]/50 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm emergency call to 112"
-        >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[#DC4545]">
-                <PhoneCall className="w-5 h-5 shrink-0" />
-                <h2 className="font-display text-lg font-bold text-[#123B66]">
-                  Confirm Call to 112
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmCallOpen(false)}
-                aria-label="Close confirmation dialog"
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 cursor-pointer"
+      {/* ===================== 7. HOSPITAL ASSISTANCE FACILITIES ===================== */}
+      <section
+        ref={facilitiesRef}
+        id="emergency-assistance-facilities"
+        className="mx-auto max-w-[1200px] px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+      >
+        <div className="mb-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">
+            Campus Support
+          </p>
+          <h2 className="mt-1 text-[28px] font-extrabold tracking-tight text-[#0F2B5B]">
+            Hospital Assistance Facilities
+          </h2>
+          <p className="mt-1 text-[13.5px] text-slate-600">
+            Shared directory connected directly to the interactive Find Place map.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {assistanceFacilities.map((fac) => {
+            const isEmergency = fac.category === 'Emergency';
+            return (
+              <article
+                key={fac.id}
+                className={`flex flex-col justify-between rounded-2xl border p-5 transition-all hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(15,43,91,0.08)] ${
+                  isEmergency
+                    ? 'border-rose-200 bg-rose-50/45'
+                    : 'border-sky-100 bg-white hover:border-blue-200'
+                }`}
               >
-                <X className="w-4 h-4" />
-              </button>
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                        isEmergency ? 'bg-rose-100' : 'bg-sky-50'
+                      }`}
+                    >
+                      {getFacilityIcon(fac.kind)}
+                    </span>
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
+                      {fac.roomNumber}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-[16px] font-bold text-[#0F2B5B]">
+                    {fac.name}
+                  </h3>
+                  <p className="mt-0.5 text-[11.5px] font-semibold text-blue-700">
+                    {getBuildingShort(fac.buildingId)} · {getFloorLabel(fac.floor)}
+                  </p>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">
+                    {fac.summary}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openFacilityInMap(fac.code)}
+                  className={`mt-4 inline-flex items-center gap-1.5 self-start rounded-full px-4 py-1.5 text-[12px] font-bold transition-colors ${
+                    isEmergency
+                      ? 'bg-rose-600 text-white hover:bg-rose-700'
+                      : 'bg-sky-50 text-blue-700 hover:bg-[#0F2B5B] hover:text-white'
+                  }`}
+                >
+                  Find Location
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ===================== 8. WEBSITE FOOTER ===================== */}
+      <footer className="bg-[#06183A] py-10 text-slate-300">
+        <div className="mx-auto flex max-w-[1200px] flex-col justify-between gap-8 px-4 sm:px-6 md:flex-row lg:px-8">
+          <div className="max-w-sm">
+            <div className="flex items-center gap-2 text-white">
+              <Activity className="h-5 w-5 text-cyan-400" />
+              <span className="text-[16px] font-bold">API Line Breaker</span>
             </div>
-            <p className="text-sm text-[#172B4D] leading-relaxed">
-              This will open your device&apos;s phone dialer to call <strong>112</strong> (emergency services). Please confirm only if you intend to place a real emergency call.
+            <p className="mt-2.5 text-[12.5px] leading-relaxed text-slate-400">
+              Smart Hospital Queue Management and Emergency Assistance prototype. This app is not a certified emergency dispatch platform.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmCallOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <a
-                href="tel:112"
-                onClick={() => setConfirmCallOpen(false)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#DC4545] rounded-lg hover:bg-red-700 transition-colors"
-              >
-                <PhoneCall className="w-4 h-4" />
-                Open Dialer (112)
-              </a>
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 text-[12.5px] sm:grid-cols-3">
+            <div>
+              <p className="font-bold text-white">Quick Links</p>
+              <ul className="mt-2.5 space-y-2 text-slate-400">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('home')}
+                    className="hover:text-white"
+                  >
+                    Home
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('find-place')}
+                    className="hover:text-white"
+                  >
+                    Find Place
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('track')}
+                    className="hover:text-white"
+                  >
+                    Track Token
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="font-bold text-white">Hospital</p>
+              <ul className="mt-2.5 space-y-2 text-slate-400">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('register')}
+                    className="hover:text-white"
+                  >
+                    Get a Token
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(mapRef)}
+                    className="hover:text-white"
+                  >
+                    Emergency Map
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('login')}
+                    className="hover:text-white"
+                  >
+                    Staff Sign In
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <p className="font-bold text-white">Emergency</p>
+              <p className="mt-2.5 font-mono text-[16px] font-bold text-rose-400">
+                112 (India)
+              </p>
+              <p className="mt-1 text-[11.5px] text-slate-400">
+                Dial directly from any phone during urgent emergencies.
+              </p>
             </div>
           </div>
         </div>
-      )}
+        <div className="mx-auto mt-8 max-w-[1200px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-500 sm:px-6 lg:px-8">
+          © {new Date().getFullYear()} API Line Breaker · Smart Hospital Prototype
+        </div>
+      </footer>
+
+      {/* Shared Call Confirmation Dialog */}
+      <EmergencyCallDialog
+        open={Boolean(dialogTarget)}
+        contactName={dialogTarget?.name ?? ''}
+        phoneNumber={dialogTarget?.phone ?? '112'}
+        onClose={() => setDialogTarget(null)}
+      />
     </div>
   );
 }

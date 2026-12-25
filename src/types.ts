@@ -108,6 +108,12 @@ export interface QueueToken {
   patients_ahead?: number;
   estimated_wait_mins?: number;
   currently_serving?: string | null;
+  room_label?: string | null;
+  total_active_in_dept?: number;
+  waiting_count_in_dept?: number;
+  avg_consultation_mins?: number;
+  queue_updated_at?: string;
+  is_demo_data?: boolean;
   registration_source: 'Self-Service' | 'Reception';
 }
 

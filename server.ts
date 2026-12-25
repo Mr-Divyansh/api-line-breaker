@@ -319,6 +319,11 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     estimated_wait_mins = 0;
   }
 
+  const waitingCountInDept = waiting.length;
+  const totalActiveInDept = deptTokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length;
+  const avgConsultMins = dept?.avg_consultation_mins;
+  const evaluatedAtIso = new Date().toISOString();
+
   return {
     id: token.id,
     hospital_id: token.hospital_id,
@@ -326,6 +331,7 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     department_name: dept?.name ?? 'Unknown Department',
     department_code: dept?.code ?? 'OP',
     floor_room: dept?.floor_room ?? '',
+    room_label: doc?.room_label ?? null,
     location_code: dept?.location_code ?? 'REC-01',
     doctor_id: token.doctor_id,
     doctor_name: doc?.name ?? null,
@@ -359,6 +365,11 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     patients_ahead,
     estimated_wait_mins,
     currently_serving: serving?.token_number ?? null,
+    total_active_in_dept: totalActiveInDept,
+    waiting_count_in_dept: waitingCountInDept,
+    avg_consultation_mins: avgConsultMins,
+    queue_updated_at: evaluatedAtIso,
+    is_demo_data: queueSettings.demo_mode,
     registration_source: token.registration_source,
   };
 }
