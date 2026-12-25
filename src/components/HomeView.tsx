@@ -87,17 +87,11 @@ export function HomeView({
           }}
         />
 
-        {/* Desktop Right-Side Healthcare Backdrop (clean light clinical tone behind photo) */}
-        <div
-          aria-hidden="true"
-          className="hidden lg:block absolute inset-y-0 right-0 w-[62%] pointer-events-none bg-gradient-to-br from-[#DCECFB] via-[#EAF4FD] to-[#F4F7FC]"
-        />
-
-        {/* Desktop Right-Side Healthcare Photograph (Large, flush right & top, clearly visible) */}
+        {/* Desktop Right-Side Healthcare Photograph (Extends cleanly behind curved navy panel — zero gap) */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[60%] xl:w-[59%] 2xl:w-[58%] pointer-events-none select-none overflow-hidden z-[1]"
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[66%] xl:w-[65%] 2xl:w-[64%] pointer-events-none select-none overflow-hidden z-[1] bg-[#0B1428]"
           >
             <img
               src={HERO_BP_IMAGE}
@@ -105,12 +99,12 @@ export function HomeView({
               loading="eager"
               decoding="async"
               onError={() => setHeroError(true)}
-              className="block w-full h-full object-cover object-[42%_46%]"
+              className="block w-full h-full object-cover object-[28%_46%]"
             />
           </div>
         )}
 
-        {/* Desktop Curved Navy Transition + Thin Orange Accent Arc */}
+        {/* Desktop Curved Navy Transition + Seamless Overlapping Orange Accent Arc */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 620"
@@ -125,35 +119,28 @@ export function HomeView({
             </linearGradient>
             <linearGradient id="albHeroOrangeArc" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#FF9B38" />
-              <stop offset="65%" stopColor="#FF8A1F" />
-              <stop offset="100%" stopColor="#FF8A1F" stopOpacity="0.15" />
+              <stop offset="68%" stopColor="#FF8A1F" />
+              <stop offset="100%" stopColor="#FF8A1F" stopOpacity="0.85" />
             </linearGradient>
           </defs>
 
-          {/* Soft translucent slate-navy shadow sweep hugging the curve */}
+          {/* Tapered orange curved accent placed UNDER the navy edge so zero seam or white gap can ever appear */}
           <path
-            d="M 0 0 L 810 0 C 712 115, 682 232, 708 362 C 736 476, 816 555, 922 620 L 0 620 Z"
-            fill="#102B56"
-            fillOpacity="0.32"
-          />
-
-          {/* Main deep navy left panel with elegant concave sweeping curve */}
-          <path
-            d="M 0 0 L 772 0 C 682 112, 656 226, 682 356 C 708 468, 782 555, 878 620 L 0 620 Z"
-            fill="url(#albHeroNavy)"
-          />
-
-          {/* Subtle, thin tapered orange curved accent along upper image boundary */}
-          <path
-            d="M 770 0 C 680 112, 654 226, 680 356 L 675 356 C 643 224, 666 108, 749 0 Z"
+            d="M 0 0 L 792 0 C 700 112, 672 226, 696 356 C 722 468, 794 555, 892 620 L 0 620 Z"
             fill="url(#albHeroOrangeArc)"
+          />
+
+          {/* Main deep navy left panel overlapping the orange band cleanly, creating one continuous flush border */}
+          <path
+            d="M 0 0 L 774 0 C 684 112, 658 226, 684 356 C 710 468, 784 555, 882 620 L 0 620 Z"
+            fill="url(#albHeroNavy)"
           />
 
           {/* Subtle bottom-left healthcare-blue wave accent */}
           <path
             d="M 0 438 C 72 478, 128 548, 152 620 L 0 620 Z"
             fill="#1677F2"
-            fillOpacity="0.38"
+            fillOpacity="0.34"
           />
           <path
             d="M 0 492 C 52 526, 88 572, 108 620 L 0 620 Z"
@@ -195,8 +182,8 @@ export function HomeView({
         <HeroRoadAmbulance />
 
         {/* Hero Main Content */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 lg:pt-[108px] pb-7 sm:pb-9 lg:pb-8">
-          <div className="lg:w-[46%] xl:w-[45%]">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 sm:pt-36 lg:pt-[122px] pb-7 sm:pb-9 lg:pb-8">
+          <div className="pl-9 sm:pl-16 lg:pl-20 xl:pl-[84px] lg:w-[50%] xl:w-[49%] 2xl:w-[47%]">
             {/* Left Column (45–48%): Copy, CTAs & Emergency Card */}
             <div className="relative z-10">
               {/* Introductory Pill + Subtle Cyan ECG Accent */}
@@ -288,41 +275,39 @@ export function HomeView({
             </div>
           </div>
 
-          {/* Mobile / Tablet: Thin Orange Curved Divider + Large Uncropped Healthcare Photograph */}
+          {/* Mobile / Tablet: Seamless Orange Curved Divider Directly Joining Navy Hero & Healthcare Photograph */}
           {!heroError && (
-            <div className="lg:hidden mt-7 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden">
+            <div className="relative z-20 lg:hidden mt-7 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden bg-[#0B1428]">
               <svg
                 aria-hidden="true"
-                viewBox="0 0 600 28"
+                viewBox="0 0 600 32"
                 preserveAspectRatio="none"
-                className="block w-full h-5 -mb-px"
+                className="relative z-10 block w-full h-6 -mb-[2px]"
               >
                 <path
-                  d="M0 0 Q300 28 600 0 L600 28 L0 28 Z"
-                  fill="#DCECFB"
+                  d="M0 0 L600 0 L600 6 Q300 32 0 6 Z"
+                  fill="#0B1428"
                 />
                 <path
-                  d="M0 0 Q300 28 600 0"
+                  d="M0 6 Q300 32 600 6"
                   fill="none"
                   stroke="#FF8A1F"
-                  strokeWidth="3.5"
+                  strokeWidth="4.5"
                 />
               </svg>
-              <div className="bg-[#DCECFB]">
-                <img
-                  src={HERO_BP_IMAGE}
-                  alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
-                  loading="eager"
-                  decoding="async"
-                  onError={() => setHeroError(true)}
-                  className="block w-full h-auto object-contain object-center select-none"
-                />
-              </div>
+              <img
+                src={HERO_BP_IMAGE}
+                alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
+                loading="eager"
+                decoding="async"
+                onError={() => setHeroError(true)}
+                className="block w-full h-auto -mt-[14px] object-cover object-center select-none"
+              />
             </div>
           )}
 
           {/* Bottom Clean White 4-Feature Strip */}
-          <div className="mt-6 lg:mt-10 bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden">
+          <div className="relative z-20 mt-6 lg:mt-10 bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/80">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;

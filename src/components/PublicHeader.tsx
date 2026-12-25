@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, Siren, User, UserRound, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import type { AppView } from '../lib/format';
 import type { AuthUser } from '../types';
+import uploadedOmniSide from '../assets/images/uploaded_omni_side.png';
 
 interface PublicHeaderProps {
   currentView: AppView;
@@ -18,6 +19,83 @@ export function PublicHeader({
   floating = false,
 }: PublicHeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const ambPosRef = useRef<HTMLDivElement | null>(null);
+  const ambFlipRef = useRef<HTMLDivElement | null>(null);
+
+  // Scroll-synchronized navbar ambulance: starts at far-right facing left, moves left on scroll down, reverses right on scroll up, stops immediately when scrolling stops.
+  useEffect(() => {
+    const trackEl = trackRef.current;
+    const posEl = ambPosRef.current;
+    const flipEl = ambFlipRef.current;
+    if (!trackEl || !posEl || !flipEl) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let lastScrollY = window.scrollY || 0;
+    let facingLeft = true; // raw side image nose faces RIGHT, so scaleX(-1) faces LEFT
+    let rafId: number | null = null;
+
+    const applyPosition = () => {
+      rafId = null;
+      const trackW = trackEl.clientWidth;
+      const ambW = posEl.offsetWidth;
+      const maxX = Math.max(0, trackW - ambW);
+
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const progress = prefersReduced
+        ? 0
+        : Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
+
+      // Starts at far-right (maxX) at top of page, glides left to 0 at bottom
+      const x = maxX * (1 - progress);
+      posEl.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+      flipEl.style.transform = `scaleX(${facingLeft ? -1 : 1})`;
+    };
+
+    const handleScroll = () => {
+      const y = window.scrollY || 0;
+      const delta = y - lastScrollY;
+      lastScrollY = y;
+
+      if (delta > 0.5) {
+        facingLeft = true; // scrolling DOWN -> drive LEFT
+      } else if (delta < -0.5) {
+        facingLeft = false; // scrolling UP -> reverse RIGHT
+      }
+      if (y <= 2) {
+        facingLeft = true; // parked far-right facing left ready to go
+      }
+
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(applyPosition);
+      }
+    };
+
+    const handleResize = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(applyPosition);
+      }
+    };
+
+    applyPosition();
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [currentView]);
 
   const staffTarget: AppView = user
     ? user.role === 'Doctor'
@@ -41,12 +119,48 @@ export function PublicHeader({
     <header
       className={
         floating
-          ? 'fixed top-3 sm:top-4 left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80'
+          ? 'fixed top-6 sm:top-7 left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
+          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 pt-6 sm:pt-7 pb-3 border-b border-slate-200/80'
       }
     >
-      <div className="max-w-7xl mx-auto pointer-events-auto">
-        <div className="bg-white/95 backdrop-blur-xl border border-slate-200/70 rounded-2xl shadow-[0_12px_36px_rgba(11,20,40,0.16)] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div className="relative max-w-7xl mx-auto pointer-events-auto">
+        {/* Miniature Indian Maruti Omni ambulance synchronized directly with scrolling along the top edge of the navbar */}
+        <div
+          ref={trackRef}
+          aria-hidden="true"
+          className="absolute left-3 right-3 bottom-full h-[28px] sm:h-[32px] pointer-events-none select-none overflow-hidden z-10"
+        >
+          {/* Subtle micro road line hugging the top edge of the navbar */}
+          <div className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#FF8A1F]/30 via-[#FF8A1F]/55 to-[#FF8A1F]/30" />
+
+          {/* Scroll-driven horizontal wrapper clamped strictly within [0, maxX] */}
+          <div
+            ref={ambPosRef}
+            className="absolute bottom-0 left-0 w-[44px] sm:w-[50px] will-change-transform"
+          >
+            {/* Mirrored orientation wrapper: scaleX(-1) faces LEFT, scaleX(1) faces RIGHT */}
+            <div
+              ref={ambFlipRef}
+              className="relative w-full origin-center transition-transform duration-200 ease-out"
+              style={{ transform: 'scaleX(-1)' }}
+            >
+              {/* Soft ground contact shadow under the wheels */}
+              <span className="absolute left-[12%] right-[12%] bottom-[0.5px] h-[3px] rounded-full bg-[#0B1428]/35 blur-[2px]" />
+              {/* Subtle steady emergency lightbar tint halos */}
+              <span className="absolute top-[4%] left-[44%] w-[18%] h-[18%] rounded-full bg-[#F52235]/55 blur-[3px]" />
+              <span className="absolute top-[4%] left-[58%] w-[18%] h-[18%] rounded-full bg-[#1677F2]/55 blur-[3px]" />
+              {/* Extracted side-view Indian Maruti Omni cutout */}
+              <img
+                src={uploadedOmniSide}
+                alt=""
+                draggable={false}
+                className="relative block w-full h-auto drop-shadow-[0_1px_2px_rgba(11,20,40,0.28)]"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="relative z-20 bg-white/95 backdrop-blur-xl border border-slate-200/70 rounded-2xl shadow-[0_12px_36px_rgba(11,20,40,0.16)] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand Logo */}
           <button
             type="button"
