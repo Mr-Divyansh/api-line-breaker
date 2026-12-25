@@ -172,7 +172,7 @@ export function HomeView({
         {/* Subtle Ambient Glow & Minimal Dot Matrix */}
         <div
           aria-hidden="true"
-          className="absolute -left-24 top-1/4 w-[380px] h-[380px] rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none z-[3]"
+          className="alb-float-slow absolute -left-24 top-1/4 w-[380px] h-[380px] rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none z-[3]"
         />
         <div
           aria-hidden="true"
@@ -244,7 +244,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-bold text-white bg-[#FF8A1F] rounded-xl shadow-[0_10px_26px_rgba(255,138,31,0.38)] hover:bg-[#E8750C] hover:shadow-[0_12px_30px_rgba(255,138,31,0.48)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
+                  className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-bold text-white bg-[#FF8A1F] rounded-xl shadow-[0_10px_26px_rgba(255,138,31,0.38)] hover:bg-[#E8750C] hover:shadow-[0_12px_30px_rgba(255,138,31,0.48)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
                 >
                   <Ticket className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
                   Get a Token
@@ -254,7 +254,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => onNavigate('find-place')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold text-white bg-[#0B1428]/55 backdrop-blur-sm border border-white/35 rounded-xl hover:bg-white/12 hover:border-white/70 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px] font-semibold text-white bg-[#0B1428]/55 backdrop-blur-sm border border-white/35 rounded-xl hover:bg-white/12 hover:border-white/70 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <MapPin className="w-4.5 h-4.5 shrink-0" strokeWidth={2.1} />
                   Find a Place
@@ -279,7 +279,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => setConfirmCallOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold text-white bg-[#F52235] rounded-xl shadow-[0_4px_12px_rgba(245,34,53,0.32)] hover:bg-[#D91629] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold text-white bg-[#F52235] rounded-xl shadow-[0_4px_12px_rgba(245,34,53,0.32)] hover:bg-[#D91629] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <PhoneCall className="w-3.5 h-3.5" strokeWidth={2.3} />
                   Call 112

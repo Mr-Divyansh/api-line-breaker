@@ -311,7 +311,7 @@ export function HomeSections({
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_8px_22px_rgba(255,138,31,0.32)] transition-all cursor-pointer"
+                  className="alb-btn-press inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_8px_22px_rgba(255,138,31,0.32)] transition-all cursor-pointer"
                 >
                   Try Patient Token Flow
                   <ArrowRight className="w-4 h-4" />
@@ -326,7 +326,7 @@ export function HomeSections({
             <Reveal variant="scale" delayMs={120} className="lg:col-span-6">
               <div className="relative mx-auto max-w-[460px] flex flex-col sm:flex-row items-center justify-center gap-6">
                 {/* Smartphone Mockup */}
-                <div className="w-[276px] sm:w-[288px] rounded-[36px] bg-[#0A2558] p-2.5 shadow-[0_26px_60px_rgba(10,37,88,0.26)] ring-1 ring-white/20 shrink-0">
+                <div className="alb-float-slow w-[276px] sm:w-[288px] rounded-[36px] bg-[#0A2558] p-2.5 shadow-[0_26px_60px_rgba(10,37,88,0.26)] ring-1 ring-white/20 shrink-0">
                   <div className="rounded-[28px] bg-[#F8FAFC] overflow-hidden">
                     {/* Phone Notch / Status Strip */}
                     <div className="bg-[#0A2558] text-white px-5 pt-3 pb-4">
@@ -578,7 +578,7 @@ export function HomeSections({
                   <button
                     type="button"
                     onClick={() => onNavigate('register')}
-                    className="px-4 py-2 rounded-lg bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
+                    className="alb-btn-press px-4 py-2 rounded-lg bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
                   >
                     Get Token
                   </button>
@@ -852,14 +852,14 @@ export function HomeSections({
                     <button
                       type="button"
                       onClick={() => onNavigate('register')}
-                      className="px-5 py-2.5 rounded-xl bg-[#FF8A1F] hover:bg-[#E8750C] text-white text-sm font-bold shadow-[0_6px_18px_rgba(255,138,31,0.3)] transition-colors cursor-pointer"
+                      className="alb-btn-press px-5 py-2.5 rounded-xl bg-[#FF8A1F] hover:bg-[#E8750C] text-white text-sm font-bold shadow-[0_6px_18px_rgba(255,138,31,0.3)] transition-colors cursor-pointer"
                     >
                       Get a Token
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigate('track')}
-                      className="px-5 py-2.5 rounded-xl bg-white border border-slate-300 hover:border-[#1769E0] text-[#0A2558] text-sm font-semibold transition-colors cursor-pointer"
+                      className="alb-btn-press px-5 py-2.5 rounded-xl bg-white border border-slate-300 hover:border-[#1769E0] text-[#0A2558] text-sm font-semibold transition-colors cursor-pointer"
                     >
                       Track Token
                     </button>
@@ -1000,7 +1000,7 @@ export function HomeSections({
                     <button
                       type="button"
                       onClick={() => onNavigate('login')}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#0A2558] hover:bg-[#EAF3FF] text-sm font-bold transition-colors cursor-pointer"
+                      className="alb-btn-press inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#0A2558] hover:bg-[#EAF3FF] text-sm font-bold transition-colors cursor-pointer"
                     >
                       Login as Staff
                       <ArrowRight className="w-4 h-4" />
@@ -1115,7 +1115,7 @@ export function HomeSections({
             <button
               type="button"
               onClick={() => onNavigate('register')}
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_12px_30px_rgba(255,138,31,0.36)] transition-all cursor-pointer"
+              className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl shadow-[0_12px_30px_rgba(255,138,31,0.36)] transition-all cursor-pointer"
             >
               <Ticket className="w-5 h-5" />
               Get a Token
@@ -1124,7 +1124,7 @@ export function HomeSections({
             <button
               type="button"
               onClick={() => onNavigate('login')}
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-white/8 backdrop-blur-md border border-white/35 hover:bg-white/16 hover:border-white/65 rounded-xl transition-all cursor-pointer"
+              className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-white/8 backdrop-blur-md border border-white/35 hover:bg-white/16 hover:border-white/65 rounded-xl transition-all cursor-pointer"
             >
               <Stethoscope className="w-4.5 h-4.5 text-[#22D3EE]" />
               Login as Staff
