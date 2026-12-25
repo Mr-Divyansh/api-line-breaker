@@ -1,24 +1,20 @@
 import { useState } from 'react';
 import {
-  Activity,
   ArrowRight,
   Bell,
   Clock,
   MapPin,
-  Monitor,
   PhoneCall,
   QrCode,
   Siren,
-  Stethoscope,
   Ticket,
-  Users,
-  Volume2,
   X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { BrandLogo } from './BrandLogo';
+import { HomeSections } from './home/HomeSections';
 import type { Department } from '../types';
-import { formatWaitMins, type AppView } from '../lib/format';
+import type { AppView } from '../lib/format';
 const HERO_BP_IMAGE = '/assets/aistudio/ChatGPT_Image_Dec_25__2026__01_10_37_PM_a94e797c.webp';
 
 interface HomeViewProps {
@@ -35,17 +31,6 @@ export function HomeView({
   const [qrOpen, setQrOpen] = useState(false);
   const [confirmCallOpen, setConfirmCallOpen] = useState(false);
   const [heroError, setHeroError] = useState(false);
-  const [showAllDepts, setShowAllDepts] = useState(false);
-
-  const visibleDepartments = showAllDepts ? departments : departments.slice(0, 6);
-  const totalWaiting = departments.reduce((sum, d) => sum + (d.waiting_count ?? 0), 0);
-  const totalCompleted = departments.reduce((sum, d) => sum + (d.completed_today ?? 0), 0);
-  const avgWait = departments.length
-    ? Math.round(
-        departments.reduce((sum, d) => sum + (d.estimated_wait_mins ?? 0), 0) /
-          departments.length,
-      )
-    : 0;
 
   const qrUrl =
     typeof window !== 'undefined'
@@ -343,222 +328,92 @@ export function HomeView({
         </div>
       </section>
 
-      {/* Prototype Status Strip */}
-      <div className="bg-white border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
-          <span className="font-semibold text-[#123B66]">
-            Hackathon Prototype · Demo Mode (Sample Data)
-          </span>
-          <div className="flex flex-wrap items-center gap-4 tabular-nums">
-            <span>
-              <strong className="font-mono text-[#123B66]">{totalWaiting}</strong> waiting now
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <strong className="font-mono text-[#16A36A]">{totalCompleted}</strong> completed today
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              Avg est. wait <strong className="font-mono text-[#1769E0]">{formatWaitMins(avgWait)}</strong>
-            </span>
-          </div>
-        </div>
-      </div>
+      {/* Sections 2 through 8: Problem → Solution → How It Works → Features → Patient & Staff → Impact → Final CTA */}
+      <HomeSections
+        departments={departments}
+        onNavigate={onNavigate}
+        onSelectDeptForRegister={onSelectDeptForRegister}
+        onOpenQrModal={() => setQrOpen(true)}
+      />
 
-      {/* Live Department Queues Table */}
-      <section id="departments" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-[#123B66]">
-              Live Department Queues
-            </h2>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Check current serving tokens and approximate wait times across outpatient departments.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('display')}
-            className="text-sm font-semibold text-[#1769E0] hover:text-[#123B66] whitespace-nowrap cursor-pointer"
-          >
-            Open Waiting Area Display →
-          </button>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-[0_4px_18px_rgba(15,23,42,0.04)]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
-                  <th className="py-3.5 px-5">Department</th>
-                  <th className="py-3.5 px-5">Location</th>
-                  <th className="py-3.5 px-5">Currently Serving</th>
-                  <th className="py-3.5 px-5">Next</th>
-                  <th className="py-3.5 px-5 text-right">Waiting</th>
-                  <th className="py-3.5 px-5 text-right">Est. Wait</th>
-                  <th className="py-3.5 px-5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-sm">
-                {visibleDepartments.map((dept) => (
-                  <tr key={dept.id} className="hover:bg-[#EAF3FF]/40 transition-colors">
-                    <td className="py-4 px-5">
-                      <div className="font-semibold text-[#123B66]">{dept.name}</div>
-                      <div className="text-xs text-[#64748B] mt-0.5">
-                        Prefix {dept.code} · {dept.avg_consultation_mins}m avg consult
-                      </div>
-                    </td>
-                    <td className="py-4 px-5 text-[#64748B] whitespace-nowrap">{dept.floor_room}</td>
-                    <td className="py-4 px-5 font-mono font-bold text-[#16A36A] tabular-nums">
-                      {dept.currently_serving ?? 'Ready'}
-                    </td>
-                    <td className="py-4 px-5 font-mono font-semibold text-[#123B66] tabular-nums">
-                      {dept.next_token ?? '—'}
-                    </td>
-                    <td className="py-4 px-5 text-right font-mono font-medium tabular-nums">
-                      {dept.waiting_count ?? 0}
-                    </td>
-                    <td className="py-4 px-5 text-right font-mono text-[#64748B] tabular-nums whitespace-nowrap">
-                      {formatWaitMins(dept.estimated_wait_mins)}
-                    </td>
-                    <td className="py-4 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onSelectDeptForRegister(dept.id)}
-                        className="text-sm font-semibold text-[#1769E0] hover:text-[#123B66] whitespace-nowrap cursor-pointer"
-                      >
-                        Get Token
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {departments.length > 6 && (
-            <div className="px-5 py-3 border-t border-slate-200 bg-[#F8FAFC] text-center">
-              <button
-                type="button"
-                onClick={() => setShowAllDepts((prev) => !prev)}
-                className="text-xs font-semibold text-[#1769E0] hover:text-[#123B66] cursor-pointer"
-              >
-                {showAllDepts
-                  ? 'Show top 6 departments'
-                  : `Show all ${departments.length} departments`}
-              </button>
+      {/* Section 9 — Professional Footer */}
+      <footer className="bg-[#061A40] text-white border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
+            {/* Brand Column */}
+            <div className="md:col-span-5 space-y-4">
+              <BrandLogo size="md" inverted />
+              <p className="text-sm font-medium italic text-[#7CC4FF]">
+                Break the Queue. Not the Patient&apos;s Time.
+              </p>
+              <p className="text-xs sm:text-sm text-white/70 leading-relaxed max-w-sm">
+                A Smart Digital Hospital Queue Management System for digital tokens, QR-based check-in, live queue tracking, and department navigation.
+              </p>
             </div>
-          )}
-        </div>
-      </section>
 
-      {/* Who It Serves & Quick Capabilities (Patient & Staff roles only) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-        <div className="grid lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-6">
-            <h2 className="font-display text-2xl font-bold text-[#123B66] mb-5">Platform Highlights</h2>
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              {[
-                { label: 'QR-Based Registration', icon: QrCode, view: 'register' as AppView },
-                { label: 'Department-Wise Tokens', icon: Ticket, view: 'register' as AppView },
-                { label: 'Live Queue Tracking', icon: Activity, view: 'track' as AppView },
-                { label: 'Indoor Hospital Map', icon: MapPin, view: 'find-place' as AppView },
-                { label: 'Voice-Guided Navigation', icon: Volume2, view: 'find-place' as AppView },
-                { label: 'Waiting-Room Display', icon: Monitor, view: 'display' as AppView },
-              ].map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <button
-                    key={feat.label}
-                    type="button"
-                    onClick={() => onNavigate(feat.view)}
-                    className="flex items-center gap-3 p-4 bg-white border border-slate-200 rounded-xl hover:border-[#1769E0]/60 transition-colors text-left cursor-pointer"
-                  >
-                    <Icon className="w-5 h-5 text-[#1769E0] shrink-0" />
-                    <span className="text-sm font-semibold text-[#123B66]">{feat.label}</span>
+            {/* Quick Links */}
+            <div className="md:col-span-3 space-y-3">
+              <h3 className="font-display text-sm font-bold text-white">Quick Links</h3>
+              <ul className="space-y-2.5 text-sm text-white/75">
+                <li>
+                  <button type="button" onClick={() => onNavigate('home')} className="hover:text-white transition-colors cursor-pointer">
+                    Home
                   </button>
-                );
-              })}
+                </li>
+                <li>
+                  <button type="button" onClick={() => onNavigate('find-place')} className="hover:text-white transition-colors cursor-pointer">
+                    Find Place
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
+                    Track Token
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
+                    Patient Login
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
+                    Staff Login
+                  </button>
+                </li>
+              </ul>
             </div>
-          </div>
 
-          <div className="lg:col-span-6">
-            <h2 className="font-display text-2xl font-bold text-[#123B66] mb-5">Who It Serves</h2>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('register')}
-                className="p-6 bg-[#EAF3FF] border border-[#1769E0]/15 rounded-2xl text-left hover:border-[#1769E0]/45 transition-colors cursor-pointer"
-              >
-                <Users className="w-8 h-8 text-[#1769E0]" />
-                <p className="mt-3 font-display font-bold text-lg text-[#123B66]">Patients</p>
-                <p className="mt-1 text-sm text-[#64748B]">
-                  Get digital tokens, check estimated wait times, and navigate hospital departments easily.
+            {/* Emergency & Prototype Notice */}
+            <div className="md:col-span-4 space-y-4">
+              <div className="space-y-2">
+                <h3 className="font-display text-sm font-bold text-white">Emergency</h3>
+                <p className="text-sm text-white/80">
+                  For immediate emergencies, call{' '}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCallOpen(true)}
+                    className="font-mono font-bold text-[#FCA5A5] hover:text-white underline underline-offset-4 cursor-pointer"
+                  >
+                    112
+                  </button>
+                  .
                 </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('login')}
-                className="p-6 bg-[#16A36A]/10 border border-[#16A36A]/20 rounded-2xl text-left hover:border-[#16A36A]/50 transition-colors cursor-pointer"
-              >
-                <Stethoscope className="w-8 h-8 text-[#16A36A]" />
-                <p className="mt-3 font-display font-bold text-lg text-[#123B66]">Hospital Staff</p>
-                <p className="mt-1 text-sm text-[#64748B]">
-                  Register walk-in patients, call the next token, and keep outpatient queues moving smoothly.
+              </div>
+
+              <div className="rounded-xl bg-white/6 border border-white/12 p-4 space-y-1.5">
+                <p className="text-xs font-semibold text-[#7CC4FF]">Prototype Notice</p>
+                <p className="text-xs text-white/70 leading-relaxed">
+                  This platform is currently a hackathon prototype and may use demonstration data. It is not connected to live hospital operations.
                 </p>
-              </button>
+              </div>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Deep Navy Footer */}
-      <footer className="bg-[#0A2558] text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="flex flex-wrap items-center gap-5">
-            <BrandLogo size="md" inverted />
-            <span className="hidden sm:inline-block h-5 w-px bg-white/20" />
-            <p className="text-sm italic text-white/80">
-              Break the Queue. Not the Patient’s Time.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-5 text-sm text-white/80">
-            <button type="button" onClick={() => onNavigate('register')} className="hover:text-white cursor-pointer">
-              Get a Token
-            </button>
-            <button type="button" onClick={() => onNavigate('track')} className="hover:text-white cursor-pointer">
-              Track Token
-            </button>
-            <button type="button" onClick={() => onNavigate('find-place')} className="hover:text-white cursor-pointer">
-              Find Place
-            </button>
-            <button type="button" onClick={() => onNavigate('emergency')} className="hover:text-white cursor-pointer">
-              Emergency
-            </button>
-            <button type="button" onClick={() => onNavigate('login')} className="hover:text-white cursor-pointer">
-              Login as Staff
-            </button>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-white/80">
-            <svg width="56" height="20" viewBox="0 0 56 20" fill="none" aria-hidden="true">
-              <path
-                d="M0 10H18L22 3L27 17L31 7L34 10H56"
-                stroke="#38E1FF"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>
-              Developed by <strong className="text-[#38E1FF]">API Devs</strong>
-            </span>
-          </div>
-        </div>
         <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 text-xs text-white/60 flex flex-col sm:flex-row justify-between gap-2">
-            <span>DEMO MODE — Sample Data · OpenVerse &apos;26 Hackathon Prototype · Not connected to live hospital systems.</span>
-            <span>City General Hospital — OPD Block · Simulated indoor map &amp; queue messaging</span>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-white/60 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>© {new Date().getFullYear()} API Line Breaker · Developed by API Devs. All rights reserved.</span>
+            <span>OpenVerse &apos;26 Hackathon Prototype</span>
           </div>
         </div>
       </footer>

@@ -101,6 +101,45 @@
   animation: alb-fade-in-up 0.24s ease-out both;
 }
 
+.alb-reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.alb-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.alb-reveal-scale {
+  opacity: 0;
+  transform: translateY(16px) scale(0.985);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.alb-reveal-scale.alb-reveal-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.alb-timeline-progress {
+  transform-origin: left center;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 1023px) {
+  .alb-timeline-progress {
+    transform-origin: top center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -110,6 +149,16 @@
   .alb-pulse-ring,
   .alb-panel-enter {
     animation: none !important;
+  }
+  .alb-reveal,
+  .alb-reveal-scale {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .alb-timeline-progress {
+    transform: scale(1) !important;
+    transition: none !important;
   }
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
