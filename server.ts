@@ -1666,8 +1666,141 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 // =====================================================================
-// FRONTEND SERVING
+// FRONTEND SERVING & SOCIAL SHARE METADATA INJECTION
 // =====================================================================
+const OG_LANDSCAPE_PATH = '/assets/aistudio/Break_the_Queue__Not_Time_990217db.png';
+const OG_SQUARE_PATH = '/assets/aistudio/API_Line_Breaker__Smarter_Hospital_Queues_37592538.png';
+
+function resolveSafeOrigin(req: Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to validated request headers
+    }
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
+  const safeProto = proto === 'https' || proto === 'http' ? proto : 'https';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  if (/^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost)) {
+    return `${safeProto}://${rawHost}`;
+  }
+  return '';
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function injectSocialMeta(html: string, req: Request): string {
+  const origin = resolveSafeOrigin(req);
+  if (!origin) return html;
+
+  const landscapeUrl = `${origin}${OG_LANDSCAPE_PATH}`;
+  const squareUrl = `${origin}${OG_SQUARE_PATH}`;
+  const safePath = req.path.startsWith('/') ? req.path : '/';
+  const canonicalUrl = `${origin}${safePath}`;
+  const preferSquare =
+    req.query.card === 'square' ||
+    req.query.preview === 'square' ||
+    req.path === '/square';
+
+  const primary = preferSquare
+    ? {
+        url: squareUrl,
+        width: '1254',
+        height: '1254',
+        alt: 'API Line Breaker — Smart Hospital Queue Management square preview',
+        twitterCard: 'summary',
+      }
+    : {
+        url: landscapeUrl,
+        width: '1672',
+        height: '941',
+        alt: "API Line Breaker — Break the Queue. Not the Patient's Time.",
+        twitterCard: 'summary_large_image',
+      };
+
+  const secondary = preferSquare
+    ? {
+        url: landscapeUrl,
+        width: '1672',
+        height: '941',
+        alt: "API Line Breaker — Break the Queue. Not the Patient's Time.",
+      }
+    : {
+        url: squareUrl,
+        width: '1254',
+        height: '1254',
+        alt: 'API Line Breaker — Smart Hospital Queue Management square preview',
+      };
+
+  const isHttps = origin.startsWith('https://');
+  const ogBlock = [
+    `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`,
+    `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+    `<meta property="og:image" content="${escapeHtmlAttr(primary.url)}" />`,
+    ...(isHttps ? [`<meta property="og:image:secure_url" content="${escapeHtmlAttr(primary.url)}" />`] : []),
+    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:width" content="${primary.width}" />`,
+    `<meta property="og:image:height" content="${primary.height}" />`,
+    `<meta property="og:image:alt" content="${escapeHtmlAttr(primary.alt)}" />`,
+    `<meta property="og:image" content="${escapeHtmlAttr(secondary.url)}" />`,
+    ...(isHttps ? [`<meta property="og:image:secure_url" content="${escapeHtmlAttr(secondary.url)}" />`] : []),
+    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:width" content="${secondary.width}" />`,
+    `<meta property="og:image:height" content="${secondary.height}" />`,
+    `<meta property="og:image:alt" content="${escapeHtmlAttr(secondary.alt)}" />`,
+    `<meta name="twitter:card" content="${primary.twitterCard}" />`,
+    `<meta name="twitter:image" content="${escapeHtmlAttr(primary.url)}" />`,
+    `<meta name="twitter:image:alt" content="${escapeHtmlAttr(primary.alt)}" />`,
+  ].join('\n    ');
+
+  let updated = html
+    .replace(/<meta\s+property="og:url"[^>]*>\s*/i, '')
+    .replace(/<link\s+rel="canonical"[^>]*>\s*/i, '')
+    .replace(/<meta\s+property="og:image(?::[^"]+)?"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+name="twitter:card"[^>]*>\s*/i, '')
+    .replace(/<meta\s+name="twitter:image(?::[^"]+)?"[^>]*>\s*/gi, '');
+
+  if (/<meta\s+property="og:description"[^>]*>/i.test(updated)) {
+    updated = updated.replace(
+      /<meta\s+property="og:description"[^>]*>/i,
+      (match) => `${match}\n    ${ogBlock}`
+    );
+  } else {
+    updated = updated.replace(/<\/head>/i, `    ${ogBlock}\n  </head>`);
+  }
+
+  updated = updated
+    .replaceAll(`"${OG_LANDSCAPE_PATH}"`, JSON.stringify(landscapeUrl))
+    .replaceAll(`"${OG_SQUARE_PATH}"`, JSON.stringify(squareUrl));
+
+  return updated;
+}
+
+function isHtmlPageRequest(req: Request): boolean {
+  if (req.method !== 'GET') return false;
+  if (req.path.startsWith('/api')) return false;
+  if (req.path.startsWith('/assets/')) return false;
+  if (req.path.startsWith('/@')) return false;
+  if (req.path.startsWith('/src/')) return false;
+  if (req.path.startsWith('/node_modules/')) return false;
+  if (path.extname(req.path)) return false;
+  const accept = String(req.headers.accept || '');
+  return accept.includes('text/html') || accept === '*/*' || accept === '';
+}
+
 async function startServer() {
   const dbStatus = await initDatabase();
   console.log(`[Database] ${dbStatus.message}`);
@@ -1675,15 +1808,30 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist/index.html'));
 
   if (isProd) {
-    app.use(express.static(path.resolve('dist')));
-    app.use((_req, res) => {
-      res.sendFile(path.resolve('dist/index.html'));
+    const prodIndexHtml = fs.readFileSync(path.resolve('dist/index.html'), 'utf-8');
+    app.use(express.static(path.resolve('dist'), { index: false }));
+    app.use((req, res) => {
+      const html = injectSocialMeta(prodIndexHtml, req);
+      res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(html);
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
+    });
+    app.use(async (req, res, next) => {
+      if (!isHtmlPageRequest(req)) {
+        return next();
+      }
+      try {
+        const rawHtml = fs.readFileSync(path.resolve('index.html'), 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const withSocialMeta = injectSocialMeta(transformed, req);
+        res.status(200).set('Content-Type', 'text/html; charset=utf-8').send(withSocialMeta);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   }
