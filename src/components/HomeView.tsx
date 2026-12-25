@@ -74,70 +74,65 @@ export function HomeView({
       {/* ================================================================
           PREMIUM HEALTHCARE SAAS HERO SECTION
           ================================================================ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#052462] via-[#0947B5] to-[#2F7CE8] text-white">
-        {/* Continuous Full-Bleed Atmospheric Base Layer (zero vertical seams) */}
+      <section className="relative overflow-hidden text-white bg-[#052462]">
+        {/* Continuous Pure-CSS Hero Background Gradient */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(102deg, #041E54 0%, #073184 26%, #0B54C9 44%, #2B87EC 58%, #9ED1FA 78%, #D8EEFD 100%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="lg:hidden absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(168deg, #041E54 0%, #062C75 36%, #0B54C9 60%, #3A8EEB 82%, #B5DCFB 100%)',
+          }}
+        />
+
+        {/* Desktop Right-Side Healthcare Visual (Large, flush right & top, zero card box) */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute inset-0 pointer-events-none select-none overflow-hidden"
+            className="hidden lg:block absolute top-0 right-0 bottom-14 w-[62%] xl:w-[60%] 2xl:w-[58%] pointer-events-none select-none overflow-hidden"
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.18) 5%, rgba(0,0,0,0.68) 12%, rgba(0,0,0,0.96) 18%, #000 22%, #000 100%)',
+              maskImage:
+                'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.18) 5%, rgba(0,0,0,0.68) 12%, rgba(0,0,0,0.96) 18%, #000 22%, #000 100%)',
+            }}
           >
-            {/* Feathered photograph anchored right so cuff, hand & BP monitor stay crisp */}
-            <div
-              className="absolute inset-y-0 right-0 w-[88%] xl:w-[82%]"
+            <img
+              src={HERO_BP_IMAGE}
+              alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
+              loading="eager"
+              decoding="async"
+              onError={() => setHeroError(true)}
+              className="block w-full h-full object-cover object-[48%_46%]"
               style={{
                 WebkitMaskImage:
-                  'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.03) 10%, rgba(0,0,0,0.16) 22%, rgba(0,0,0,0.48) 36%, rgba(0,0,0,0.82) 50%, rgba(0,0,0,0.96) 62%, #000 72%)',
+                  'linear-gradient(180deg, #000 0%, #000 84%, rgba(0,0,0,0.65) 93%, transparent 100%)',
                 maskImage:
-                  'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.03) 10%, rgba(0,0,0,0.16) 22%, rgba(0,0,0,0.48) 36%, rgba(0,0,0,0.82) 50%, rgba(0,0,0,0.96) 62%, #000 72%)',
-              }}
-            >
-              <img
-                src={HERO_BP_IMAGE}
-                alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
-                onError={() => setHeroError(true)}
-                className="w-full h-full object-cover object-[76%_46%]"
-              />
-            </div>
-
-            {/* Full-width seamless navy -> cobalt -> transparent gradient wash */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(100deg, rgba(5,36,98,0.98) 0%, rgba(6,44,118,0.92) 22%, rgba(9,64,168,0.68) 38%, rgba(12,84,204,0.34) 52%, rgba(28,118,228,0.12) 66%, rgba(120,188,255,0.02) 82%, transparent 100%)',
-              }}
-            />
-
-            {/* Soft radial lighting accent to tie left copy area into clinical photo */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(ellipse 56% 78% at 24% 48%, rgba(11,99,246,0.28) 0%, rgba(56,225,255,0.08) 42%, transparent 74%)',
-              }}
-            />
-
-            {/* Gentle full-width bottom glaze for the bottom feature strip */}
-            <div
-              className="absolute inset-x-0 bottom-0 h-44"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(9,64,168,0) 0%, rgba(10,70,176,0.32) 58%, rgba(7,46,124,0.62) 100%)',
-              }}
-            />
-
-            {/* Soft full-width top glaze behind the floating glass navbar */}
-            <div
-              className="absolute inset-x-0 top-0 h-32"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(5,36,98,0.42) 0%, rgba(5,36,98,0.12) 55%, rgba(5,36,98,0) 100%)',
+                  'linear-gradient(180deg, #000 0%, #000 84%, rgba(0,0,0,0.65) 93%, transparent 100%)',
               }}
             />
           </div>
         )}
 
-        {/* Ambient Layered Glows & Subtle Dot Matrix */}
+        {/* Whisper-soft left-side readability bridge ONLY along the seam behind text */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block absolute inset-y-0 left-0 w-[49%] pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(4,30,84,0.62) 0%, rgba(7,49,132,0.52) 55%, rgba(11,84,201,0.18) 82%, transparent 100%)',
+          }}
+        />
+
+        {/* Subtle Ambient Lighting & Decorative Accents */}
         <div
           aria-hidden="true"
           className="absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#38E1FF]/20 blur-3xl pointer-events-none"
@@ -158,6 +153,15 @@ export function HomeView({
             backgroundSize: '14px 14px',
           }}
         />
+        {/* Gentle bottom blue anchor glaze behind the feature strip */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-28 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11,99,246,0) 0%, rgba(11,84,201,0.22) 55%, rgba(7,52,140,0.45) 100%)',
+          }}
+        />
         {/* Crisp sweeping light arc at bottom */}
         <div
           aria-hidden="true"
@@ -169,12 +173,12 @@ export function HomeView({
         />
 
         {/* Hero Main Content */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 lg:pt-36 pb-8 sm:pb-10 lg:pb-12">
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            {/* Left Column: Copy, CTAs & Emergency Card */}
-            <div className="lg:col-span-6 xl:col-span-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 lg:pt-[108px] pb-7 sm:pb-9 lg:pb-8">
+          <div className="lg:w-[46%] xl:w-[45%]">
+            {/* Left Column (45–48%): Copy, CTAs & Emergency Card */}
+            <div className="relative z-10">
               {/* Introductory Pill + Subtle Cyan ECG Accent */}
-              <div className="flex flex-wrap items-center gap-3 mb-5">
+              <div className="flex flex-wrap items-center gap-3 mb-4 lg:mb-5">
                 <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-[#38E1FF]/45 text-[11px] font-bold tracking-[0.09em] text-white shadow-[0_0_20px_rgba(56,225,255,0.18)]">
                   <span className="w-2 h-2 rounded-full bg-[#38E1FF] shadow-[0_0_8px_#38E1FF]" />
                   SMART HOSPITAL QUEUE MANAGEMENT
@@ -198,7 +202,7 @@ export function HomeView({
               </div>
 
               {/* Hero Headline */}
-              <h1 className="font-display text-[38px] sm:text-5xl lg:text-[56px] xl:text-[60px] font-extrabold tracking-[-0.025em] leading-[1.06] text-white drop-shadow-[0_2px_16px_rgba(6,32,88,0.35)]">
+              <h1 className="font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[48px] 2xl:text-[54px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white drop-shadow-[0_2px_16px_rgba(6,32,88,0.35)]">
                 Break the{' '}
                 <span className="text-[#38E1FF]">Queue.</span>
                 <br />
@@ -209,12 +213,12 @@ export function HomeView({
               </h1>
 
               {/* Supporting Copy */}
-              <p className="mt-5 text-[15px] sm:text-[17px] text-[#E6F1FF] leading-relaxed max-w-[490px] font-normal">
+              <p className="mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#E6F1FF] leading-relaxed max-w-[470px] font-normal">
                 Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
               </p>
 
               {/* Main CTA Buttons */}
-              <div className="mt-7 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5">
+              <div className="mt-6 lg:mt-7 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5">
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
@@ -236,7 +240,7 @@ export function HomeView({
               </div>
 
               {/* Compact Emergency Assistance Card (Cancel My Token intentionally removed) */}
-              <div className="mt-7 max-w-[445px] bg-[#FFE4E8]/95 backdrop-blur-md border border-[#FCA5A5]/70 rounded-2xl px-4 py-3.5 shadow-[0_12px_28px_rgba(7,31,84,0.25)] flex items-center justify-between gap-3">
+              <div className="mt-6 lg:mt-7 max-w-[440px] bg-[#FFE4E8]/95 backdrop-blur-md border border-[#FCA5A5]/70 rounded-2xl px-4 py-3.5 shadow-[0_12px_28px_rgba(7,31,84,0.25)] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-[#FF1F2D] text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(255,31,45,0.42)]">
                     <Siren className="w-5 h-5" strokeWidth={2.2} />
@@ -260,42 +264,30 @@ export function HomeView({
                 </button>
               </div>
             </div>
-
-            {/* Mobile / Tablet Feathered Healthcare Visual (blended into hero blue, no hard box edge) */}
-            <div className="lg:hidden -mx-4 sm:-mx-6 overflow-hidden">
-              <div
-                className="relative w-full"
-                style={{
-                  WebkitMaskImage:
-                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.45) 14%, #000 32%, #000 76%, rgba(0,0,0,0.4) 92%, transparent 100%)',
-                  maskImage:
-                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.45) 14%, #000 32%, #000 76%, rgba(0,0,0,0.4) 92%, transparent 100%)',
-                }}
-              >
-                {!heroError ? (
-                  <img
-                    src={HERO_BP_IMAGE}
-                    alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
-                    onError={() => setHeroError(true)}
-                    className="w-full h-auto aspect-[16/10] object-cover object-[50%_46%]"
-                  />
-                ) : (
-                  <div className="w-full aspect-[16/10] bg-gradient-to-br from-[#0B52CC] to-[#38E1FF]/40" />
-                )}
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 pointer-events-none"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, rgba(6,41,107,0.52) 0%, rgba(9,64,168,0.10) 28%, rgba(9,64,168,0.06) 72%, rgba(7,46,124,0.48) 100%)',
-                  }}
-                />
-              </div>
-            </div>
           </div>
 
+          {/* Mobile / Tablet: Large full-width photograph stacked directly below text & CTAs */}
+          {!heroError && (
+            <div className="lg:hidden mt-6 -mx-4 sm:-mx-6 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] overflow-hidden">
+              <img
+                src={HERO_BP_IMAGE}
+                alt="Doctor checking a patient's blood pressure with a digital blood pressure monitor"
+                loading="eager"
+                decoding="async"
+                onError={() => setHeroError(true)}
+                className="block w-full h-auto object-contain object-center select-none"
+                style={{
+                  WebkitMaskImage:
+                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.72) 10%, #000 20%, #000 86%, rgba(0,0,0,0.65) 95%, transparent 100%)',
+                  maskImage:
+                    'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.72) 10%, #000 20%, #000 86%, rgba(0,0,0,0.65) 95%, transparent 100%)',
+                }}
+              />
+            </div>
+          )}
+
           {/* Bottom Translucent 4-Feature Strip */}
-          <div className="mt-10 lg:mt-16 bg-white/88 backdrop-blur-xl border border-white/85 rounded-2xl shadow-[0_14px_40px_rgba(8,42,102,0.2)] overflow-hidden">
+          <div className="mt-6 lg:mt-10 bg-white/88 backdrop-blur-xl border border-white/85 rounded-2xl shadow-[0_14px_40px_rgba(8,42,102,0.2)] overflow-hidden">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-[#1E3A8A]/12">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;
