@@ -286,44 +286,44 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
   const nextStep = route && currentStepIdx + 1 < route.steps.length ? route.steps[currentStepIdx + 1] : null;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
-      {/* Page Title */}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+      {/* Clean Editorial Page Title */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#1677F2] mb-1">
-            Interactive Indoor Wayfinding · Sample Hospital Map
+          <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8] mb-1.5">
+            Indoor Wayfinding &middot; Sample Hospital Map
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1428] tracking-tight">
-            Hospital Department Navigation
+          <h1 className="font-display text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#0B1428] tracking-[-0.025em] leading-tight">
+            Find a Place Inside the Hospital
           </h1>
-          <p className="mt-1 text-sm text-[#475569] max-w-2xl">
-            Pick your starting landmark and destination to follow a live animated path across floors with optional English &amp; Hindi voice guidance.
+          <p className="mt-1.5 text-sm sm:text-[15px] text-[#475569] max-w-2xl leading-relaxed">
+            Choose where you are and where you need to go for step-by-step multi-floor directions with optional English &amp; Hindi voice guidance.
           </p>
         </div>
       </div>
 
-      {/* Compact "Where are you currently?" Bar (Honest Geolocation + Quick Start) */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-[0_8px_24px_rgba(11,20,40,0.05)] space-y-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#EBF4FF] text-[#1677F2] flex items-center justify-center shrink-0">
-              <LocateFixed className="w-5 h-5" strokeWidth={2} />
+      {/* Compact Starting Point Toolbar */}
+      <div className="bg-white border border-slate-200/85 rounded-2xl p-4 sm:px-5 sm:py-4 shadow-[0_4px_16px_rgba(7,16,32,0.04)] space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <LocateFixed className="w-4.5 h-4.5" strokeWidth={2} />
             </div>
-            <div>
-              <h2 className="font-display text-sm sm:text-base font-bold text-[#0B1428]">
-                Where are you currently?
+            <div className="min-w-0">
+              <h2 className="font-display text-sm font-semibold text-[#0B1428] leading-snug">
+                Choose your starting landmark
               </h2>
-              <p className="text-xs text-[#64748B] mt-0.5 max-w-xl leading-relaxed">
-                Standard phone GPS cannot pinpoint exact indoor hospital rooms. Allow location check or choose your nearest landmark sign below.
+              <p className="text-xs text-[#64748B] truncate sm:whitespace-normal">
+                Phone GPS cannot pinpoint indoor rooms — select your nearest entrance or sign below.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {startLocation && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ECFEFF] text-[#0891B2] border border-[#A5F3FC] text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] text-xs font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                {startLocation.name} · {startLocation.floor_label}
+                {startLocation.name} &middot; {startLocation.floor_label}
               </span>
             )}
             {geoSupported ? (
@@ -331,18 +331,18 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                 type="button"
                 onClick={handleGeoCheck}
                 disabled={geoState === 'loading'}
-                className="alb-btn-press inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#102B56] rounded-xl hover:bg-[#0B1428] disabled:opacity-70 transition-colors cursor-pointer"
+                className="alb-btn-press inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0A2558] rounded-full hover:bg-[#0D3275] disabled:opacity-70 transition-colors cursor-pointer"
               >
                 {geoState === 'loading' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <LocateFixed className="w-3.5 h-3.5 text-[#22D3EE]" />
+                  <LocateFixed className="w-3.5 h-3.5 text-[#93C5FD]" />
                 )}
-                {geoState === 'loading' ? 'Checking...' : 'Use Current Location'}
+                {geoState === 'loading' ? 'Checking...' : 'Check Location'}
               </button>
             ) : (
-              <span className="text-xs text-[#64748B] bg-slate-100 px-3 py-1.5 rounded-lg">
-                GPS unavailable — choose manually
+              <span className="text-xs text-[#64748B] bg-slate-100 px-3 py-1.5 rounded-full">
+                GPS unavailable
               </span>
             )}
           </div>
@@ -350,25 +350,25 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
 
         {/* Location Permission Feedback */}
         {geoState === 'granted' && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#EBF4FF] border border-[#BFDBFE] text-xs text-[#102B56]">
-            <strong>Location access allowed.</strong> Because indoor rooms share the same building coordinates, please confirm the exact landmark nearest to you below.
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E3A8A]">
+            <strong>Location access allowed.</strong> Confirm your exact floor or nearest landmark below to start accurate indoor routing.
           </div>
         )}
         {geoState === 'denied' && (
           <div className="px-3.5 py-2.5 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs text-[#9A3412]">
-            Location permission declined. Simply select your nearest entrance or landmark below for full indoor directions.
+            Location permission declined. Simply pick your nearest entrance or landmark below.
           </div>
         )}
         {geoState === 'unavailable' && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-[#475569]">
-            Unable to read device location right now. Please select your starting point manually below.
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-[#475569]">
+            Unable to read device location right now. Pick your starting landmark below.
           </div>
         )}
 
-        {/* Quick Landmark Chips */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
-          <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider mr-1">
-            Quick Start:
+        {/* Quick Start Pills */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+          <span className="text-[11px] font-medium text-[#64748B] mr-1">
+            Quick start:
           </span>
           {QUICK_STARTS.map((qs) => {
             const active = fromCode === qs.code;
@@ -377,14 +377,14 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                 key={qs.code}
                 type="button"
                 onClick={() => handleSetStart(qs.code)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#0B1428] text-white border-[#0B1428]'
-                    : 'bg-white text-[#102B56] border-slate-200 hover:bg-[#EBF4FF] hover:border-[#1677F2]/40'
+                    ? 'bg-[#0A2558] text-white border-[#0A2558]'
+                    : 'bg-white text-[#334155] border-slate-200 hover:bg-slate-50 hover:border-slate-300'
                 }`}
               >
-                {qs.label}{' '}
-                <span className="font-mono text-[10px] opacity-70 ml-0.5">{qs.code}</span>
+                {qs.label}
+                <span className="font-mono text-[10px] opacity-65 ml-1">{qs.code}</span>
               </button>
             );
           })}
@@ -402,14 +402,14 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
 
       {/* Main Navigation Stage: Google-Maps-Style Directions Card + Interactive Floor Map */}
       <div className="grid xl:grid-cols-12 gap-5 items-start">
-        {/* LEFT: Compact Modern Directions & Navigation Info Panel */}
-        <aside className="xl:col-span-4 bg-white border border-slate-200/90 rounded-2xl shadow-[0_14px_38px_rgba(11,20,40,0.08)] overflow-hidden flex flex-col">
-          {/* Directions Header + Accessible Switch */}
-          <div className="px-5 py-4 bg-gradient-to-br from-[#0B1428] to-[#102B56] text-white space-y-4">
+        {/* LEFT: Clean Directions & Voice Guidance Panel */}
+        <aside className="xl:col-span-4 bg-white border border-slate-200/85 rounded-2xl shadow-[0_6px_22px_rgba(7,16,32,0.05)] overflow-hidden flex flex-col">
+          {/* Calm Deep-Navy Directions Header */}
+          <div className="px-5 py-4 bg-gradient-to-br from-[#071020] to-[#0E203E] text-white space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Navigation className="w-4 h-4 text-[#22D3EE]" strokeWidth={2.3} />
-                <h2 className="font-display text-base font-extrabold tracking-tight">
+                <Navigation className="w-4 h-4 text-[#93C5FD]" strokeWidth={2.2} />
+                <h2 className="font-display text-base font-semibold tracking-tight">
                   Directions
                 </h2>
               </div>
@@ -420,12 +420,12 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                 role="switch"
                 aria-checked={accessibleOnly}
                 onClick={() => setAccessibleOnly((v) => !v)}
-                className="inline-flex items-center gap-2 text-[11px] font-semibold text-white/90 cursor-pointer"
+                className="inline-flex items-center gap-2 text-[11px] font-medium text-white/90 cursor-pointer"
                 title="Prefer step-free lift routes only"
               >
                 <span className="inline-flex items-center gap-1">
-                  <Accessibility className="w-3.5 h-3.5 text-[#22D3EE]" />
-                  Accessible
+                  <Accessibility className="w-3.5 h-3.5 text-[#93C5FD]" />
+                  Step-free
                 </span>
                 <span
                   className={`relative w-8 h-4.5 rounded-full transition-colors ${
@@ -444,8 +444,8 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
             {/* From -> To Visual Timeline Selectors */}
             <div className="flex items-center gap-2.5">
               <div className="flex flex-col items-center gap-1 py-2 shrink-0" aria-hidden="true">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#22D3EE] ring-2 ring-[#22D3EE]/35" />
-                <span className="w-[1.5px] h-7 border-l border-dashed border-white/35" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#60A5FA] ring-2 ring-[#60A5FA]/35" />
+                <span className="w-[1.5px] h-7 border-l border-dashed border-white/30" />
                 <MapPin className="w-3.5 h-3.5 text-[#FF8A1F]" strokeWidth={2.5} />
               </div>
 
@@ -455,11 +455,11 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                   aria-label="Starting Point"
                   value={fromCode}
                   onChange={(e) => handleSetStart(e.target.value)}
-                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-semibold bg-white/12 hover:bg-white/16 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#22D3EE] cursor-pointer"
+                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-medium bg-white/10 hover:bg-white/15 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#60A5FA] cursor-pointer"
                 >
                   {locations.map((loc) => (
                     <option key={loc.code} value={loc.code} className="text-[#0B1428]">
-                      {loc.name} ({loc.code}) · {loc.floor_label}
+                      {loc.name} ({loc.code}) &middot; {loc.floor_label}
                     </option>
                   ))}
                 </select>
@@ -469,11 +469,11 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                   aria-label="Destination"
                   value={toCode}
                   onChange={(e) => handleSetDestination(e.target.value)}
-                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-semibold bg-white/12 hover:bg-white/16 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#FF8A1F] cursor-pointer"
+                  className="w-full px-3 py-2 text-xs sm:text-[13px] font-medium bg-white/10 hover:bg-white/15 border border-white/18 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-[#FF8A1F] cursor-pointer"
                 >
                   {locations.map((loc) => (
                     <option key={loc.code} value={loc.code} className="text-[#0B1428]">
-                      {loc.name} ({loc.code}) · {loc.floor_label}
+                      {loc.name} ({loc.code}) &middot; {loc.floor_label}
                     </option>
                   ))}
                 </select>
@@ -489,7 +489,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                 }}
                 aria-label="Swap starting point and destination"
                 title="Swap locations"
-                className="w-9 h-9 rounded-xl bg-white/12 hover:bg-white/22 border border-white/18 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center text-white transition-colors shrink-0 cursor-pointer"
               >
                 <ArrowLeftRight className="w-4 h-4" />
               </button>
@@ -522,20 +522,20 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                   <button
                     type="button"
                     onClick={handleStopAndResetNavigation}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#F52235] bg-white border border-red-200 hover:bg-[#FEF2F2] transition-colors cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-[#DC2626] bg-white border border-red-200 hover:bg-[#FEF2F2] transition-colors cursor-pointer shrink-0"
                     title="Stop and clear navigation"
                   >
                     <X className="w-3.5 h-3.5" />
-                    Stop
+                    Clear
                   </button>
                 </div>
 
                 {/* Current Step & Next Direction Summary */}
                 {activeStep && (
-                  <div className="rounded-xl bg-white border border-slate-200 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1677F2]">
+                  <div className="rounded-xl bg-white border border-slate-200/85 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#1D4ED8]">
                       <span>
-                        Current Step ({currentStepIdx + 1}/{route.steps.length})
+                        Step {currentStepIdx + 1} of {route.steps.length}
                       </span>
                       <span className="font-mono text-[#64748B]">{activeStep.floor_label}</span>
                     </div>
@@ -553,14 +553,14 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
 
                 {/* Voice Navigation Controls */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex p-0.5 bg-slate-200/80 rounded-lg text-[11px]">
+                  <div className="inline-flex p-0.5 bg-slate-200/75 rounded-full text-[11px]">
                     <button
                       type="button"
                       onClick={() => {
                         stopVoice();
                         setLang('en');
                       }}
-                      className={`px-2 py-1 rounded-md font-bold cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer transition-colors ${
                         lang === 'en' ? 'bg-white text-[#0B1428] shadow-xs' : 'text-[#64748B]'
                       }`}
                     >
@@ -572,7 +572,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                         stopVoice();
                         setLang('hi');
                       }}
-                      className={`px-2 py-1 rounded-md font-bold cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer transition-colors ${
                         lang === 'hi' ? 'bg-white text-[#0B1428] shadow-xs' : 'text-[#64748B]'
                       }`}
                     >
@@ -585,7 +585,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                       <button
                         type="button"
                         onClick={handleStartVoice}
-                        className="alb-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-[#1677F2] rounded-lg hover:bg-[#102B56] cursor-pointer"
+                        className="alb-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-semibold text-white bg-[#1677F2] rounded-full hover:bg-[#102B56] cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         Voice Guide
@@ -594,7 +594,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                       <button
                         type="button"
                         onClick={stopVoice}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-[#F52235] rounded-lg hover:bg-[#D91629] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-semibold text-white bg-[#DC2626] rounded-full hover:bg-[#B91C1C] cursor-pointer"
                       >
                         <Square className="w-3 h-3" />
                         Stop Voice
@@ -605,7 +605,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                       type="button"
                       onClick={() => setMuted((m) => !m)}
                       aria-label={muted ? 'Unmute voice' : 'Mute voice'}
-                      className="p-1.5 rounded-lg bg-white border border-slate-200 text-[#102B56] hover:bg-slate-50 cursor-pointer"
+                      className="p-1.5 rounded-full bg-white border border-slate-200 text-[#102B56] hover:bg-slate-50 cursor-pointer"
                     >
                       {muted ? (
                         <VolumeX className="w-3.5 h-3.5" />
@@ -729,7 +729,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
               <button
                 type="button"
                 onClick={() => setNavigationActive(true)}
-                className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#FF8A1F] hover:bg-[#E8750C] rounded-xl cursor-pointer"
+                className="alb-btn-press inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 rounded-full cursor-pointer"
               >
                 <Navigation className="w-3.5 h-3.5" />
                 Start Navigation
@@ -760,13 +760,16 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
         </div>
       </div>
 
-      {/* Bottom: Searchable Hospital Locations Directory */}
-      <section className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(11,20,40,0.05)]">
+      {/* Bottom: Clean Searchable Hospital Locations Directory */}
+      <section className="bg-white border border-slate-200/85 rounded-2xl overflow-hidden shadow-[0_4px_16px_rgba(7,16,32,0.04)]">
         <div className="p-4 sm:p-5 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8FAFC]">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-display font-extrabold text-[#0B1428] flex items-center gap-2 text-base">
-              <MapPin className="w-4.5 h-4.5 text-[#1677F2]" strokeWidth={2.2} />
-              Hospital Directory ({filteredLocations.length})
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-display font-bold text-[#0B1428] flex items-center gap-2 text-base mr-1">
+              <MapPin className="w-4.5 h-4.5 text-[#1D4ED8]" strokeWidth={2} />
+              Hospital Directory
+              <span className="text-xs font-mono font-medium text-[#64748B] tabular-nums">
+                ({filteredLocations.length})
+              </span>
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIES.map((cat) => (
@@ -774,10 +777,10 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors ${
+                  className={`px-3 py-1 text-[11px] font-medium rounded-full cursor-pointer transition-colors ${
                     category === cat
-                      ? 'bg-[#0B1428] text-white'
-                      : 'bg-white text-[#475569] border border-slate-200 hover:border-[#1677F2]/40 hover:text-[#0B1428]'
+                      ? 'bg-[#0A2558] text-white'
+                      : 'bg-white text-[#475569] border border-slate-200 hover:border-slate-300 hover:text-[#0B1428]'
                   }`}
                 >
                   {cat}
@@ -788,7 +791,7 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
 
           <div className="relative w-full lg:w-72 shrink-0">
             <Search
-              className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2"
+              className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2"
               strokeWidth={2}
             />
             <input
@@ -796,8 +799,18 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search X-Ray, Cardiology, Pharmacy..."
-              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1677F2]"
+              className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-[#1677F2]/30 focus:border-[#1677F2]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#64748B] hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -813,15 +826,15 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                   setActiveFloor(loc.floor_number);
                   setSelectedPopupCode(loc.code);
                 }}
-                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer group hover:-translate-y-0.5 ${
+                className={`text-left p-4 rounded-xl border transition-colors cursor-pointer group ${
                   selected
-                    ? 'bg-[#FFF8F1] border-[#FF8A1F] shadow-[0_6px_18px_rgba(255,138,31,0.12)]'
-                    : 'bg-white border-slate-200/90 hover:border-[#1677F2]/45 hover:shadow-[0_8px_20px_rgba(11,20,40,0.06)]'
+                    ? 'bg-[#FFF8F1] border-[#FF8A1F]'
+                    : 'bg-white border-slate-200/85 hover:border-[#1677F2]/40 hover:bg-[#F8FAFC]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#0B1428] flex items-center gap-1.5">
+                    <p className="text-sm font-semibold text-[#0B1428] flex items-center gap-1.5">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: style.color }}
@@ -832,16 +845,16 @@ export function FindPlaceView({ initialFromCode, initialToCode }: FindPlaceViewP
                       {loc.description}
                     </p>
                   </div>
-                  <span className="font-mono text-[10px] font-bold text-[#1677F2] shrink-0">
+                  <span className="font-mono text-[10px] font-medium text-[#64748B] shrink-0">
                     {loc.code}
                   </span>
                 </div>
-                <div className="mt-2.5 flex items-center justify-between text-[11px] font-semibold">
-                  <span className="text-[#475569]">
+                <div className="mt-3 flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[#475569]">
                     {loc.floor_label}
                   </span>
                   <span
-                    className="px-2 py-0.5 rounded-md text-[10px]"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-medium"
                     style={{ backgroundColor: style.bg, color: style.color }}
                   >
                     {loc.category}

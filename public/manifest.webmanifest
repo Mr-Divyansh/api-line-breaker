@@ -1,0 +1,17 @@
+{
+  "name": "API Line Breaker — Smart Hospital Queue Management",
+  "short_name": "API Line Breaker",
+  "description": "Break the Queue. Not the Patient's Time. Digital OPD tokens, live queue tracking, and indoor hospital navigation.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071020",
+  "theme_color": "#0A2558",
+  "icons": [
+    {
+      "src": "/assets/aistudio/API_Line_Breaker__Smarter_Hospital_Queues_37592538.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

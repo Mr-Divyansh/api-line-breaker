@@ -1,0 +1,26 @@
+# API Line Breaker
+
+> Break the Queue. Not the Patient's Time. A smart digital hospital queue management and interactive indoor wayfinding prototype.
+
+## Overview
+API Line Breaker helps hospitals reduce physical outpatient waiting lines by letting patients register digitally (including via QR check-in), hold a live OPD token, track approximate wait times, and follow step-free multi-floor indoor directions in English and Hindi.
+
+## Key Public Pages
+- [Home](/): Product overview, problem & solution walkthrough, live prototype preview, and quick actions.
+- [Find a Place](/?view=find-place): Interactive multi-floor indoor hospital department finder with step-free accessible lift routing, searchable location directory, and optional English/Hindi voice directions.
+- [Get a Token](/?view=register): Contactless digital OPD token registration (no account required).
+- [Track Token](/?view=track): Real-time queue position lookup, currently serving token, and estimated wait window.
+- [Emergency Guidance](/?view=emergency): Quick emergency reference with explicit 112 dial confirmation.
+
+## Staff Workflows
+- Reception & Doctor workspaces (`/api/v1/*`, authenticated) handle walk-in token issuance, queue progression, status updates, and department overview dashboards.
+
+## Important Prototype Notice
+- This application is a demonstration prototype using sample queue and hospital map data. It is not connected to live clinical operations or emergency dispatch systems.
+- For real medical emergencies, users should call **112**.
+
+## Machine-Readable Endpoints
+- Robots rules: `/robots.txt`
+- Sitemap: `/sitemap.xml`
+- Web app manifest: `/manifest.webmanifest`
+- Security metadata: `/.well-known/security.txt`

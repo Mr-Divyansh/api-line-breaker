@@ -29,6 +29,13 @@ export function PublicHeader({
   // - Scroll UP (Footer -> Home): smoothly rotates to face LEFT (scaleX(-1)) and glides RIGHT -> LEFT
   // - Uses sustained scroll hysteresis so tiny trackpad wobble never causes jittery flips.
   useEffect(() => {
+    if (!floating) {
+      const onSimpleScroll = () => setScrolled((window.scrollY || 0) > 24);
+      onSimpleScroll();
+      window.addEventListener('scroll', onSimpleScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onSimpleScroll);
+    }
+
     const trackEl = trackRef.current;
     const posEl = ambPosRef.current;
     const flipEl = ambFlipRef.current;
@@ -140,7 +147,7 @@ export function PublicHeader({
       window.removeEventListener('resize', onResize);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [currentView]);
+  }, [currentView, floating]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -169,47 +176,49 @@ export function PublicHeader({
       className={
         floating
           ? 'fixed top-[28px] sm:top-[30px] left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F4F7FC]/92 backdrop-blur-md px-3 sm:px-6 lg:px-8 pt-[28px] sm:pt-[30px] pb-3 border-b border-slate-200/80'
+          : 'sticky top-0 z-40 bg-[#F4F7FC]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
-        {/* Smooth scroll-synchronized Maruti Omni ambulance riding ON TOP of the navbar with full headroom */}
-        <div
-          ref={trackRef}
-          aria-hidden="true"
-          className="absolute left-4 right-4 bottom-full h-[26px] sm:h-[28px] pointer-events-none select-none z-30"
-        >
-          {/* Subtle micro road rail sitting flush on the top edge of the navbar */}
-          <div className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full bg-gradient-to-r from-[#FF8A1F]/25 via-[#FF8A1F]/55 to-[#FF8A1F]/25" />
-
-          {/* Smooth horizontal wrapper moving strictly left-to-right across the navbar */}
+        {/* Smooth scroll-synchronized Maruti Omni ambulance riding ON TOP of the Home floating navbar */}
+        {floating && (
           <div
-            ref={ambPosRef}
-            className="absolute bottom-[-1px] left-0 w-[38px] sm:w-[44px] will-change-transform"
+            ref={trackRef}
+            aria-hidden="true"
+            className="absolute left-4 right-4 bottom-full h-[26px] sm:h-[28px] pointer-events-none select-none z-30"
           >
-            {/* Smooth horizontal turn flip: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
+            {/* Subtle micro road rail sitting flush on the top edge of the navbar */}
+            <div className="absolute left-0 right-0 bottom-0 h-[1.5px] rounded-full bg-gradient-to-r from-[#FF8A1F]/25 via-[#FF8A1F]/55 to-[#FF8A1F]/25" />
+
+            {/* Smooth horizontal wrapper moving strictly left-to-right across the navbar */}
             <div
-              ref={ambFlipRef}
-              className="relative w-full origin-center"
-              style={{
-                transform: 'scaleX(1)',
-                transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
+              ref={ambPosRef}
+              className="absolute bottom-[-1px] left-0 w-[38px] sm:w-[44px] will-change-transform"
             >
-              {/* Soft ground shadow right beneath wheels */}
-              <span className="absolute left-[12%] right-[12%] bottom-[1px] h-[3px] rounded-full bg-[#071020]/35 blur-[2px]" />
-              {/* Subtle emergency lightbar tint halos */}
-              <span className="absolute top-[5%] left-[44%] w-[16%] h-[16%] rounded-full bg-[#F52235]/55 blur-[2.5px]" />
-              <span className="absolute top-[5%] left-[58%] w-[16%] h-[16%] rounded-full bg-[#1677F2]/55 blur-[2.5px]" />
-              <img
-                src={uploadedOmniSide}
-                alt=""
-                draggable={false}
-                className="relative block w-full h-auto drop-shadow-[0_1px_2px_rgba(7,16,32,0.28)]"
-              />
+              {/* Smooth horizontal turn flip: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
+              <div
+                ref={ambFlipRef}
+                className="relative w-full origin-center"
+                style={{
+                  transform: 'scaleX(1)',
+                  transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              >
+                {/* Soft ground shadow right beneath wheels */}
+                <span className="absolute left-[12%] right-[12%] bottom-[1px] h-[3px] rounded-full bg-[#071020]/35 blur-[2px]" />
+                {/* Subtle emergency lightbar tint halos */}
+                <span className="absolute top-[5%] left-[44%] w-[16%] h-[16%] rounded-full bg-[#F52235]/55 blur-[2.5px]" />
+                <span className="absolute top-[5%] left-[58%] w-[16%] h-[16%] rounded-full bg-[#1677F2]/55 blur-[2.5px]" />
+                <img
+                  src={uploadedOmniSide}
+                  alt=""
+                  draggable={false}
+                  className="relative block w-full h-auto drop-shadow-[0_1px_2px_rgba(7,16,32,0.28)]"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         <div
           className={`relative z-20 bg-white/96 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8 transition-all duration-300 ${
