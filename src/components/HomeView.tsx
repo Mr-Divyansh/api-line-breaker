@@ -13,6 +13,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { BrandLogo } from './BrandLogo';
 import { Reveal } from './Reveal';
+import { HeroRoadAmbulance } from './HeroRoadAmbulance';
 import { HomeSections } from './home/HomeSections';
 import type { Department } from '../types';
 import type { AppView } from '../lib/format';
@@ -189,6 +190,9 @@ export function HomeView({
             backgroundSize: '12px 12px',
           }}
         />
+
+        {/* Scroll-linked vertical miniature hospital-access road & top-down Omni ambulance */}
+        <HeroRoadAmbulance />
 
         {/* Hero Main Content */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-32 lg:pt-[108px] pb-7 sm:pb-9 lg:pb-8">
