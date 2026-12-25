@@ -1,95 +1,25 @@
 # Deployment Guide
 
-## API Line Breaker
+## Environment Variables
 
-## 1. Overview
+Copy `.env.example` and configure for your target environment:
 
-This document describes the proposed deployment process for API Line Breaker.
+| Variable | Required in Production | Description |
+|---|---|---|
+| `NODE_ENV` | Yes | Set to `production`. |
+| `PORT` | Optional | Listening port (defaults to `3000`). |
+| `DATABASE_URL` | Yes for persistence | PostgreSQL / Supabase connection string. If unset, runs in Demo Mode in-memory store. |
+| `DATABASE_SSL` | Conditional | Set `true` for managed TLS PostgreSQL instances. |
+| `ALLOWED_ORIGINS` | Recommended | Comma-separated allowlist for cross-origin browser requests. |
+| `ENABLE_DEMO_ACCOUNTS` | Set `false` | Disables `/api/v1/public/demo-accounts` and `/public/demo-slips`. |
+| `DEMO_STAFF_PASSWORD` | Demo only | Custom password for fictional preview accounts (min 12 chars). |
 
-Actual instructions will be updated after the technology stack and hosting providers are selected.
+## Production Steps
 
-## 2. Environments
-
-The project should maintain separate environments:
-
-### Development
-
-Used for feature development and local testing.
-
-### Staging
-
-Used for integration testing and pre-release verification.
-
-### Production
-
-Used by authorized real users after security and operational approval.
-
-## 3. Configuration
-
-Production configuration may require:
-
-- Application environment.
-- Backend API URL.
-- Database connection settings.
-- Authentication configuration.
-- Notification service settings.
-- Logging configuration.
-
-Use environment variables or a secure secrets manager.
-
-Never commit production secrets to GitHub.
-
-## 4. Pre-Deployment Checklist
-
-- [ ] Build completes successfully.
-- [ ] Required tests pass.
-- [ ] Environment variables are configured.
-- [ ] Database migrations are reviewed.
-- [ ] Authentication and permissions are tested.
-- [ ] HTTPS is configured.
-- [ ] Error handling is checked.
-- [ ] Logging is configured safely.
-- [ ] Backup and recovery procedures are reviewed.
-- [ ] Sensitive information is protected.
-
-## 5. Database Deployment
-
-Before production database changes:
-
-1. Review migration scripts.
-2. Back up existing data.
-3. Test migrations in staging.
-4. Apply approved migrations.
-5. Verify database integrity.
-
-## 6. Monitoring
-
-Monitor:
-
-- Application availability.
-- API errors.
-- Database health.
-- Queue update failures.
-- Performance.
-- Security events.
-
-## 7. Rollback Strategy
-
-Maintain a documented rollback procedure.
-
-If a deployment causes critical issues:
-
-1. Assess the impact.
-2. Restrict affected functionality if necessary.
-3. Roll back to a verified stable version where possible.
-4. Verify database compatibility.
-5. Investigate the root cause.
-6. Document the incident.
-
-## 8. Production Readiness
-
-The system must not be considered production-ready until security, privacy, reliability, testing, and hospital operational requirements have been reviewed.
-
----
-
-*This is a proposed deployment plan. No production deployment is implied.*
+1. Provision a managed PostgreSQL / Supabase database.
+2. Apply migrations in order:
+   - `supabase/migrations/001_initial_schema.sql`
+   - `supabase/migrations/002_rls_policies.sql`
+3. Build the frontend: `npm run build`.
+4. Start the unified server behind HTTPS termination: `npm start`.
+5. Confirm `GET /api/v1/health` reports `storage.mode: "postgres"` and `demo_mode: false`.

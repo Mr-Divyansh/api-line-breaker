@@ -1,108 +1,22 @@
 # UI Design Guidelines
 
-## API Line Breaker
+## Brand Palette
 
-## 1. Design Direction
+- **Deep Navy**: `#123B66` (headings, primary structure, footer)
+- **Medical Blue**: `#1769E0` (primary actions, route highlights, active controls)
+- **Soft Blue**: `#EAF3FF` (surface tints, callout panels)
+- **Calm Green**: `#16A36A` (serving/completed states, lift-accessible confirmations)
+- **Warning Amber**: `#F59E0B` / `#B45309` (called tokens, grace countdown)
+- **Emergency Red**: `#DC4545` (emergency help, priority escalation, errors)
+- **Neutral Slate**: `#64748B` (secondary copy, table headers)
 
-The interface should communicate:
+## Iconography & Typography
 
-- Trust
-- Clarity
-- Simplicity
-- Accessibility
-- Professional healthcare experience
+- Use **Lucide** icons exclusively with consistent stroke width (`1.75` on category cards) and sizing. Do not mix disparate icon styles.
+- Pair display headings (`Plus Jakarta Sans` / `font-display`) with tabular monospace numerals (`font-mono tabular-nums`) for token numbers, countdowns, and wait times.
 
-Avoid unnecessary visual complexity.
+## Motion & Accessibility
 
-## 2. Brand Colors
-
-| Color | Hex Code | Usage |
-|---|---|---|
-| Primary Navy | #123B66 | Navigation and headings |
-| Royal Blue | #1769E0 | Primary actions |
-| Light Blue | #EAF3FF | Backgrounds and surfaces |
-| White | #FFFFFF | Cards and main surfaces |
-| Healthcare Green | #16A36A | Positive statuses |
-| Dark Text | #172B4D | Main text |
-| Slate Grey | #64748B | Secondary text |
-| Warning Orange | #F59E0B | Warning states |
-| Alert Red | #DC4545 | Error states |
-
-## 3. Typography
-
-- Headings: Manrope
-- Body text: Inter
-
-Use clear font sizes and consistent hierarchy.
-
-## 4. Components
-
-The interface may include:
-
-- Navigation bars.
-- Buttons.
-- Input fields.
-- Dropdown menus.
-- Cards.
-- Tables.
-- Status indicators.
-- Queue token cards.
-- Charts.
-- Modal dialogs.
-- Notifications.
-
-Components should have consistent spacing, typography, and interaction states.
-
-## 5. Queue Status Colors
-
-| Status | Suggested Color |
-|---|---|
-| Waiting | Blue |
-| Called | Orange |
-| In Progress | Royal Blue |
-| Completed | Green |
-| Cancelled | Red |
-| No Show | Grey |
-
-Never communicate status through color alone. Include readable text labels.
-
-## 6. Accessibility
-
-The interface should aim for:
-
-- Keyboard accessibility.
-- Visible focus states.
-- Sufficient color contrast.
-- Readable text.
-- Clear labels for form fields.
-- Helpful validation messages.
-- Responsive layouts.
-- Screen-reader-friendly controls.
-
-## 7. Responsive Design
-
-Support:
-
-- Desktop screens.
-- Tablets.
-- Mobile phones.
-- Large hospital display screens.
-
-## 8. User Experience Rules
-
-- Keep patient registration simple.
-- Make token information easy to understand.
-- Avoid confusing technical language.
-- Show clear loading and error states.
-- Avoid unnecessary collection of personal information.
-- Do not expose sensitive patient details on public screens.
-
-## 9. Design Consistency
-
-All new pages should follow the same design system.
-
-Changes to the brand palette or typography should be documented.
-
----
-
-*These guidelines define the proposed visual direction. The actual interface should be checked against accessibility and usability requirements.*
+- Use lightweight CSS/SVG transitions and animations (`alb-route-flow`, `alb-route-draw`, `alb-pulse-ring`, `alb-panel-enter`).
+- Honor `@media (prefers-reduced-motion: reduce)` across all animated elements.
+- Provide clear `role="status"` / `role="alert"` regions, keyboard-accessible buttons, explicit confirmation before `tel:112`, and step-free route toggles on the indoor map.

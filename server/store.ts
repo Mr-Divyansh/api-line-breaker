@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { generateTrackingCredential, hashPassword } from './security.ts';
 
 export type UserRole = 'Patient' | 'Receptionist' | 'Doctor' | 'Admin';
 
@@ -64,6 +64,7 @@ export interface StoredToken {
   doctor_id: string | null;
   patient_id: string;
   token_number: string;
+  tracking_token_hash: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
   priority_note?: string;
@@ -133,6 +134,11 @@ export interface StoredEdge {
   to_code: string;
   weight: number;
   is_vertical?: boolean;
+  corridor_label?: string;
+  instruction_en?: string;
+  reverse_instruction_en?: string;
+  instruction_hi?: string;
+  reverse_instruction_hi?: string;
 }
 
 export interface SessionEntry {
@@ -142,26 +148,16 @@ export interface SessionEntry {
   expires_at: number;
 }
 
+export const DEMO_MODE_ENABLED = process.env.ENABLE_DEMO_ACCOUNTS !== 'false';
+export const DEMO_STAFF_PASSWORD = process.env.DEMO_STAFF_PASSWORD?.trim() || 'AlbDemo!2026#Opd';
+
 export const queueSettings = {
   grace_period_seconds: 300, // 5 minutes default
   default_extension_minutes: 5,
   auto_no_show_enabled: true,
-  demo_mode: true,
+  auto_advance_enabled: true,
+  demo_mode: DEMO_MODE_ENABLED,
 };
-
-export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
-  const actualSalt = salt ?? crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, actualSalt, 64).toString('hex');
-  return { salt: actualSalt, hash };
-}
-
-export function verifyPassword(password: string, salt: string, storedHash: string): boolean {
-  const { hash } = hashPassword(password, salt);
-  const a = Buffer.from(hash, 'hex');
-  const b = Buffer.from(storedHash, 'hex');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
 
 export const HOSPITAL = {
   id: 'hosp-city-opd',
@@ -200,6 +196,23 @@ function makeUser(
   };
 }
 
+// Runtime-only demo tracking credentials so reviewers can preview sample slips securely
+export const demoTrackingSlips = new Map<string, string>();
+
+function makeToken(
+  base: Omit<StoredToken, 'tracking_token_hash'>,
+  exposeInDemoPreview = false,
+): StoredToken {
+  const cred = generateTrackingCredential();
+  if (exposeInDemoPreview && DEMO_MODE_ENABLED) {
+    demoTrackingSlips.set(base.token_number, cred.raw);
+  }
+  return {
+    ...base,
+    tracking_token_hash: cred.hash,
+  };
+}
+
 export const departments: StoredDepartment[] = [
   {
     id: 'dept-gm',
@@ -220,10 +233,22 @@ export const departments: StoredDepartment[] = [
     code: 'B',
     floor_room: '1st Floor · Room 210',
     location_code: 'OR-01',
-    description: 'Joint pain, fractures, mobility assessments, and bone care.',
+    description: 'Joint pain, fractures, spine care, and mobility assessments.',
     avg_consultation_mins: 12,
     is_active: true,
     last_token_seq: 10,
+  },
+  {
+    id: 'dept-cd',
+    hospital_id: HOSPITAL.id,
+    name: 'Cardiology',
+    code: 'CD',
+    floor_room: '2nd Floor · Room 301',
+    location_code: 'CD-01',
+    description: 'Heart health screening, ECG follow-ups, and specialist consultations.',
+    avg_consultation_mins: 15,
+    is_active: true,
+    last_token_seq: 4,
   },
   {
     id: 'dept-rad',
@@ -250,18 +275,6 @@ export const departments: StoredDepartment[] = [
     last_token_seq: 6,
   },
   {
-    id: 'dept-cd',
-    hospital_id: HOSPITAL.id,
-    name: 'Cardiology',
-    code: 'CD',
-    floor_room: '2nd Floor · Room 301',
-    location_code: 'CD-01',
-    description: 'Heart health screening, ECG follow-ups, and specialist consultations.',
-    avg_consultation_mins: 15,
-    is_active: true,
-    last_token_seq: 4,
-  },
-  {
     id: 'dept-lab',
     hospital_id: HOSPITAL.id,
     name: 'Laboratory',
@@ -273,16 +286,112 @@ export const departments: StoredDepartment[] = [
     is_active: true,
     last_token_seq: 4,
   },
+  {
+    id: 'dept-eye',
+    hospital_id: HOSPITAL.id,
+    name: 'Ophthalmology (Eye)',
+    code: 'EY',
+    floor_room: '1st Floor · Room 206',
+    location_code: 'PD-01',
+    description: 'Vision checks, eye irritation, and outpatient eye care.',
+    avg_consultation_mins: 10,
+    is_active: true,
+    last_token_seq: 2,
+  },
+  {
+    id: 'dept-ent',
+    hospital_id: HOSPITAL.id,
+    name: 'ENT Clinic',
+    code: 'EN',
+    floor_room: 'Ground Floor · Room 105',
+    location_code: 'GM-01',
+    description: 'Ear, nose, throat, sinus, and hearing consultations.',
+    avg_consultation_mins: 9,
+    is_active: true,
+    last_token_seq: 3,
+  },
+  {
+    id: 'dept-derm',
+    hospital_id: HOSPITAL.id,
+    name: 'Dermatology (Skin)',
+    code: 'DM',
+    floor_room: '1st Floor · Room 212',
+    location_code: 'OR-01',
+    description: 'Rashes, allergies, skin infections, and follow-up care.',
+    avg_consultation_mins: 9,
+    is_active: true,
+    last_token_seq: 2,
+  },
+  {
+    id: 'dept-dent',
+    hospital_id: HOSPITAL.id,
+    name: 'Dental Care',
+    code: 'DN',
+    floor_room: 'Ground Floor · Room 108',
+    location_code: 'PHM-01',
+    description: 'Toothache, oral hygiene, and outpatient dental consultations.',
+    avg_consultation_mins: 14,
+    is_active: true,
+    last_token_seq: 2,
+  },
+  {
+    id: 'dept-gyn',
+    hospital_id: HOSPITAL.id,
+    name: "Women's Healthcare",
+    code: 'GY',
+    floor_room: '2nd Floor · Room 304',
+    location_code: 'WRD-01',
+    description: 'Gynecology, prenatal checkups, and women’s outpatient care.',
+    avg_consultation_mins: 12,
+    is_active: true,
+    last_token_seq: 3,
+  },
+  {
+    id: 'dept-gi',
+    hospital_id: HOSPITAL.id,
+    name: 'Gastroenterology',
+    code: 'GI',
+    floor_room: '2nd Floor · Room 305',
+    location_code: 'CD-01',
+    description: 'Stomach pain, digestion, acidity, and liver consultations.',
+    avg_consultation_mins: 11,
+    is_active: true,
+    last_token_seq: 1,
+  },
+  {
+    id: 'dept-neuro',
+    hospital_id: HOSPITAL.id,
+    name: 'Neurology',
+    code: 'NR',
+    floor_room: '2nd Floor · Room 306',
+    location_code: 'CD-01',
+    description: 'Headaches, dizziness, nerve assessments, and follow-ups.',
+    avg_consultation_mins: 15,
+    is_active: true,
+    last_token_seq: 1,
+  },
+  {
+    id: 'dept-resp',
+    hospital_id: HOSPITAL.id,
+    name: 'Respiratory / Pulmonology',
+    code: 'PL',
+    floor_room: 'Ground Floor · Room 104',
+    location_code: 'GM-01',
+    description: 'Cough, asthma, breathing concerns, and lung follow-ups.',
+    avg_consultation_mins: 10,
+    is_active: true,
+    last_token_seq: 2,
+  },
 ];
 
 export const users: StoredUser[] = [
-  makeUser('usr-rec-1', 'Priya Sharma', 'reception@hospital.demo', 'demo123', 'Receptionist', 'Senior Front Desk Officer', null, 'REC-01'),
-  makeUser('usr-doc-gm', 'Dr. Arjun Mehta', 'dr.mehta@hospital.demo', 'demo123', 'Doctor', 'Consultant Physician', 'dept-gm', 'Room 102'),
-  makeUser('usr-doc-gm2', 'Dr. Meera Iyer', 'dr.iyer@hospital.demo', 'demo123', 'Doctor', 'Senior Resident (Medicine)', 'dept-gm', 'Room 103'),
-  makeUser('usr-doc-or', 'Dr. Rohan Kulkarni', 'dr.kulkarni@hospital.demo', 'demo123', 'Doctor', 'Orthopaedic Surgeon', 'dept-or', 'Room 210'),
-  makeUser('usr-doc-pd', 'Dr. Kavita Nair', 'dr.nair@hospital.demo', 'demo123', 'Doctor', 'Pediatric Specialist', 'dept-pd', 'Room 204'),
-  makeUser('usr-doc-cd', 'Dr. Vikram Rao', 'dr.rao@hospital.demo', 'demo123', 'Doctor', 'Consultant Cardiologist', 'dept-cd', 'Room 301'),
-  makeUser('usr-admin-1', 'Ananya Verma', 'admin@hospital.demo', 'demo123', 'Admin', 'Hospital Operations Administrator', null, 'Admin Block'),
+  makeUser('usr-rec-1', 'Priya Sharma', 'reception@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'Senior Front Desk Officer', null, 'REC-01'),
+  makeUser('usr-doc-gm', 'Dr. Arjun Mehta', 'dr.mehta@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Physician', 'dept-gm', 'Room 102'),
+  makeUser('usr-doc-gm2', 'Dr. Meera Iyer', 'dr.iyer@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Senior Resident (Medicine)', 'dept-gm', 'Room 103'),
+  makeUser('usr-doc-or', 'Dr. Rohan Kulkarni', 'dr.kulkarni@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Orthopaedic Surgeon', 'dept-or', 'Room 210'),
+  makeUser('usr-doc-pd', 'Dr. Kavita Nair', 'dr.nair@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Pediatric Specialist', 'dept-pd', 'Room 204'),
+  makeUser('usr-doc-cd', 'Dr. Vikram Rao', 'dr.rao@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Cardiologist', 'dept-cd', 'Room 301'),
+  makeUser('usr-admin-1', 'Ananya Verma', 'admin@hospital.demo', DEMO_STAFF_PASSWORD, 'Admin', 'Hospital Operations Administrator', null, 'Admin Block'),
 ];
 
 export const patients: StoredPatient[] = [
@@ -321,34 +430,34 @@ export const patients: StoredPatient[] = [
 
 export const tokens: StoredToken[] = [
   // General Medicine (A-012 .. A-017)
-  { id: 'tok-a-012', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-01', token_number: 'A-012', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(95), called_at: minsAgo(88), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(86), completed_at: minsAgo(78), registration_source: 'Reception' },
-  { id: 'tok-a-013', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-02', token_number: 'A-013', queue_status: 'No Show', priority: 'Standard', status_reason: 'Did not arrive within 5-minute grace period', issued_at: minsAgo(82), called_at: minsAgo(68), grace_expires_at: minsAgo(63), extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: minsAgo(63), registration_source: 'Self-Service' },
-  { id: 'tok-a-014', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-05', token_number: 'A-014', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(44), called_at: minsAgo(16), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(12), completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-a-015', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-06', token_number: 'A-015', queue_status: 'Called', priority: 'Standard', issued_at: minsAgo(30), called_at: minsAgo(1), grace_expires_at: secsFromNow(240), extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-a-016', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-07', token_number: 'A-016', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(22), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' },
-  { id: 'tok-a-017', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', patient_id: 'pat-08', token_number: 'A-017', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(15), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
+  makeToken({ id: 'tok-a-012', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-01', token_number: 'A-012', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(95), called_at: minsAgo(88), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(86), completed_at: minsAgo(78), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-a-013', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-02', token_number: 'A-013', queue_status: 'No Show', priority: 'Standard', status_reason: 'Did not arrive within 5-minute grace period', issued_at: minsAgo(82), called_at: minsAgo(68), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: minsAgo(63), registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-a-014', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-05', token_number: 'A-014', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(44), called_at: minsAgo(16), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(12), completed_at: null, registration_source: 'Self-Service' }, true),
+  makeToken({ id: 'tok-a-015', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-06', token_number: 'A-015', queue_status: 'Called', priority: 'Standard', issued_at: minsAgo(30), called_at: minsAgo(1), grace_expires_at: secsFromNow(240), extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }, true),
+  makeToken({ id: 'tok-a-016', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-07', token_number: 'A-016', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(22), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }, true),
+  makeToken({ id: 'tok-a-017', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', patient_id: 'pat-08', token_number: 'A-017', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(15), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
   // Orthopaedics (B-007 .. B-010)
-  { id: 'tok-b-007', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-10', token_number: 'B-007', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(70), called_at: minsAgo(58), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(55), completed_at: minsAgo(42), registration_source: 'Reception' },
-  { id: 'tok-b-008', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-11', token_number: 'B-008', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(42), called_at: minsAgo(18), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(14), completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-b-009', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-12', token_number: 'B-009', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(24), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' },
-  { id: 'tok-b-010', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-13', token_number: 'B-010', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(11), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
+  makeToken({ id: 'tok-b-007', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-10', token_number: 'B-007', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(70), called_at: minsAgo(58), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(55), completed_at: minsAgo(42), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-b-008', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-11', token_number: 'B-008', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(42), called_at: minsAgo(18), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(14), completed_at: null, registration_source: 'Self-Service' }, true),
+  makeToken({ id: 'tok-b-009', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-12', token_number: 'B-009', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(24), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }),
+  makeToken({ id: 'tok-b-010', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-13', token_number: 'B-010', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(11), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
   // Radiology (C-002 .. C-005)
-  { id: 'tok-c-002', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-14', token_number: 'C-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(62), called_at: minsAgo(52), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(50), completed_at: minsAgo(38), registration_source: 'Reception' },
-  { id: 'tok-c-003', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-15', token_number: 'C-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(36), called_at: minsAgo(14), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(11), completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-c-004', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-16', token_number: 'C-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(19), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-c-005', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-17', token_number: 'C-005', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(10), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' },
+  makeToken({ id: 'tok-c-002', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-14', token_number: 'C-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(62), called_at: minsAgo(52), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(50), completed_at: minsAgo(38), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-c-003', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-15', token_number: 'C-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(36), called_at: minsAgo(14), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(11), completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-c-004', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-16', token_number: 'C-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(19), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }, true),
+  makeToken({ id: 'tok-c-005', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-17', token_number: 'C-005', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(10), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }),
   // Pediatrics
-  { id: 'tok-pd-004', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-18', token_number: 'PD-004', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(75), called_at: minsAgo(64), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(61), completed_at: minsAgo(50), registration_source: 'Reception' },
-  { id: 'tok-pd-005', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-19', token_number: 'PD-005', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(40), called_at: minsAgo(11), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(8), completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-pd-006', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-20', token_number: 'PD-006', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(20), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
+  makeToken({ id: 'tok-pd-004', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-18', token_number: 'PD-004', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(75), called_at: minsAgo(64), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(61), completed_at: minsAgo(50), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-pd-005', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-19', token_number: 'PD-005', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(40), called_at: minsAgo(11), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(8), completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-pd-006', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-20', token_number: 'PD-006', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(20), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
   // Cardiology
-  { id: 'tok-cd-002', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-21', token_number: 'CD-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(72), called_at: minsAgo(60), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(58), completed_at: minsAgo(43), registration_source: 'Reception' },
-  { id: 'tok-cd-003', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-22', token_number: 'CD-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(38), called_at: minsAgo(15), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(13), completed_at: null, registration_source: 'Reception' },
-  { id: 'tok-cd-004', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-23', token_number: 'CD-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(16), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
+  makeToken({ id: 'tok-cd-002', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-21', token_number: 'CD-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(72), called_at: minsAgo(60), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(58), completed_at: minsAgo(43), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-cd-003', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-22', token_number: 'CD-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(38), called_at: minsAgo(15), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(13), completed_at: null, registration_source: 'Reception' }),
+  makeToken({ id: 'tok-cd-004', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-23', token_number: 'CD-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(16), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
   // Laboratory
-  { id: 'tok-lb-002', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-24', token_number: 'LB-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(55), called_at: minsAgo(47), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(45), completed_at: minsAgo(39), registration_source: 'Reception' },
-  { id: 'tok-lb-003', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-25', token_number: 'LB-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(25), called_at: minsAgo(9), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(6), completed_at: null, registration_source: 'Self-Service' },
-  { id: 'tok-lb-004', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-26', token_number: 'LB-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(12), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' },
+  makeToken({ id: 'tok-lb-002', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-24', token_number: 'LB-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(55), called_at: minsAgo(47), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(45), completed_at: minsAgo(39), registration_source: 'Reception' }),
+  makeToken({ id: 'tok-lb-003', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-25', token_number: 'LB-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(25), called_at: minsAgo(9), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(6), completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-lb-004', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-26', token_number: 'LB-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(12), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
 ];
 
 export const statusHistory: StoredHistoryEntry[] = [
@@ -391,98 +500,352 @@ export const auditLogs: StoredAuditLog[] = [
 ];
 
 // =====================================================================
-// INDOOR HOSPITAL NAVIGATION GRAPH (Simulated Demo Floor Map)
+// INDOOR HOSPITAL NAVIGATION GRAPH (Simulated Demo Floor Map 960 x 560)
+// Generously spaced coordinates so zero labels overlap on any floor.
 // =====================================================================
 export const hospitalFloors: StoredFloor[] = [
-  { floor_number: 0, label: 'Ground Floor', wing_summary: 'Main Entrance, Reception, General Medicine, Emergency, Pharmacy & Lift' },
-  { floor_number: 1, label: 'First Floor', wing_summary: 'Orthopaedics, Pediatrics, Radiology, X-Ray & Ultrasound Suite' },
-  { floor_number: 2, label: 'Second Floor', wing_summary: 'Cardiology, Laboratory, Blood Collection & Inpatient Wards' },
+  { floor_number: 0, label: 'Ground Floor', wing_summary: 'Main Entrance, Reception, General Medicine, Emergency, Pharmacy & Elevator Bank' },
+  { floor_number: 1, label: 'First Floor', wing_summary: 'Orthopaedics, Pediatrics, Eye, Dermatology, Radiology, X-Ray & Ultrasound' },
+  { floor_number: 2, label: 'Second Floor', wing_summary: 'Cardiology, GI, Neurology, Laboratory, Blood Collection & Inpatient Wards' },
 ];
 
 export const hospitalLocations: StoredLocation[] = [
-  // Ground Floor (0) — coordinates in SVG viewBox 0..760 x 0..380
-  { code: 'ENT-01', name: 'Main Entrance', category: 'Entrance', floor_number: 0, floor_label: 'Ground Floor', x: 90, y: 310, description: 'Primary OPD visitor entry with wheelchair ramp and QR check-in stand.', is_accessible: true },
-  { code: 'REC-01', name: 'Reception', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 250, y: 245, description: 'Central helpdesk for patient guidance and walk-in assistance.', is_accessible: true },
-  { code: 'REG-01', name: 'Registration Counter', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 250, y: 120, description: 'Assisted OPD registration and printed token slip desk.', is_accessible: true },
-  { code: 'WTA-01', name: 'Waiting Area', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 400, y: 285, description: 'Seated central waiting hall with live public queue display screens.', is_accessible: true },
-  { code: 'GM-01', name: 'General Medicine', category: 'Department', floor_number: 0, floor_label: 'Ground Floor', x: 430, y: 115, description: 'Room 102–103 · Adult primary consultations and follow-ups.', is_accessible: true },
-  { code: 'PHM-01', name: 'Pharmacy', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 610, y: 115, description: 'Outpatient medicine dispensing counter near east corridor.', is_accessible: true },
-  { code: 'WSH-01', name: 'Toilets / Washrooms', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 115, y: 115, description: 'Accessible restrooms near the west lobby corridor.', is_accessible: true },
-  { code: 'WTR-01', name: 'Drinking Water', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 540, y: 245, description: 'Filtered drinking water station adjacent to the Waiting Area.', is_accessible: true },
-  { code: 'LFT-01', name: 'Lift (Ground Floor)', category: 'Transit', floor_number: 0, floor_label: 'Ground Floor', x: 390, y: 195, description: 'Main elevator bank connecting Ground, First, and Second floors.', is_accessible: true },
-  { code: 'STR-01', name: 'Stairs (Ground Floor)', category: 'Transit', floor_number: 0, floor_label: 'Ground Floor', x: 510, y: 195, description: 'Central stairwell adjacent to the elevator lobby.', is_accessible: false },
-  { code: 'EMG-01', name: 'Emergency Entrance', category: 'Emergency', floor_number: 0, floor_label: 'Ground Floor', x: 680, y: 310, description: '24/7 ambulance bay and urgent walk-in entry (no OPD token needed).', is_accessible: true },
-  { code: 'EMG-02', name: 'Emergency Department', category: 'Emergency', floor_number: 0, floor_label: 'Ground Floor', x: 655, y: 215, description: 'Urgent triage and emergency medical stabilization wing.', is_accessible: true },
+  // Ground Floor (0) — 960 x 560 spacious blueprint grid
+  { code: 'ENT-01', name: 'Main Entrance', category: 'Entrance', floor_number: 0, floor_label: 'Ground Floor', x: 115, y: 420, description: 'Primary OPD visitor entry with wheelchair ramp and QR check-in stand.', is_accessible: true },
+  { code: 'REC-01', name: 'Reception', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 285, y: 340, description: 'Central helpdesk for patient guidance and walk-in assistance.', is_accessible: true },
+  { code: 'WSH-01', name: 'Washrooms', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 120, y: 125, description: 'Accessible restrooms near the west lobby corridor.', is_accessible: true },
+  { code: 'REG-01', name: 'Registration Desk', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 285, y: 125, description: 'Assisted OPD registration and printed token slip desk.', is_accessible: true },
+  { code: 'GM-01', name: 'General Medicine', category: 'Department', floor_number: 0, floor_label: 'Ground Floor', x: 480, y: 115, description: 'Rooms 102–105 · Adult OPD, ENT & Respiratory consultations.', is_accessible: true },
+  { code: 'PHM-01', name: 'Pharmacy', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 700, y: 115, description: 'Outpatient medicine dispensing counter & Dental corridor (Room 108).', is_accessible: true },
+  { code: 'LFT-01', name: 'Main Lift', category: 'Transit', floor_number: 0, floor_label: 'Ground Floor', x: 455, y: 245, description: 'Step-free central elevator bank connecting Ground, 1st & 2nd floors.', is_accessible: true },
+  { code: 'STR-01', name: 'Central Stairs', category: 'Transit', floor_number: 0, floor_label: 'Ground Floor', x: 615, y: 245, description: 'Main stairwell adjacent to the elevator lobby (not wheelchair accessible).', is_accessible: false },
+  { code: 'WTA-01', name: 'Waiting Area', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 445, y: 405, description: 'Seated central waiting hall with live public queue display screens.', is_accessible: true },
+  { code: 'WTR-01', name: 'Drinking Water', category: 'Amenity', floor_number: 0, floor_label: 'Ground Floor', x: 625, y: 405, description: 'Filtered drinking water station along the south waiting corridor.', is_accessible: true },
+  { code: 'EMG-02', name: 'Emergency Dept', category: 'Emergency', floor_number: 0, floor_label: 'Ground Floor', x: 825, y: 255, description: '24/7 urgent triage and emergency medical stabilization wing.', is_accessible: true },
+  { code: 'EMG-01', name: 'Emergency Entrance', category: 'Emergency', floor_number: 0, floor_label: 'Ground Floor', x: 825, y: 420, description: 'Direct ambulance bay and urgent walk-in entry (no OPD token needed).', is_accessible: true },
 
   // First Floor (1)
-  { code: 'LFT-02', name: 'Lift (First Floor)', category: 'Transit', floor_number: 1, floor_label: 'First Floor', x: 390, y: 195, description: 'Elevator lobby for Orthopaedics, Pediatrics, and Radiology.', is_accessible: true },
-  { code: 'STR-02', name: 'Stairs (First Floor)', category: 'Transit', floor_number: 1, floor_label: 'First Floor', x: 510, y: 195, description: 'First floor stairwell landing.', is_accessible: false },
-  { code: 'OR-01', name: 'Orthopaedics', category: 'Department', floor_number: 1, floor_label: 'First Floor', x: 170, y: 120, description: 'Room 210 · Bone, joint, and mobility clinic.', is_accessible: true },
-  { code: 'PD-01', name: 'Pediatrics', category: 'Department', floor_number: 1, floor_label: 'First Floor', x: 170, y: 270, description: 'Room 204 · Children and adolescent outpatient care.', is_accessible: true },
-  { code: 'RAD-01', name: 'Radiology', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 560, y: 120, description: 'Suite 218 · Imaging reception connecting X-Ray and Ultrasound.', is_accessible: true },
-  { code: 'RAD-02', name: 'X-Ray Room', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 675, y: 115, description: 'Digital radiography room inside the Radiology wing.', is_accessible: true },
-  { code: 'RAD-03', name: 'Ultrasound Room', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 655, y: 270, description: 'Diagnostic ultrasound suite near east imaging corridor.', is_accessible: true },
+  { code: 'OR-01', name: 'Orthopaedics', category: 'Department', floor_number: 1, floor_label: 'First Floor', x: 185, y: 140, description: 'Room 210–212 · Bone, joint, mobility & Dermatology clinics.', is_accessible: true },
+  { code: 'PD-01', name: 'Pediatrics', category: 'Department', floor_number: 1, floor_label: 'First Floor', x: 185, y: 375, description: 'Room 204–206 · Child Healthcare & Ophthalmology (Eye) wing.', is_accessible: true },
+  { code: 'LFT-02', name: 'Main Lift (1F)', category: 'Transit', floor_number: 1, floor_label: 'First Floor', x: 455, y: 255, description: 'First floor elevator lobby serving Orthopaedics, Pediatrics & Radiology.', is_accessible: true },
+  { code: 'STR-02', name: 'Central Stairs (1F)', category: 'Transit', floor_number: 1, floor_label: 'First Floor', x: 615, y: 255, description: 'First floor stairwell landing next to Radiology corridor.', is_accessible: false },
+  { code: 'RAD-01', name: 'Radiology Suite', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 660, y: 130, description: 'Suite 218 · Imaging reception connecting X-Ray and Ultrasound.', is_accessible: true },
+  { code: 'RAD-02', name: 'X-Ray Room', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 830, y: 130, description: 'Digital radiography room inside the east Radiology wing.', is_accessible: true },
+  { code: 'RAD-03', name: 'Ultrasound Room', category: 'Diagnostics', floor_number: 1, floor_label: 'First Floor', x: 810, y: 375, description: 'Diagnostic ultrasound suite along the south imaging corridor.', is_accessible: true },
 
   // Second Floor (2)
-  { code: 'LFT-03', name: 'Lift (Second Floor)', category: 'Transit', floor_number: 2, floor_label: 'Second Floor', x: 390, y: 195, description: 'Elevator lobby for Cardiology, Laboratory, and Wards.', is_accessible: true },
-  { code: 'CD-01', name: 'Cardiology', category: 'Department', floor_number: 2, floor_label: 'Second Floor', x: 185, y: 135, description: 'Room 301 · Heart screening and ECG consultation desk.', is_accessible: true },
-  { code: 'LAB-01', name: 'Laboratory', category: 'Diagnostics', floor_number: 2, floor_label: 'Second Floor', x: 565, y: 135, description: 'Room 308 · Diagnostic pathology and report pickup.', is_accessible: true },
-  { code: 'BLD-01', name: 'Blood Collection Room', category: 'Diagnostics', floor_number: 2, floor_label: 'Second Floor', x: 665, y: 245, description: 'Sample collection counter next to the Laboratory.', is_accessible: true },
-  { code: 'WRD-01', name: 'Hospital Wards', category: 'Ward', floor_number: 2, floor_label: 'Second Floor', x: 205, y: 280, description: 'General inpatient wards A & B (visitor hours posted at desk).', is_accessible: true },
+  { code: 'CD-01', name: 'Cardiology', category: 'Department', floor_number: 2, floor_label: 'Second Floor', x: 195, y: 145, description: 'Rooms 301–306 · Heart, ECG, GI & Neurology specialist wing.', is_accessible: true },
+  { code: 'WRD-01', name: 'Hospital Wards', category: 'Ward', floor_number: 2, floor_label: 'Second Floor', x: 195, y: 375, description: 'Inpatient Wards A & B and Women’s Healthcare (Room 304).', is_accessible: true },
+  { code: 'LFT-03', name: 'Main Lift (2F)', category: 'Transit', floor_number: 2, floor_label: 'Second Floor', x: 455, y: 255, description: 'Second floor elevator lobby for Cardiology, Labs & Wards.', is_accessible: true },
+  { code: 'LAB-01', name: 'Laboratory', category: 'Diagnostics', floor_number: 2, floor_label: 'Second Floor', x: 665, y: 145, description: 'Room 308 · Diagnostic pathology and report pickup.', is_accessible: true },
+  { code: 'BLD-01', name: 'Blood Collection', category: 'Diagnostics', floor_number: 2, floor_label: 'Second Floor', x: 800, y: 375, description: 'Sample collection counter connected to the Laboratory corridor.', is_accessible: true },
 ];
 
 export const navigationEdges: StoredEdge[] = [
-  // Ground floor corridor graph
-  { from_code: 'ENT-01', to_code: 'REC-01', weight: 18 },
-  { from_code: 'REC-01', to_code: 'REG-01', weight: 14 },
-  { from_code: 'REC-01', to_code: 'WSH-01', weight: 18 },
-  { from_code: 'REC-01', to_code: 'WTA-01', weight: 16 },
-  { from_code: 'REC-01', to_code: 'LFT-01', weight: 15 },
-  { from_code: 'REG-01', to_code: 'GM-01', weight: 18 },
-  { from_code: 'REG-01', to_code: 'LFT-01', weight: 16 },
-  { from_code: 'GM-01', to_code: 'LFT-01', weight: 10 },
-  { from_code: 'GM-01', to_code: 'PHM-01', weight: 18 },
-  { from_code: 'LFT-01', to_code: 'STR-01', weight: 10 },
-  { from_code: 'LFT-01', to_code: 'WTA-01', weight: 12 },
-  { from_code: 'WTA-01', to_code: 'WTR-01', weight: 14 },
-  { from_code: 'STR-01', to_code: 'PHM-01', weight: 14 },
-  { from_code: 'STR-01', to_code: 'WTR-01', weight: 10 },
-  { from_code: 'WTR-01', to_code: 'EMG-02', weight: 16 },
-  { from_code: 'EMG-02', to_code: 'EMG-01', weight: 12 },
-  { from_code: 'PHM-01', to_code: 'EMG-02', weight: 14 },
+  // Ground floor corridors with explicit directional instructions
+  {
+    from_code: 'ENT-01',
+    to_code: 'REC-01',
+    weight: 18,
+    corridor_label: 'Main Entrance Foyer',
+    instruction_en: 'Enter through the Main Entrance foyer and walk straight 18m to the Reception helpdesk.',
+    reverse_instruction_en: 'Walk 18m south through the Main Entrance foyer to exit.',
+    instruction_hi: 'मुख्य प्रवेश द्वार से अंदर आएं और सीधे 18 मीटर चलकर रिसेप्शन हेल्पडेस्क तक पहुंचें।',
+    reverse_instruction_hi: 'रिसेप्शन से 18 मीटर आगे मुख्य प्रवेश द्वार की ओर जाएं।',
+  },
+  {
+    from_code: 'REC-01',
+    to_code: 'REG-01',
+    weight: 14,
+    corridor_label: 'West OPD Corridor',
+    instruction_en: 'Head past the Reception desk along the West OPD Corridor (14m) to the Registration Desk.',
+    reverse_instruction_en: 'Walk 14m down the West OPD Corridor back to Reception.',
+    instruction_hi: 'रिसेप्शन से पश्चिमी ओपीडी गलियारे से होते हुए 14 मीटर चलकर रजिस्ट्रेशन डेस्क पर पहुंचें।',
+    reverse_instruction_hi: 'रजिस्ट्रेशन डेस्क से पश्चिमी ओपीडी गलियारे से होते हुए रिसेप्शन पर लौटें।',
+  },
+  {
+    from_code: 'REC-01',
+    to_code: 'WSH-01',
+    weight: 18,
+    corridor_label: 'West Lobby Hall',
+    instruction_en: 'Turn into the West Lobby Hall (18m) towards the accessible Washrooms.',
+    reverse_instruction_en: 'Return along the West Lobby Hall (18m) to Reception.',
+    instruction_hi: 'वेस्ट लॉबी हॉल की तरफ मुड़ें और 18 मीटर चलकर शौचालय तक पहुंचें।',
+    reverse_instruction_hi: 'वेस्ट लॉबी हॉल से वापस रिसेप्शन तक आएं।',
+  },
+  {
+    from_code: 'REC-01',
+    to_code: 'WTA-01',
+    weight: 16,
+    corridor_label: 'Central Atrium Walkway',
+    instruction_en: 'Follow the Central Atrium Walkway (16m) to the seated Waiting Area.',
+    reverse_instruction_en: 'Walk 16m through the Central Atrium Walkway to Reception.',
+    instruction_hi: 'सेंट्रल एट्रियम वॉकवे से 16 मीटर चलकर प्रतीक्षा कक्ष (Waiting Area) तक जाएं।',
+    reverse_instruction_hi: 'प्रतीक्षा कक्ष से सेंट्रल एट्रियम वॉकवे द्वारा रिसेप्शन पर लौटें।',
+  },
+  {
+    from_code: 'REC-01',
+    to_code: 'LFT-01',
+    weight: 15,
+    corridor_label: 'Elevator Concourse',
+    instruction_en: 'Walk along the Elevator Concourse (15m) from Reception to the Main Lift bank.',
+    reverse_instruction_en: 'Exit the Main Lift lobby and walk 15m via the Elevator Concourse to Reception.',
+    instruction_hi: 'रिसेप्शन से एलिवेटर कॉनकोर्स (15 मीटर) पर चलकर मुख्य लिफ्ट तक पहुंचें।',
+    reverse_instruction_hi: 'मुख्य लिफ्ट से निकलकर 15 मीटर चलकर रिसेप्शन पर जाएं।',
+  },
+  {
+    from_code: 'REG-01',
+    to_code: 'GM-01',
+    weight: 18,
+    corridor_label: 'North OPD Corridor',
+    instruction_en: 'Proceed 18m east along the North OPD Corridor to General Medicine (Rooms 102–105).',
+    reverse_instruction_en: 'Walk 18m west along the North OPD Corridor to the Registration Desk.',
+    instruction_hi: 'उत्तरी ओपीडी गलियारे से 18 मीटर पूर्व में जनरल मेडिसिन (कमरा 102–105) की ओर जाएं।',
+    reverse_instruction_hi: 'उत्तरी ओपीडी गलियारे से रजिस्ट्रेशन डेस्क की ओर लौटें।',
+  },
+  {
+    from_code: 'REG-01',
+    to_code: 'LFT-01',
+    weight: 16,
+    corridor_label: 'North Concourse Link',
+    instruction_en: 'Follow the North Concourse Link (16m) to reach the Main Lift lobby.',
+    reverse_instruction_en: 'Take the North Concourse Link (16m) to the Registration Desk.',
+    instruction_hi: 'नॉर्थ कॉनकोर्स लिंक से 16 मीटर चलकर मुख्य लिफ्ट लॉबी तक जाएं।',
+    reverse_instruction_hi: 'मुख्य लिफ्ट लॉबी से नॉर्थ कॉनकोर्स लिंक द्वारा रजिस्ट्रेशन डेस्क पर पहुंचें।',
+  },
+  {
+    from_code: 'GM-01',
+    to_code: 'LFT-01',
+    weight: 10,
+    corridor_label: 'Central Spine Passage',
+    instruction_en: 'Walk 10m via the Central Spine Passage from General Medicine to the Main Lift.',
+    reverse_instruction_en: 'Exit the Main Lift and follow the Central Spine Passage (10m) to General Medicine.',
+    instruction_hi: 'जनरल मेडिसिन से सेंट्रल स्पाइन पैसेज द्वारा 10 मीटर चलकर मुख्य लिफ्ट तक पहुंचें।',
+    reverse_instruction_hi: 'लिफ्ट से निकलकर 10 मीटर सीधे जनरल मेडिसिन की तरफ जाएं।',
+  },
+  {
+    from_code: 'GM-01',
+    to_code: 'PHM-01',
+    weight: 18,
+    corridor_label: 'North OPD Corridor',
+    instruction_en: 'Continue 18m east along the North OPD Corridor to the Pharmacy counter.',
+    reverse_instruction_en: 'Walk 18m west along the North OPD Corridor to General Medicine.',
+    instruction_hi: 'उत्तरी ओपीडी गलियारे पर 18 मीटर आगे बढ़कर फार्मेसी काउंटर पर पहुंचें।',
+    reverse_instruction_hi: 'फार्मेसी से उत्तरी गलियारे द्वारा जनरल मेडिसिन जाएं।',
+  },
+  {
+    from_code: 'LFT-01',
+    to_code: 'STR-01',
+    weight: 10,
+    corridor_label: 'Vertical Transit Hall',
+    instruction_en: 'Cross the Vertical Transit Hall (10m) from the Main Lift to the Central Stairs.',
+    reverse_instruction_en: 'Walk 10m across the Vertical Transit Hall to the Main Lift.',
+    instruction_hi: 'लिफ्ट लॉबी से 10 मीटर आगे मुख्य सीढ़ियों तक पहुंचें।',
+    reverse_instruction_hi: 'सीढ़ियों से 10 मीटर चलकर मुख्य लिफ्ट लॉबी तक जाएं।',
+  },
+  {
+    from_code: 'LFT-01',
+    to_code: 'WTA-01',
+    weight: 12,
+    corridor_label: 'Central Atrium Walkway',
+    instruction_en: 'Head 12m into the Central Atrium Walkway toward the Waiting Area.',
+    reverse_instruction_en: 'Walk 12m from the Waiting Area to the Main Lift lobby.',
+    instruction_hi: 'मुख्य लिफ्ट से 12 मीटर चलकर प्रतीक्षा कक्ष तक पहुंचें।',
+    reverse_instruction_hi: 'प्रतीक्षा कक्ष से 12 मीटर चलकर मुख्य लिफ्ट लॉबी तक जाएं।',
+  },
+  {
+    from_code: 'WTA-01',
+    to_code: 'WTR-01',
+    weight: 14,
+    corridor_label: 'South Waiting Corridor',
+    instruction_en: 'Walk 14m east along the South Waiting Corridor to the Drinking Water station.',
+    reverse_instruction_en: 'Walk 14m west along the South Waiting Corridor to the Waiting Area.',
+    instruction_hi: 'दक्षिणी प्रतीक्षा गलियारे पर 14 मीटर चलकर पीने के पानी के स्टेशन तक पहुंचें।',
+    reverse_instruction_hi: 'पीने के पानी के स्टेशन से प्रतीक्षा कक्ष की ओर लौटें।',
+  },
+  {
+    from_code: 'STR-01',
+    to_code: 'PHM-01',
+    weight: 14,
+    corridor_label: 'East Pharmacy Passage',
+    instruction_en: 'Take the East Pharmacy Passage (14m) to the Pharmacy counter.',
+    reverse_instruction_en: 'Walk 14m via the East Pharmacy Passage back to the Central Stairs.',
+    instruction_hi: 'ईस्ट फार्मेसी पैसेज से 14 मीटर चलकर फार्मेसी तक जाएं।',
+    reverse_instruction_hi: 'फार्मेसी से ईस्ट फार्मेसी पैसेज द्वारा मुख्य सीढ़ियों पर पहुंचें।',
+  },
+  {
+    from_code: 'STR-01',
+    to_code: 'WTR-01',
+    weight: 10,
+    corridor_label: 'South Transit Link',
+    instruction_en: 'Walk 10m down the South Transit Link to the Drinking Water station.',
+    reverse_instruction_en: 'Follow the South Transit Link (10m) to the Central Stairs.',
+    instruction_hi: 'साउथ ट्रांजिट लिंक से 10 मीटर चलकर पीने के पानी के स्टेशन तक जाएं।',
+    reverse_instruction_hi: 'पीने के पानी के स्टेशन से मुख्य सीढ़ियों तक जाएं।',
+  },
+  {
+    from_code: 'WTR-01',
+    to_code: 'EMG-02',
+    weight: 16,
+    corridor_label: 'Red-Line Emergency Corridor',
+    instruction_en: 'Follow the red floor line along the Emergency Corridor (16m) to the Emergency Dept.',
+    reverse_instruction_en: 'Exit the Emergency wing along the corridor (16m) to the Waiting Area hall.',
+    instruction_hi: 'लाल निशान वाले इमरजेंसी गलियारे पर 16 मीटर चलकर इमरजेंसी विभाग पहुंचें।',
+    reverse_instruction_hi: 'इमरजेंसी विभाग से निकलकर प्रतीक्षा कक्ष की ओर जाएं।',
+  },
+  {
+    from_code: 'EMG-02',
+    to_code: 'EMG-01',
+    weight: 12,
+    corridor_label: 'Ambulance Bay Access',
+    instruction_en: 'Proceed 12m straight through the Emergency triage corridor to the Emergency Entrance.',
+    reverse_instruction_en: 'Enter directly from the Emergency Entrance (12m) into the Emergency Dept.',
+    instruction_hi: 'इमरजेंसी ट्राइएज गलियारे से 12 मीटर चलकर इमरजेंसी प्रवेश द्वार तक पहुंचें।',
+    reverse_instruction_hi: 'इमरजेंसी प्रवेश द्वार से सीधे इमरजेंसी विभाग में आएं।',
+  },
+  {
+    from_code: 'PHM-01',
+    to_code: 'EMG-02',
+    weight: 14,
+    corridor_label: 'East Emergency Link',
+    instruction_en: 'Follow the East Emergency Link (14m) beside the Pharmacy to the Emergency Dept.',
+    reverse_instruction_en: 'Walk 14m north along the East Emergency Link to the Pharmacy.',
+    instruction_hi: 'फार्मेसी के बगल से ईस्ट इमरजेंसी लिंक (14 मीटर) द्वारा इमरजेंसी विभाग जाएं।',
+    reverse_instruction_hi: 'इमरजेंसी विभाग से फार्मेसी की ओर जाएं।',
+  },
 
   // Vertical connections (Lift & Stairs)
-  { from_code: 'LFT-01', to_code: 'LFT-02', weight: 12, is_vertical: true },
-  { from_code: 'LFT-02', to_code: 'LFT-03', weight: 12, is_vertical: true },
-  { from_code: 'STR-01', to_code: 'STR-02', weight: 16, is_vertical: true },
+  { from_code: 'LFT-01', to_code: 'LFT-02', weight: 12, is_vertical: true, corridor_label: 'Central Elevator Shaft' },
+  { from_code: 'LFT-02', to_code: 'LFT-03', weight: 12, is_vertical: true, corridor_label: 'Central Elevator Shaft' },
+  { from_code: 'STR-01', to_code: 'STR-02', weight: 16, is_vertical: true, corridor_label: 'Central Stairwell' },
 
-  // First floor
-  { from_code: 'LFT-02', to_code: 'OR-01', weight: 20 },
-  { from_code: 'LFT-02', to_code: 'PD-01', weight: 22 },
-  { from_code: 'LFT-02', to_code: 'STR-02', weight: 10 },
-  { from_code: 'LFT-02', to_code: 'RAD-01', weight: 18 },
-  { from_code: 'STR-02', to_code: 'RAD-01', weight: 12 },
-  { from_code: 'RAD-01', to_code: 'RAD-02', weight: 12 },
-  { from_code: 'RAD-01', to_code: 'RAD-03', weight: 16 },
+  // First floor corridors
+  {
+    from_code: 'LFT-02',
+    to_code: 'OR-01',
+    weight: 20,
+    corridor_label: '1F West Bone & Skin Wing',
+    instruction_en: 'Turn west from the lift lobby and walk 20m along the 1F West Wing to Orthopaedics.',
+    reverse_instruction_en: 'Walk 20m east from Orthopaedics back to the First Floor Lift lobby.',
+    instruction_hi: 'पहली मंजिल लिफ्ट लॉबी से पश्चिम की ओर 20 मीटर चलकर ऑर्थोपेडिक्स विभाग पहुंचें।',
+    reverse_instruction_hi: 'ऑर्थोपेडिक्स से 20 मीटर पूर्व की ओर लिफ्ट लॉबी तक जाएं।',
+  },
+  {
+    from_code: 'LFT-02',
+    to_code: 'PD-01',
+    weight: 22,
+    corridor_label: '1F Family & Eye Wing',
+    instruction_en: 'Follow the 1F Family Wing corridor (22m) to Pediatrics and Ophthalmology.',
+    reverse_instruction_en: 'Walk 22m back from Pediatrics to the First Floor Lift lobby.',
+    instruction_hi: 'पहली मंजिल के फैमिली विंग गलियारे (22 मीटर) से पीडियाट्रिक्स और नेत्र विभाग पहुंचें।',
+    reverse_instruction_hi: 'पीडियाट्रिक्स से वापस लिफ्ट लॉबी तक जाएं।',
+  },
+  {
+    from_code: 'LFT-02',
+    to_code: 'STR-02',
+    weight: 10,
+    corridor_label: '1F Transit Hall',
+    instruction_en: 'Walk 10m across the 1F Transit Hall to the Central Stairs landing.',
+    reverse_instruction_en: 'Walk 10m across the 1F Transit Hall to the Main Lift.',
+    instruction_hi: 'ट्रांजिट हॉल से 10 मीटर आगे पहली मंजिल की सीढ़ियों तक जाएं।',
+    reverse_instruction_hi: 'सीढ़ियों से 10 मीटर चलकर लिफ्ट तक जाएं।',
+  },
+  {
+    from_code: 'LFT-02',
+    to_code: 'RAD-01',
+    weight: 18,
+    corridor_label: '1F Imaging Corridor',
+    instruction_en: 'Turn east from the lift lobby along the 1F Imaging Corridor (18m) to the Radiology Suite.',
+    reverse_instruction_en: 'Walk 18m west along the 1F Imaging Corridor to the Lift lobby.',
+    instruction_hi: 'लिफ्ट लॉबी से पूर्व में इमेजिंग गलियारे (18 मीटर) से रेडियोलॉजी सुइट पहुंचें।',
+    reverse_instruction_hi: 'रेडियोलॉजी से इमेजिंग गलियारे द्वारा लिफ्ट लॉबी तक लौटें।',
+  },
+  {
+    from_code: 'STR-02',
+    to_code: 'RAD-01',
+    weight: 12,
+    corridor_label: '1F Imaging Corridor',
+    instruction_en: 'Step out of the stairwell and walk 12m along the Imaging Corridor to Radiology.',
+    reverse_instruction_en: 'Walk 12m back to the First Floor stairwell landing.',
+    instruction_hi: 'सीढ़ियों से निकलकर इमेजिंग गलियारे पर 12 मीटर चलकर रेडियोलॉजी पहुंचें।',
+    reverse_instruction_hi: 'रेडियोलॉजी से वापस सीढ़ियों तक आएं।',
+  },
+  {
+    from_code: 'RAD-01',
+    to_code: 'RAD-02',
+    weight: 12,
+    corridor_label: 'Radiology Suite Wing',
+    instruction_en: 'Continue 12m inside the Radiology Suite wing to the X-Ray Room.',
+    reverse_instruction_en: 'Return 12m to the Radiology reception desk.',
+    instruction_hi: 'रेडियोलॉजी सुइट के अंदर 12 मीटर आगे चलकर एक्स-रे रूम पहुंचें।',
+    reverse_instruction_hi: 'एक्स-रे रूम से रेडियोलॉजी रिसेप्शन लौटें।',
+  },
+  {
+    from_code: 'RAD-01',
+    to_code: 'RAD-03',
+    weight: 16,
+    corridor_label: 'East Imaging Passage',
+    instruction_en: 'Follow the East Imaging Passage (16m) inside Radiology to the Ultrasound Room.',
+    reverse_instruction_en: 'Walk 16m back to the Radiology Suite reception.',
+    instruction_hi: 'ईस्ट इमेजिंग पैसेज (16 मीटर) से अल्ट्रासाउंड रूम तक पहुंचें।',
+    reverse_instruction_hi: 'अल्ट्रासाउंड रूम से रेडियोलॉजी रिसेप्शन लौटें।',
+  },
 
-  // Second floor
-  { from_code: 'LFT-03', to_code: 'CD-01', weight: 20 },
-  { from_code: 'LFT-03', to_code: 'WRD-01', weight: 20 },
-  { from_code: 'LFT-03', to_code: 'LAB-01', weight: 18 },
-  { from_code: 'LAB-01', to_code: 'BLD-01', weight: 14 },
+  // Second floor corridors
+  {
+    from_code: 'LFT-03',
+    to_code: 'CD-01',
+    weight: 20,
+    corridor_label: '2F Specialty Wing',
+    instruction_en: 'Turn west from the 2F lift lobby and walk 20m along the Specialty Wing to Cardiology.',
+    reverse_instruction_en: 'Walk 20m east from Cardiology back to the Second Floor Lift.',
+    instruction_hi: 'दूसरी मंजिल लिफ्ट लॉबी से पश्चिम की ओर 20 मीटर चलकर कार्डियोलॉजी पहुंचें।',
+    reverse_instruction_hi: 'कार्डियोलॉजी से लिफ्ट लॉबी तक लौटें।',
+  },
+  {
+    from_code: 'LFT-03',
+    to_code: 'WRD-01',
+    weight: 20,
+    corridor_label: '2F Inpatient Ward Corridor',
+    instruction_en: 'Follow the 2F Inpatient Ward Corridor (20m) to Hospital Wards & Women’s Care.',
+    reverse_instruction_en: 'Return 20m along the Ward Corridor to the Second Floor Lift.',
+    instruction_hi: 'इनपेशेंट वार्ड गलियारे (20 मीटर) से अस्पताल वार्ड तक पहुंचें।',
+    reverse_instruction_hi: 'वार्ड से लिफ्ट लॉबी की ओर लौटें।',
+  },
+  {
+    from_code: 'LFT-03',
+    to_code: 'LAB-01',
+    weight: 18,
+    corridor_label: '2F Diagnostics Corridor',
+    instruction_en: 'Turn east from the lift lobby along the 2F Diagnostics Corridor (18m) to the Laboratory.',
+    reverse_instruction_en: 'Walk 18m west from the Laboratory back to the Second Floor Lift.',
+    instruction_hi: 'लिफ्ट लॉबी से पूर्व में डायग्नोस्टिक्स गलियारे (18 मीटर) से लैबोरेटरी पहुंचें।',
+    reverse_instruction_hi: 'लैबोरेटरी से लिफ्ट लॉबी तक लौटें।',
+  },
+  {
+    from_code: 'LAB-01',
+    to_code: 'BLD-01',
+    weight: 14,
+    corridor_label: 'Pathology Sample Corridor',
+    instruction_en: 'Continue 14m along the Pathology Sample Corridor to the Blood Collection counter.',
+    reverse_instruction_en: 'Return 14m to the Laboratory report counter.',
+    instruction_hi: 'पैथोलॉजी सैंपल गलियारे से 14 मीटर चलकर ब्लड कलेक्शन काउंटर तक पहुंचें।',
+    reverse_instruction_hi: 'ब्लड कलेक्शन से लैबोरेटरी काउंटर लौटें।',
+  },
 ];
 
 export const sessions = new Map<string, SessionEntry>();
 
-let idCounter = 600;
+let idCounter = 700;
 export function nextId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${idCounter}`;
 }
 
+let patientRefCounter = 2070;
 export function getNextPatientReference(): string {
-  const num = 2070 + Math.max(0, patients.length - 26);
-  return `PT-${num}`;
+  patientRefCounter += 1;
+  return `PT-${patientRefCounter}`;
 }
 
 export const historicalHourlyFlow = [

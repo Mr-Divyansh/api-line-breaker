@@ -264,35 +264,45 @@ export function DoctorDashboard({
         </div>
       </div>
 
-      {/* Grace Period Demo Selector */}
+      {/* Grace Period Info / Admin-Only Demo Selector */}
       <div className="bg-[#EAF3FF]/60 border border-[#1769E0]/20 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2 text-[#123B66]">
+        <div className="flex flex-wrap items-center gap-2 text-[#123B66]">
           <Clock className="w-4 h-4 text-[#1769E0]" />
           <span>
             <strong>No-Show Grace Period:</strong>{' '}
             {graceSec < 60 ? `${graceSec}s (accelerated demo mode)` : `${graceSec / 60} min (standard)`}
+            {' · '}
+            <span className="text-[#64748B]">
+              Auto-advance: {queueData?.grace_settings?.auto_advance_enabled ? 'On' : 'Off'}
+            </span>
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
-          {[
-            { sec: 15, label: '15s Demo' },
-            { sec: 30, label: '30s Demo' },
-            { sec: 300, label: '5m Standard' },
-          ].map((preset) => (
-            <button
-              key={preset.sec}
-              type="button"
-              onClick={() => handleSetGracePreset(preset.sec)}
-              className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                graceSec === preset.sec
-                  ? 'bg-[#1769E0] text-white'
-                  : 'bg-white text-[#123B66] border border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        {user.role === 'Admin' ? (
+          <div className="flex items-center gap-1.5">
+            {[
+              { sec: 15, label: '15s Demo' },
+              { sec: 30, label: '30s Demo' },
+              { sec: 300, label: '5m Standard' },
+            ].map((preset) => (
+              <button
+                key={preset.sec}
+                type="button"
+                onClick={() => handleSetGracePreset(preset.sec)}
+                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
+                  graceSec === preset.sec
+                    ? 'bg-[#1769E0] text-white'
+                    : 'bg-white text-[#123B66] border border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[11px] text-[#64748B]">
+            Global duration configured by Hospital Admin
+          </span>
+        )}
       </div>
 
       {notice && (
@@ -532,19 +542,45 @@ export function DoctorDashboard({
                 <th className="py-3 px-4">Patient</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Reason</th>
-                <th className="py-3 px-4 text-right">Closed</th>
+                <th className="py-3 px-4 text-right">Closed / Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {completedTokens.map((t) => (
-                <tr key={t.id}>
-                  <td className="py-3 px-4 font-mono font-semibold text-[#123B66] tabular-nums">{t.token_number}</td>
-                  <td className="py-3 px-4 text-[#172B4D]">{t.patient_name}</td>
-                  <td className={`py-3 px-4 font-semibold ${statusTextClass(t.queue_status)}`}>{t.queue_status}</td>
-                  <td className="py-3 px-4 text-xs text-[#64748B]">{t.status_reason || '—'}</td>
-                  <td className="py-3 px-4 text-right font-mono text-xs text-[#64748B] tabular-nums">{formatTime(t.completed_at)}</td>
+              {completedTokens.map((t) => {
+                const canExtend = t.queue_status === 'Skipped' || t.queue_status === 'No Show';
+                return (
+                  <tr key={t.id}>
+                    <td className="py-3 px-4 font-mono font-semibold text-[#123B66] tabular-nums">{t.token_number}</td>
+                    <td className="py-3 px-4 text-[#172B4D]">{t.patient_name}</td>
+                    <td className={`py-3 px-4 font-semibold ${statusTextClass(t.queue_status)}`}>{t.queue_status}</td>
+                    <td className="py-3 px-4 text-xs text-[#64748B]">{t.status_reason || '—'}</td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {canExtend ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExtendToken(t);
+                            setExtendMins('5');
+                            setExtendReason('Patient arrived late — grace allowance extended');
+                          }}
+                          className="text-xs font-semibold text-[#1769E0] hover:underline cursor-pointer"
+                        >
+                          Extend Wait
+                        </button>
+                      ) : (
+                        <span className="font-mono text-xs text-[#64748B] tabular-nums">{formatTime(t.completed_at)}</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {completedTokens.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-sm text-[#64748B]">
+                    No completed, skipped, or no-show tokens recorded yet today.
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

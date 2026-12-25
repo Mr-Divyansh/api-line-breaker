@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { apiRequest, getStoredToken, setStoredToken } from './lib/api';
+import { apiRequest } from './lib/api';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
@@ -20,7 +20,7 @@ export default function App() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [selectedDeptForRegister, setSelectedDeptForRegister] = useState<string | null>(null);
-  const [trackTokenParam, setTrackTokenParam] = useState<string | null>(null);
+  const [trackingTokenParam, setTrackingTokenParam] = useState<string | null>(null);
   const [routeFromCode, setRouteFromCode] = useState<string | null>('ENT-01');
   const [routeToCode, setRouteToCode] = useState<string | null>('RAD-02');
 
@@ -39,11 +39,11 @@ export default function App() {
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const tokenQ = params.get('token');
+      const trackQ = params.get('track');
       const actionQ = params.get('action');
       const deptQ = params.get('dept');
-      if (tokenQ) {
-        setTrackTokenParam(tokenQ);
+      if (trackQ) {
+        setTrackingTokenParam(trackQ);
         setView('track');
       } else if (actionQ === 'register') {
         if (deptQ) setSelectedDeptForRegister(deptQ);
@@ -55,11 +55,10 @@ export default function App() {
       }
     }
 
-    if (getStoredToken()) {
-      apiRequest<AuthUser>('/auth/me')
-        .then((u) => setUser(u))
-        .catch(() => setStoredToken(null));
-    }
+    // Check existing HttpOnly staff session cookie (no localStorage token)
+    apiRequest<AuthUser>('/auth/me')
+      .then((u) => setUser(u))
+      .catch(() => setUser(null));
 
     return () => clearInterval(poll);
   }, [loadDepartments]);
@@ -97,7 +96,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    setStoredToken(null);
     setUser(null);
     setView('home');
   };
@@ -167,19 +165,24 @@ export default function App() {
           <RegisterTokenView
             departments={departments}
             initialDepartmentId={selectedDeptForRegister}
-            onTrackToken={(tokenNo) => {
-              setTrackTokenParam(tokenNo);
+            onTrackWithCredential={(cred) => {
+              setTrackingTokenParam(cred);
               navigate('track');
             }}
             onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+            onOpenEmergency={() => navigate('emergency')}
             onBackHome={() => navigate('home')}
             onRefreshDepartments={loadDepartments}
           />
         )}
         {view === 'track' && (
           <TrackTokenView
-            initialToken={trackTokenParam}
+            initialTrackingToken={trackingTokenParam}
             onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+            onGoRegister={() => {
+              setSelectedDeptForRegister(null);
+              navigate('register');
+            }}
           />
         )}
         {view === 'find-place' && (

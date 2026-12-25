@@ -1,141 +1,40 @@
 # API Documentation
 
-## API Line Breaker
+Base path: `/api/v1`. All responses return `{ success: true, data }` or `{ success: false, error: { code, message } }`.
 
-## 1. Overview
+## Public / Patient Endpoints (No Login Required)
 
-This document describes the proposed backend API structure.
-
-The examples are illustrative. Actual routes, request formats, authentication methods, and response codes will be finalized during implementation.
-
-## 2. API Conventions
-
-Proposed base path:
-
-`/api/v1`
-
-General conventions:
-
-- JSON request and response bodies.
-- Consistent error responses.
-- Server-side validation.
-- Authentication for protected endpoints.
-- Role-based authorization.
-- Appropriate HTTP status codes.
-
-## 3. Authentication
-
-| Method | Endpoint | Purpose |
+| Method & Path | Purpose | Privacy / Notes |
 |---|---|---|
-| POST | /auth/register | Register an account |
-| POST | /auth/login | Authenticate a user |
-| POST | /auth/logout | End a session |
-| GET | /auth/me | Get current user information |
+| `GET /health` | Server health, `demo_mode`, and `storage` status | No PII |
+| `GET /departments` | Active OPD departments with live queue counts | No PII |
+| `GET /doctors?department_id=` | Active doctors for a department | Public display names only |
+| `POST /public/register-token` | No-login registration & atomic token issuance | Rate-limited; returns `{ token, tracking_token, tracking_path }` |
+| `GET /public/track/:trackingToken` | Full token status, event history, and simulated messages | Requires opaque `tracking_token`; staff names redacted |
+| `GET/POST /public/track/:trackingToken/messages` | Read/send simulated patient messages | Ownership verified via `tracking_token` |
+| `GET /public/status/:tokenNumber` | Minimal public status lookup | Zero PII, no history, no messages |
+| `GET /navigation/floors`, `/locations`, `/graph`, `/route` | Indoor map & multi-floor Dijkstra route | Supports `?accessible=true` for step-free lift routing |
+| `GET /public/demo-accounts`, `/public/demo-slips` | Demo Mode preview helpers | Disabled (404) when Demo Mode is off |
 
-## 4. Patient APIs
+## Staff Auth Endpoints
 
-| Method | Endpoint | Purpose |
+| Method & Path | Purpose | Notes |
 |---|---|---|
-| POST | /patients | Create patient registration |
-| GET | /patients/me | View permitted patient profile |
-| GET | /patients/me/tokens | View patient's tokens |
+| `POST /auth/login` | Sign in with email & password | Sets `HttpOnly` cookie `alb_session`; returns `{ user, session_mode: 'cookie' }` |
+| `POST /auth/logout` | Clear session cookie & invalidate session | Requires cookie or header |
+| `GET /auth/me` | Current signed-in staff user | Protected |
 
-## 5. Department APIs
+## Protected Staff & Admin Endpoints
 
-| Method | Endpoint | Purpose |
+| Method & Path | Allowed Roles | Notes |
 |---|---|---|
-| GET | /departments | List available departments |
-| GET | /departments/:id | View department information |
-
-Administrative department creation, editing, and deletion must require appropriate permissions.
-
-## 6. Queue APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /queues/tokens | Generate a token |
-| GET | /queues/tokens/:id | View token information |
-| GET | /queues/departments/:id | View permitted queue information |
-| PATCH | /queues/tokens/:id/status | Update token status |
-
-Queue updates must be restricted to authorized staff.
-
-## 7. Staff APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /staff/me | View assigned staff information |
-| GET | /staff/queues | View assigned queue |
-| GET | /staff/appointments | View permitted patient queue records |
-
-## 8. Admin APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /admin/dashboard | View administration dashboard |
-| GET | /admin/staff | List staff |
-| POST | /admin/staff | Create staff record |
-| PATCH | /admin/staff/:id | Update staff record |
-| GET | /admin/departments | Manage departments |
-
-## 9. Analytics APIs
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /analytics/overview | Operational overview |
-| GET | /analytics/queues | Queue performance |
-| GET | /analytics/departments | Department-wise statistics |
-| GET | /analytics/patient-flow | Patient flow statistics |
-
-Analytics endpoints must enforce access permissions and return only necessary information.
-
-## 10. Example Token Request
-
-```json
-{
-  "department_id": "department-id",
-  "patient_id": "patient-id"
-}
-```
-
-## 11. Example Token Response
-
-```json
-{
-  "success": true,
-  "data": {
-    "token_number": "A-024",
-    "queue_status": "Waiting",
-    "department": "General Medicine"
-  }
-}
-```
-
-The example uses fictional demonstration data.
-
-## 12. Error Response Format
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "The submitted information is invalid."
-  }
-}
-```
-
-## 13. Important Implementation Requirements
-
-- Validate all incoming requests.
-- Verify authorization on the server.
-- Avoid exposing sensitive patient information.
-- Handle duplicate token requests safely.
-- Use transactions for critical queue updates.
-- Apply rate limits where appropriate.
-- Document all implemented endpoints.
-- Keep this file synchronized with the actual backend.
-
----
-
-*Status: Proposed API contract. Endpoints are not confirmed as implemented.*
+| `GET /staff/queues` | Doctor, Receptionist, Admin | Doctors scoped to assigned department |
+| `GET /patients/search` | Receptionist, Doctor, Admin | Protected patient lookup |
+| `POST /patients`, `POST /queues/tokens` | Receptionist, Doctor, Admin | Walk-in issuance returns private `tracking_token` |
+| `POST /queues/departments/:id/call-next` | Doctor, Admin | Serialized via `AsyncMutex` |
+| `PATCH /queues/tokens/:id/status` | Doctor, Admin | Enforces `ALLOWED_TRANSITIONS` state machine |
+| `POST /queues/tokens/:id/extend` | Doctor, Receptionist, Admin | Only `Called`, `Skipped`, `No Show`; preserves true `previous_status` |
+| `GET/POST /queues/tokens/:id/messages` | Doctor, Receptionist, Admin | Simulated in-app messaging |
+| `GET /settings/queue` | Staff / Admin | Returns timer configuration |
+| `PATCH /settings/queue` | **Admin only** | Updates grace period, extension default, `auto_no_show_enabled`, `auto_advance_enabled` |
+| `GET /admin/dashboard`, `/admin/staff`, `/admin/departments`, `/admin/locations`, `/admin/audit-logs`, `/analytics/*` | **Admin only** | Enforces 12-char min password when creating staff |

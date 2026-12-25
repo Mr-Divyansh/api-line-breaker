@@ -1,15 +1,66 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, CheckCircle2, Navigation, Printer } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Baby,
+  Bone,
+  Brain,
+  CheckCircle2,
+  Ear,
+  Eye,
+  HeartPulse,
+  Navigation,
+  Printer,
+  ShieldAlert,
+  Smile,
+  Sparkles,
+  Stethoscope,
+  UserRound,
+  Wind,
+} from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { apiRequest, ApiError } from '../lib/api';
+import { apiRequest, ApiError, savePatientSlip } from '../lib/api';
 import { formatTime, formatWaitMins } from '../lib/format';
-import type { Department, DoctorInfo, PatientRecord, QueueToken } from '../types';
+import type { Department, DoctorInfo, QueueToken } from '../types';
+
+interface ProblemCategory {
+  id: string;
+  label: string;
+  hint: string;
+  deptId?: string;
+  isEmergency?: boolean;
+  icon: typeof Stethoscope;
+}
+
+const PROBLEM_CATEGORIES: ProblemCategory[] = [
+  { id: 'general', label: 'General Health', hint: 'Fever, fatigue, checkup', deptId: 'dept-gm', icon: Stethoscope },
+  { id: 'bone', label: 'Bone & Joint Problems', hint: 'Pain, sprain, backache', deptId: 'dept-or', icon: Bone },
+  { id: 'heart', label: 'Heart & Cardiac', hint: 'Chest follow-up, ECG, BP', deptId: 'dept-cd', icon: HeartPulse },
+  { id: 'eye', label: 'Eye Problems', hint: 'Vision, redness, irritation', deptId: 'dept-eye', icon: Eye },
+  { id: 'ent', label: 'ENT Problems', hint: 'Ear, nose, throat, sinus', deptId: 'dept-ent', icon: Ear },
+  { id: 'skin', label: 'Skin Problems', hint: 'Rashes, allergies, care', deptId: 'dept-derm', icon: Sparkles },
+  { id: 'dental', label: 'Dental Problems', hint: 'Toothache, gums, checkup', deptId: 'dept-dent', icon: Smile },
+  { id: 'child', label: 'Child Healthcare', hint: 'Infants, kids, vaccines', deptId: 'dept-pd', icon: Baby },
+  { id: 'women', label: "Women's Healthcare", hint: 'Prenatal & gynecology', deptId: 'dept-gyn', icon: UserRound },
+  { id: 'stomach', label: 'Stomach & Digestive', hint: 'Acidity, digestion, pain', deptId: 'dept-gi', icon: Activity },
+  { id: 'neuro', label: 'Neurology', hint: 'Headaches, dizziness, nerves', deptId: 'dept-neuro', icon: Brain },
+  { id: 'resp', label: 'Respiratory Problems', hint: 'Cough, asthma, breathing', deptId: 'dept-resp', icon: Wind },
+  { id: 'emergency', label: 'Emergency', hint: 'Urgent help — no queue', isEmergency: true, icon: AlertTriangle },
+];
+
+interface RegisterTokenResponse {
+  token: QueueToken;
+  tracking_token: string;
+  tracking_path: string;
+}
 
 interface RegisterTokenViewProps {
   departments: Department[];
   initialDepartmentId?: string | null;
-  onTrackToken: (tokenNumber: string) => void;
+  onTrackWithCredential: (trackingToken: string) => void;
   onNavigateToLocation: (locationCode: string) => void;
+  onOpenEmergency: () => void;
   onBackHome: () => void;
   onRefreshDepartments: () => void;
 }
@@ -17,26 +68,36 @@ interface RegisterTokenViewProps {
 export function RegisterTokenView({
   departments,
   initialDepartmentId,
-  onTrackToken,
+  onTrackWithCredential,
   onNavigateToLocation,
+  onOpenEmergency,
   onBackHome,
   onRefreshDepartments,
 }: RegisterTokenViewProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(initialDepartmentId ? 2 : 1);
+  const [selectedCategory, setSelectedCategory] = useState<ProblemCategory | null>(() =>
+    initialDepartmentId ? PROBLEM_CATEGORIES.find((c) => c.deptId === initialDepartmentId) ?? null : null,
+  );
+  const [selectedDeptId, setSelectedDeptId] = useState<string>(initialDepartmentId || '');
+  const [doctors, setDoctors] = useState<DoctorInfo[]>([]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
+
+  // Minimal registration fields
   const [fullName, setFullName] = useState('');
   const [age, setAge] = useState('');
   const [phone, setPhone] = useState('');
   const [visitReason, setVisitReason] = useState('');
-  const [selectedDeptId, setSelectedDeptId] = useState<string>(initialDepartmentId || '');
-  const [doctors, setDoctors] = useState<DoctorInfo[]>([]);
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
-  const [patient, setPatient] = useState<PatientRecord | null>(null);
-  const [issuedToken, setIssuedToken] = useState<QueueToken | null>(null);
+
+  const [issuedResult, setIssuedResult] = useState<RegisterTokenResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialDepartmentId) setSelectedDeptId(initialDepartmentId);
+    if (initialDepartmentId) {
+      setSelectedDeptId(initialDepartmentId);
+      setSelectedCategory(PROBLEM_CATEGORIES.find((c) => c.deptId === initialDepartmentId) ?? null);
+      setStep(2);
+    }
   }, [initialDepartmentId]);
 
   useEffect(() => {
@@ -53,103 +114,114 @@ export function RegisterTokenView({
       .catch(() => setDoctors([]));
   }, [selectedDeptId]);
 
-  const handleStep1Submit = async (e: React.FormEvent) => {
+  const selectedDept = departments.find((d) => d.id === selectedDeptId) ?? null;
+
+  const handleSelectCategory = (cat: ProblemCategory) => {
+    setError(null);
+    if (cat.isEmergency) {
+      onOpenEmergency();
+      return;
+    }
+    setSelectedCategory(cat);
+    const matchingDept =
+      departments.find((d) => d.id === cat.deptId) ??
+      departments.find((d) => d.id === 'dept-gm') ??
+      departments[0];
+    if (matchingDept) {
+      setSelectedDeptId(matchingDept.id);
+      setStep(2);
+    }
+  };
+
+  const handleSubmitRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!selectedDeptId) return setError('Please select a care category first.');
     if (fullName.trim().length < 2) return setError('Please enter your full name.');
     const parsedAge = Number(age);
     if (!age || Number.isNaN(parsedAge) || parsedAge < 0 || parsedAge > 120) {
       return setError('Please enter a valid age between 0 and 120.');
     }
-    if (phone.trim().length < 7) return setError('Please enter a valid contact phone number.');
+    if (phone.trim().length < 7) return setError('Please enter a valid mobile number.');
 
     setSubmitting(true);
     try {
-      const record = await apiRequest<PatientRecord>('/patients', {
+      const res = await apiRequest<RegisterTokenResponse>('/public/register-token', {
         method: 'POST',
         body: JSON.stringify({
           full_name: fullName.trim(),
           age: parsedAge,
           phone: phone.trim(),
-          visit_reason: visitReason.trim() || undefined,
-        }),
-      });
-      setPatient(record);
-      setStep(2);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to register patient details.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleGenerateToken = async () => {
-    if (!patient || !selectedDeptId) {
-      setError('Please select a department to continue.');
-      return;
-    }
-    setError(null);
-    setSubmitting(true);
-    try {
-      const token = await apiRequest<QueueToken>('/queues/tokens', {
-        method: 'POST',
-        body: JSON.stringify({
-          patient_id: patient.id,
+          visit_reason: visitReason.trim() || selectedCategory?.label || undefined,
           department_id: selectedDeptId,
           doctor_id: selectedDoctorId || null,
         }),
       });
-      setIssuedToken(token);
+      setIssuedResult(res);
+      savePatientSlip({
+        token_number: res.token.token_number,
+        department_name: res.token.department_name,
+        tracking_token: res.tracking_token,
+        issued_at: res.token.issued_at,
+      });
       setStep(3);
       onRefreshDepartments();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to issue token. Please try again.');
+      setError(err instanceof ApiError ? err.message : 'Unable to generate your token. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const trackUrl =
-    issuedToken && typeof window !== 'undefined'
-      ? `${window.location.origin}/?token=${encodeURIComponent(issuedToken.token_number)}`
+    issuedResult && typeof window !== 'undefined'
+      ? `${window.location.origin}/?track=${encodeURIComponent(issuedResult.tracking_token)}`
       : '';
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
       <button
         type="button"
         onClick={onBackHome}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] mb-6 cursor-pointer"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] mb-5 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         Back to Homepage
       </button>
 
-      <div className="mb-8">
+      <div className="mb-7">
         <p className="text-xs font-semibold text-[#1769E0] mb-1">
-          No Account Required · Demo Mode Sample Data
+          No Login Required · Private Tracking Link Generated Automatically
         </p>
         <h1 className="font-display text-3xl font-extrabold text-[#123B66]">
-          Patient Registration &amp; Token Generation
+          Get My Token
         </h1>
-        <p className="mt-2 text-sm text-[#64748B]">
-          Only minimal information is collected to generate your unique department-wise token.
+        <p className="mt-1.5 text-sm text-[#64748B]">
+          Select your visit reason, enter essential details, and receive a secure digital queue token right away.
         </p>
       </div>
 
       {/* Stepper */}
-      <div className="grid grid-cols-3 gap-4 mb-8 pb-6 border-b border-slate-200 text-sm">
+      <div className="grid grid-cols-3 gap-4 mb-7 pb-5 border-b border-slate-200 text-sm">
         {[
-          { num: 1, label: 'Patient Details' },
-          { num: 2, label: 'Department & Doctor' },
-          { num: 3, label: 'Digital Token' },
+          { num: 1, label: 'Visit Reason' },
+          { num: 2, label: 'Basic Details' },
+          { num: 3, label: 'Your Token' },
         ].map((item) => {
           const active = step === item.num;
           const done = step > item.num;
           return (
-            <div key={item.num} className="flex items-center gap-2.5">
+            <button
+              key={item.num}
+              type="button"
+              disabled={item.num === 3 || (item.num === 2 && !selectedDeptId)}
+              onClick={() => {
+                if (item.num < 3) setStep(item.num as 1 | 2);
+              }}
+              className="flex items-center gap-2.5 text-left disabled:cursor-default cursor-pointer"
+            >
               <span
-                className={`w-6 h-6 rounded-full font-mono text-xs font-semibold flex items-center justify-center shrink-0 ${
+                className={`w-7 h-7 rounded-full font-mono text-xs font-semibold flex items-center justify-center shrink-0 transition-colors ${
                   done
                     ? 'bg-[#16A36A] text-white'
                     : active
@@ -162,243 +234,310 @@ export function RegisterTokenView({
               <span className={`font-medium truncate ${active || done ? 'text-[#123B66]' : 'text-[#64748B]'}`}>
                 {item.label}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
 
       {error && (
-        <div role="alert" className="mb-6 p-4 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 text-sm text-[#DC4545] font-medium">
+        <div role="alert" className="mb-6 p-4 rounded-xl border border-[#DC4545]/30 bg-[#DC4545]/5 text-sm text-[#DC4545] font-medium">
           {error}
         </div>
       )}
 
+      {/* STEP 1: Problem / Department Icon Grid */}
       {step === 1 && (
-        <form onSubmit={handleStep1Submit} className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
-          <div className="grid sm:grid-cols-2 gap-5">
-            <div className="sm:col-span-2">
-              <label htmlFor="reg-name" className="block text-sm font-medium text-[#123B66] mb-1.5">
-                Patient Full Name
-              </label>
-              <input
-                id="reg-name"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g., Asha Verma"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              />
-            </div>
-            <div>
-              <label htmlFor="reg-age" className="block text-sm font-medium text-[#123B66] mb-1.5">
-                Age (years)
-              </label>
-              <input
-                id="reg-age"
-                type="number"
-                required
-                min={0}
-                max={120}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                placeholder="e.g., 36"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              />
-            </div>
-            <div>
-              <label htmlFor="reg-phone" className="block text-sm font-medium text-[#123B66] mb-1.5">
-                Mobile Number
-              </label>
-              <input
-                id="reg-phone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g., 555-0199"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="reg-reason" className="block text-sm font-medium text-[#123B66] mb-1.5">
-                Basic Visit Information <span className="font-normal text-[#64748B]">(Optional)</span>
-              </label>
-              <input
-                id="reg-reason"
-                type="text"
-                value={visitReason}
-                onChange={(e) => setVisitReason(e.target.value)}
-                placeholder="e.g., Fever check, routine follow-up"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              />
-            </div>
+        <div className="alb-panel-enter space-y-6">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#123B66]">
+              What problem are you experiencing today?
+            </h2>
+            <p className="mt-1 text-sm text-[#64748B]">
+              Choose the closest outpatient category to direct you to the right department desk.
+            </p>
           </div>
 
-          <p className="text-xs text-[#64748B]">
-            Demo notice: Please enter fictional test details only. Do not enter real patient health data.
-          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+            {PROBLEM_CATEGORIES.map((cat) => {
+              const Icon = cat.icon;
+              const isEmerg = Boolean(cat.isEmergency);
+              const matchedDept = cat.deptId ? departments.find((d) => d.id === cat.deptId) : null;
+              const isSelected = selectedCategory?.id === cat.id;
 
-          <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-60 cursor-pointer"
-            >
-              {submitting ? 'Saving...' : 'Continue to Department Selection'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {step === 2 && patient && (
-        <div className="space-y-6">
-          <div className="bg-[#EAF3FF]/65 border border-[#1769E0]/20 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-[#123B66]">
-              Registering <strong>{patient.full_name}</strong> · Ref <span className="font-mono">{patient.patient_reference}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="text-xs font-semibold text-[#1769E0] hover:underline cursor-pointer"
-            >
-              Edit Details
-            </button>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            {departments.map((dept) => {
-              const selected = selectedDeptId === dept.id;
               return (
                 <button
-                  key={dept.id}
+                  key={cat.id}
                   type="button"
-                  onClick={() => {
-                    setSelectedDeptId(dept.id);
-                    setError(null);
-                  }}
-                  className={`text-left p-5 rounded-xl border transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#EAF3FF] border-[#1769E0]'
-                      : 'bg-white border-slate-200 hover:border-[#1769E0]/50'
+                  onClick={() => handleSelectCategory(cat)}
+                  className={`group text-left p-4 rounded-xl border transition-all duration-150 flex flex-col justify-between cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769E0] ${
+                    isEmerg
+                      ? 'bg-[#DC4545]/5 border-[#DC4545]/35 hover:bg-[#DC4545]/10 hover:border-[#DC4545]'
+                      : isSelected
+                        ? 'bg-[#EAF3FF] border-[#1769E0] shadow-sm'
+                        : 'bg-white border-slate-200 hover:border-[#1769E0]/60 hover:bg-[#EAF3FF]/35 hover:-translate-y-0.5'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-display text-base font-bold text-[#123B66]">{dept.name}</p>
-                      <p className="text-xs text-[#64748B] mt-0.5">{dept.floor_room}</p>
+                  <div>
+                    <div
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center mb-3 transition-colors ${
+                        isEmerg
+                          ? 'bg-[#DC4545] text-white'
+                          : isSelected
+                            ? 'bg-[#1769E0] text-white'
+                            : 'bg-[#EAF3FF] text-[#1769E0] group-hover:bg-[#1769E0] group-hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" strokeWidth={1.75} />
                     </div>
-                    <span className="font-mono text-xs font-semibold text-[#1769E0]">{dept.code}</span>
+                    <p className={`font-display text-sm font-bold leading-snug ${isEmerg ? 'text-[#DC4545]' : 'text-[#123B66]'}`}>
+                      {cat.label}
+                    </p>
+                    <p className="text-xs text-[#64748B] mt-1">{cat.hint}</p>
                   </div>
-                  <p className="mt-2.5 text-xs text-[#64748B] leading-relaxed">{dept.description}</p>
-                  <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs text-[#172B4D] tabular-nums">
-                    <span>Serving {dept.currently_serving ?? 'Ready'} · {dept.waiting_count ?? 0} waiting</span>
-                    <span className="font-mono font-semibold text-[#123B66]">
-                      {formatWaitMins(dept.estimated_wait_mins)}
-                    </span>
-                  </div>
+
+                  {!isEmerg && matchedDept && (
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] tabular-nums">
+                      <span className="font-mono font-semibold text-[#1769E0]">{matchedDept.code}</span>
+                      <span className="text-[#64748B]">
+                        {matchedDept.waiting_count ?? 0} waiting · {formatWaitMins(matchedDept.estimated_wait_mins)}
+                      </span>
+                    </div>
+                  )}
+                  {isEmerg && (
+                    <div className="mt-3 pt-2.5 border-t border-[#DC4545]/20 text-[11px] font-semibold text-[#DC4545]">
+                      Go to Emergency Help →
+                    </div>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {selectedDeptId && doctors.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5">
-              <label htmlFor="reg-doctor" className="block text-sm font-semibold text-[#123B66] mb-2">
-                Preferred Doctor <span className="font-normal text-[#64748B]">(Optional)</span>
-              </label>
-              <select
-                id="reg-doctor"
-                value={selectedDoctorId}
-                onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
-              >
-                <option value="">First available doctor in department</option>
-                {doctors.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.name} — {doc.designation} ({doc.room_label})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="px-4 py-2.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={!selectedDeptId || submitting}
-              onClick={handleGenerateToken}
-              className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? 'Generating Token...' : 'Generate My Token'}
-            </button>
+          <div className="flex items-start gap-3 p-4 rounded-xl bg-[#EAF3FF]/55 border border-[#1769E0]/20 text-xs text-[#123B66]">
+            <ShieldAlert className="w-4 h-4 text-[#1769E0] shrink-0 mt-0.5" strokeWidth={1.75} />
+            <p className="leading-relaxed">
+              <strong>Not a medical diagnosis:</strong> These categories simply help route your visit to the appropriate outpatient counter. If you have chest pain, severe bleeding, difficulty breathing, or any urgent emergency, tap <strong>Emergency</strong> immediately instead of taking an OPD token.
+            </p>
           </div>
         </div>
       )}
 
-      {step === 3 && issuedToken && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10">
+      {/* STEP 2: Essential Registration Form */}
+      {step === 2 && (
+        <form onSubmit={handleSubmitRegistration} className="alb-panel-enter space-y-6">
+          <div className="bg-[#EAF3FF]/65 border border-[#1769E0]/20 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              {selectedCategory && (
+                <div className="w-10 h-10 rounded-lg bg-[#1769E0] text-white flex items-center justify-center shrink-0">
+                  <selectedCategory.icon className="w-5 h-5" strokeWidth={1.75} />
+                </div>
+              )}
+              <div>
+                <p className="text-xs font-semibold text-[#1769E0]">
+                  Selected Department
+                </p>
+                <p className="font-display text-lg font-bold text-[#123B66]">
+                  {selectedDept?.name || 'General Medicine'}
+                  {selectedDept && (
+                    <span className="ml-2 font-mono text-xs font-semibold text-[#64748B]">
+                      ({selectedDept.code}) · {selectedDept.floor_room}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="text-xs font-semibold text-[#1769E0] hover:underline cursor-pointer"
+            >
+              Change Category
+            </button>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5 shadow-xs">
+            <div className="grid sm:grid-cols-2 gap-5">
+              <div className="sm:col-span-2">
+                <label htmlFor="reg-name" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Patient Full Name
+                </label>
+                <input
+                  id="reg-name"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="e.g., Asha Verma"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="reg-age" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Age (years)
+                </label>
+                <input
+                  id="reg-age"
+                  type="number"
+                  required
+                  min={0}
+                  max={120}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  placeholder="e.g., 36"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="reg-phone" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Mobile Number
+                </label>
+                <input
+                  id="reg-phone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g., 555-0199"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="reg-dept-override" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Department Queue
+                </label>
+                <select
+                  id="reg-dept-override"
+                  value={selectedDeptId}
+                  onChange={(e) => setSelectedDeptId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                >
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.waiting_count ?? 0} waiting · {formatWaitMins(d.estimated_wait_mins)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="reg-doctor" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Preferred Doctor <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <select
+                  id="reg-doctor"
+                  value={selectedDoctorId}
+                  onChange={(e) => setSelectedDoctorId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                >
+                  <option value="">First available doctor</option>
+                  {doctors.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name} ({doc.room_label})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="reg-reason" className="block text-sm font-semibold text-[#123B66] mb-1.5">
+                  Short Visit Note <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  id="reg-reason"
+                  type="text"
+                  maxLength={200}
+                  value={visitReason}
+                  onChange={(e) => setVisitReason(e.target.value)}
+                  placeholder="Optional brief note for the reception desk"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-[#64748B]">
+              Privacy notice: Your phone number, age, and visit note are never shown on public displays or public lookup endpoints. In Demo Mode, please enter fictional sample details only.
+            </p>
+
+            <div className="pt-2 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="px-4 py-2.5 text-sm font-medium text-[#64748B] hover:text-[#123B66] cursor-pointer"
+              >
+                ← Back
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !selectedDeptId}
+                className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                {submitting ? 'Generating Token...' : 'Generate My Token'}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* STEP 3: Confirmation Slip with Private Opaque Tracking Credential */}
+      {step === 3 && issuedResult && (
+        <div className="alb-panel-enter bg-white border border-slate-200 rounded-xl p-6 sm:p-10 shadow-xs">
           <div className="flex items-center gap-2 text-[#16A36A] text-sm font-semibold mb-6">
-            <CheckCircle2 className="w-5 h-5" />
-            Token Confirmed
+            <CheckCircle2 className="w-5 h-5" strokeWidth={1.75} />
+            Token Confirmed — Private Tracking Slip Ready
           </div>
 
           <div className="grid md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-8">
               <p className="text-xs font-medium text-[#64748B]">Your Department Token</p>
               <p className="font-mono text-6xl font-bold text-[#123B66] tracking-tight tabular-nums mt-1">
-                {issuedToken.token_number}
+                {issuedResult.token.token_number}
               </p>
               <p className="mt-2 font-display text-xl font-bold text-[#172B4D]">
-                {issuedToken.department_name}
+                {issuedResult.token.department_name}
               </p>
               <p className="text-sm text-[#64748B]">
-                {issuedToken.floor_room}
-                {issuedToken.doctor_name ? ` · ${issuedToken.doctor_name}` : ''}
+                {issuedResult.token.floor_room}
+                {issuedResult.token.doctor_name ? ` · ${issuedResult.token.doctor_name}` : ''}
               </p>
 
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-5 pt-5 border-t border-slate-200 text-sm">
                 <div>
                   <p className="text-xs text-[#64748B]">Now Serving</p>
                   <p className="mt-1 font-mono text-lg font-bold text-[#16A36A] tabular-nums">
-                    {issuedToken.currently_serving ?? 'Ready'}
+                    {issuedResult.token.currently_serving ?? 'Ready'}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Queue Position</p>
                   <p className="mt-1 font-mono text-lg font-bold text-[#123B66] tabular-nums">
-                    #{issuedToken.queue_position ?? 1}
+                    #{issuedResult.token.queue_position ?? 1}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Estimated Wait</p>
                   <p className="mt-1 font-mono text-lg font-bold text-[#1769E0] tabular-nums">
-                    {formatWaitMins(issuedToken.estimated_wait_mins)}
+                    {formatWaitMins(issuedResult.token.estimated_wait_mins)}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Issued At</p>
                   <p className="mt-1 font-mono text-lg font-bold text-[#123B66] tabular-nums">
-                    {formatTime(issuedToken.issued_at)}
+                    {formatTime(issuedResult.token.issued_at)}
                   </p>
                 </div>
               </div>
               <p className="mt-4 text-xs text-[#64748B]">
-                Patient Reference: <span className="font-mono text-[#172B4D]">{issuedToken.patient_reference}</span> · Wait estimates are approximate.
+                Keep this private QR slip to view live updates and send arrival messages — no login required.
               </p>
             </div>
 
             <div className="md:col-span-4 flex flex-col items-center p-5 rounded-xl bg-[#F8FAFC] border border-slate-200">
-              <QRCodeSVG value={trackUrl} size={140} fgColor="#123B66" bgColor="#F8FAFC" />
+              <QRCodeSVG value={trackUrl} size={148} fgColor="#123B66" bgColor="#F8FAFC" />
               <p className="mt-3 text-xs text-[#64748B] text-center">
-                Scan anytime to track queue updates
+                Scan anytime with your phone camera for private live tracking
               </p>
             </div>
           </div>
@@ -410,26 +549,26 @@ export function RegisterTokenView({
                 onClick={() => window.print()}
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#123B66] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4" strokeWidth={1.75} />
                 Print Slip
               </button>
-              {issuedToken.location_code && (
+              {issuedResult.token.location_code && (
                 <button
                   type="button"
-                  onClick={() => onNavigateToLocation(issuedToken.location_code!)}
+                  onClick={() => onNavigateToLocation(issuedResult.token.location_code!)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#1769E0] border border-[#1769E0]/30 bg-[#EAF3FF]/50 rounded-lg hover:bg-[#EAF3FF] cursor-pointer"
                 >
-                  <Navigation className="w-4 h-4" />
+                  <Navigation className="w-4 h-4" strokeWidth={1.75} />
                   Find Room on Map
                 </button>
               )}
             </div>
             <button
               type="button"
-              onClick={() => onTrackToken(issuedToken.token_number)}
+              onClick={() => onTrackWithCredential(issuedResult.tracking_token)}
               className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer"
             >
-              Track Live Queue
+              Track My Token Live →
             </button>
           </div>
         </div>

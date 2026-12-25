@@ -18,6 +18,14 @@ export type LocationCategory =
   | 'Transit'
   | 'Ward';
 
+export interface StorageStatus {
+  mode: 'postgres' | 'demo-memory';
+  persistent: boolean;
+  provider: string;
+  connected: boolean;
+  message: string;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -78,8 +86,8 @@ export interface QueueToken {
   location_code?: string;
   doctor_id?: string | null;
   doctor_name?: string | null;
-  patient_id: string;
-  patient_reference: string;
+  patient_id?: string;
+  patient_reference?: string;
   patient_name?: string;
   patient_age?: number;
   visit_reason?: string;
@@ -127,6 +135,7 @@ export interface QueueSettings {
   grace_period_seconds: number;
   default_extension_minutes: number;
   auto_no_show_enabled: boolean;
+  auto_advance_enabled: boolean;
   demo_mode: boolean;
 }
 
@@ -243,8 +252,9 @@ export interface NavigationEdge {
   from_code: string;
   to_code: string;
   weight: number;
-  floor_number: number;
+  floor_number?: number;
   is_vertical?: boolean;
+  corridor_label?: string;
 }
 
 export interface NavigationStep {
@@ -256,6 +266,8 @@ export interface NavigationStep {
   instruction_en: string;
   instruction_hi: string;
   distance_m: number;
+  corridor_label?: string;
+  is_floor_change?: boolean;
 }
 
 export interface NavigationRouteResult {
@@ -264,7 +276,9 @@ export interface NavigationRouteResult {
   node_path: HospitalLocation[];
   edges: NavigationEdge[];
   steps: NavigationStep[];
+  floors_traversed: number[];
   total_distance_m: number;
   estimated_walk_mins: number;
   floor_changes: number;
+  uses_lift: boolean;
 }

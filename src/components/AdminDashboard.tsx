@@ -25,6 +25,7 @@ import type {
   LocationCategory,
   QueueSettings,
   StaffMember,
+  StorageStatus,
   UserRole,
 } from '../types';
 
@@ -46,6 +47,8 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
   const [locations, setLocations] = useState<HospitalLocation[]>([]);
   const [settings, setSettings] = useState<QueueSettings | null>(null);
   const [audits, setAudits] = useState<AuditLogEntry[]>([]);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Add Department state
@@ -58,7 +61,7 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
   // Add Staff state
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
-  const [staffPass, setStaffPass] = useState('demo123');
+  const [staffPass, setStaffPass] = useState('');
   const [staffRole, setStaffRole] = useState<UserRole>('Doctor');
   const [staffDesig, setStaffDesig] = useState('');
   const [staffDeptId, setStaffDeptId] = useState('dept-gm');
@@ -74,10 +77,12 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
   const [graceSec, setGraceSec] = useState('300');
   const [defaultExt, setDefaultExt] = useState('5');
   const [autoNoShow, setAutoNoShow] = useState(true);
+  const [autoAdvance, setAutoAdvance] = useState(true);
 
   const loadAll = useCallback(async () => {
     try {
-      const [ov, ds, flow, depts, st, locs, cfg, au] = await Promise.all([
+      const [dash, ov, ds, flow, depts, st, locs, cfg, au] = await Promise.all([
+        apiRequest<{ storage: StorageStatus }>('/admin/dashboard'),
         apiRequest<AnalyticsOverview>('/analytics/overview'),
         apiRequest<DepartmentAnalyticsRow[]>('/analytics/departments'),
         apiRequest<{ hourly: HourlyFlowPoint[]; daily: DailyFlowPoint[] }>('/analytics/patient-flow'),
@@ -87,6 +92,7 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
         apiRequest<QueueSettings>('/settings/queue'),
         apiRequest<AuditLogEntry[]>('/admin/audit-logs'),
       ]);
+      setStorageStatus(dash.storage);
       setOverview(ov);
       setDeptStats(ds);
       setHourlyFlow(flow.hourly);
@@ -98,12 +104,15 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
       setGraceSec(String(cfg.grace_period_seconds));
       setDefaultExt(String(cfg.default_extension_minutes));
       setAutoNoShow(cfg.auto_no_show_enabled);
+      setAutoAdvance(Boolean(cfg.auto_advance_enabled));
       setAudits(au);
     } catch (err) {
       setNotice({
         type: 'err',
         text: err instanceof ApiError ? err.message : 'Unable to load admin metrics.',
       });
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -169,6 +178,7 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
       setNotice({ type: 'ok', text: `Staff account created for ${staffName.trim()}.` });
       setStaffName('');
       setStaffEmail('');
+      setStaffPass('');
       setStaffDesig('');
       loadAll();
     } catch (err) {
@@ -222,6 +232,7 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
           grace_period_seconds: Number(graceSec),
           default_extension_minutes: Number(defaultExt),
           auto_no_show_enabled: autoNoShow,
+          auto_advance_enabled: autoAdvance,
         }),
       });
       setNotice({ type: 'ok', text: 'Queue grace timer settings updated.' });
@@ -236,13 +247,15 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs font-semibold text-[#1769E0] mb-1">
-            DEMO DATA — SAMPLE RECORDS
+            {storageStatus?.mode === 'postgres'
+              ? 'POSTGRESQL CONNECTED · PERSISTENT STORAGE'
+              : 'DEMO MODE — LOCAL IN-MEMORY STORE (SAMPLE DATA)'}
           </p>
           <h1 className="font-display text-2xl font-extrabold text-[#123B66]">
             Hospital Admin &amp; Analytics
           </h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Monitor queues, manage departments, staff, facilities, and no-show grace timers.
+            {storageStatus?.message || 'Monitor queues, manage departments, staff, facilities, and no-show grace timers.'}
           </p>
         </div>
         <button
@@ -250,7 +263,7 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
           onClick={loadAll}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           Refresh Data
         </button>
       </div>
@@ -481,7 +494,15 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
                 <option value="Receptionist">Receptionist</option>
                 <option value="Admin">Admin</option>
               </select>
-              <input type="password" required minLength={6} placeholder="Password" value={staffPass} onChange={(e) => setStaffPass(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+              <input
+                type="password"
+                required
+                minLength={12}
+                placeholder="Min 12 characters"
+                value={staffPass}
+                onChange={(e) => setStaffPass(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
             </div>
             {staffRole === 'Doctor' && (
               <select value={staffDeptId} onChange={(e) => setStaffDeptId(e.target.value)} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
@@ -616,6 +637,10 @@ export function AdminDashboard({ onRefreshDepartments }: AdminDashboardProps) {
           <label className="flex items-center gap-2.5 text-sm text-[#172B4D] cursor-pointer">
             <input type="checkbox" checked={autoNoShow} onChange={(e) => setAutoNoShow(e.target.checked)} className="w-4 h-4 accent-[#1769E0]" />
             Automatically mark expired Called tokens as No Show (server-side timer)
+          </label>
+          <label className="flex items-center gap-2.5 text-sm text-[#172B4D] cursor-pointer">
+            <input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.target.checked)} className="w-4 h-4 accent-[#1769E0]" />
+            Automatically call next Waiting patient when a Called token expires
           </label>
           <button type="submit" className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer">
             Save Timer Settings

@@ -34,7 +34,9 @@ export function HomeView({
 }: HomeViewProps) {
   const [qrOpen, setQrOpen] = useState(false);
   const [heroError, setHeroError] = useState(false);
+  const [showAllDepts, setShowAllDepts] = useState(false);
 
+  const visibleDepartments = showAllDepts ? departments : departments.slice(0, 6);
   const featuredDept = departments[0] ?? null;
   const totalWaiting = departments.reduce((sum, d) => sum + (d.waiting_count ?? 0), 0);
   const totalCompleted = departments.reduce((sum, d) => sum + (d.completed_today ?? 0), 0);
@@ -305,7 +307,7 @@ export function HomeView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm">
-                {departments.map((dept) => (
+                {visibleDepartments.map((dept) => (
                   <tr key={dept.id} className="hover:bg-[#EAF3FF]/40 transition-colors">
                     <td className="py-4 px-5">
                       <div className="font-semibold text-[#123B66]">{dept.name}</div>
@@ -340,6 +342,19 @@ export function HomeView({
               </tbody>
             </table>
           </div>
+          {departments.length > 6 && (
+            <div className="px-5 py-3 border-t border-slate-200 bg-[#F8FAFC] text-center">
+              <button
+                type="button"
+                onClick={() => setShowAllDepts((prev) => !prev)}
+                className="text-xs font-semibold text-[#1769E0] hover:text-[#123B66] cursor-pointer"
+              >
+                {showAllDepts
+                  ? 'Show top 6 departments'
+                  : `Show all ${departments.length} departments`}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

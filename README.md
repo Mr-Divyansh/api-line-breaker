@@ -1,146 +1,81 @@
-﻿# API Line Breaker
+# API Line Breaker
 
-### Break the Queue. Not the Patient’s Time.
+### Break the Queue. Not the Patient's Time.
 
-**A Smart Digital Hospital Queue Management System**
-
-Developed by **API Devs**
+**Smart Digital Hospital Queue & Indoor Navigation Management System**  
+Developed by **API Devs** for the OpenVerse '26 Hackathon.
 
 ---
 
-## About the Project
+## Feature Status Summary
 
-API Line Breaker is a proposed digital queue management platform designed to improve patient flow and reduce waiting-related confusion in government hospitals.
+| Area | Status | Notes |
+|---|---|---|
+| No-login patient flow (`Get My Token`) | Implemented | Problem-category icon grid (13 Lucide icons, non-diagnostic notice) → minimal registration → opaque tracking link (`/?track=...`). |
+| Live queue tracking & status history | Implemented | Full details & simulated messaging require the private tracking credential; public token-number lookup returns minimal status only (no PII). |
+| Get Location & indoor navigation map | Implemented (Simulated Map) | `960×560` multi-floor SVG blueprint, corridor-aware EN/HI steps, step-free lift toggle, zoom/pan, Web Speech API voice guidance. Indoor GPS is clearly flagged as approximate only. |
+| Staff portals (Doctor, Reception, Admin) | Implemented | HttpOnly cookie sessions, CSRF checks, role-based & department-scoped API authorization, grace period expiry, auto-advance, and Admin-only timer settings. |
+| Data persistence | Demo Mode / Requires Config | Runs in **DEMO MODE — local in-memory store** when `DATABASE_URL` is unset. PostgreSQL/Supabase adapter (`server/db.ts`) and migrations (`supabase/migrations/001_initial_schema.sql`, `002_rls_policies.sql`) are ready to connect. |
+| Messaging & Emergency Help | Simulated / Informational | In-app messages are simulated (no SMS/WhatsApp). Emergency Help provides explicit confirmation before `tel:112` (no automated ambulance dispatch). |
 
-The platform aims to replace inefficient manual queue processes with digital registration, department-wise token generation, live queue tracking and centralized hospital queue management.
+## Architecture & Stack
 
-Our goal is to make hospital visits more organized, transparent and convenient for patients, doctors and hospital administration.
+- **Frontend**: React 19, Vite, TypeScript, Tailwind CSS v4, Lucide icons, `qrcode.react`, Recharts.
+- **Backend**: Express 5 (`server.ts`) serving `/api/v1/*` plus Vite dev middleware on port `3000` (single-server setup).
+- **Core server modules**:
+  - `server/security.ts` — Salted `scrypt` password hashing, 12-character minimum staff passwords, high-entropy opaque patient tracking credentials (SHA-256 hashed server-side), HttpOnly session cookies, sliding-window rate limiting, CORS allowlist, security headers, CSRF checks.
+  - `server/queueEngine.ts` — Strict state machine (`ALLOWED_TRANSITIONS`), `AsyncMutex` concurrency serialization, extension eligibility checks, grace-period expiry (`No Show`) and safe auto-advance.
+  - `server/navigationEngine.ts` — Multi-floor Dijkstra routing with optional step-free lift routing and corridor-aware English/Hindi instructions.
+  - `server/db.ts` — PostgreSQL/Supabase `pg.Pool` adapter reporting honest storage status (`postgres` vs. `demo-memory`).
+  - `server/store.ts` — Demo-mode seed data (14 OPD departments, 3-floor indoor graph with 24 locations, fictional accounts and queues).
 
-## The Problem
+## Quick Start
 
-Government hospitals commonly face:
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
 
-- Long OPD queues and overcrowding.
-- Time-consuming manual patient registration.
-- Difficulty identifying the correct department.
-- Lack of real-time queue information.
-- Poor coordination between reception staff and departments.
+Open `http://localhost:3000`.
 
-## Our Solution
+### Scripts
 
-API Line Breaker introduces a connected digital system that allows patients and hospital staff to manage the queue more efficiently.
+- `npm run dev` — Start Express + Vite dev server on port 3000.
+- `npm run build` — Build frontend assets with Vite.
+- `npm run lint` — TypeScript check (`tsc --noEmit`).
+- `npm test` — Run automated unit tests (`tsx --test tests/*.test.ts`).
 
-### Core Features
+### Environment Variables
 
-**Patient Module**
-- QR-based patient registration.
-- Staff-assisted walk-in registration.
-- Department selection.
-- Digital token generation.
-- Live queue tracking.
-- Estimated waiting time.
-- Patient dashboard.
+See `.env.example` for all supported variables: `DATABASE_URL`, `DATABASE_SSL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`, `ENABLE_DEMO_ACCOUNTS`, and `DEMO_STAFF_PASSWORD`. Never commit real credentials or `.env` files.
 
-**Doctor & Staff Module**
-- Secure staff login.
-- Department-wise queue monitoring.
-- Call next token.
-- Update consultation status.
-- Reception and registration management.
+### Demo Accounts (Demo Mode Only)
 
-**Hospital Admin Module**
-- Centralized admin dashboard.
-- Patient management.
-- Department management.
-- Doctor and staff management.
-- Live queue monitoring.
-- Reports and operational analytics.
-- Hospital display screen.
-
-## Analytics & Insights
-
-The administration dashboard is planned to provide:
-
-- Total patient registrations.
-- Active queue tokens.
-- Department-wise patient distribution.
-- Average waiting time.
-- Daily patient flow.
-- Completed consultations.
-- Queue performance trends.
-
-Analytics will focus on hospital operations and queue efficiency, not unnecessary personal tracking.
-
-## User Workflow
-
-1. Patient opens the platform or scans a hospital QR code.
-2. Patient registers or receives assistance from reception.
-3. Patient selects the required department.
-4. System generates a department-wise token.
-5. Patient tracks queue progress.
-6. Authorized staff manage the queue.
-7. Hospital administration monitors operational performance.
-
-## Proposed Technology
-
-The final technology stack will be selected and documented before implementation.
-
-The architecture will separate:
-- Frontend
-- Backend
-- Database
-- Authentication and authorization
-- Queue management
-- Analytics
+When `ENABLE_DEMO_ACCOUNTS` is enabled and PostgreSQL is not connected, `/api/v1/public/demo-accounts` exposes fictional preview staff accounts (`admin@hospital.demo`, `dr.mehta@hospital.demo`, `dr.kulkarni@hospital.demo`, `dr.nair@hospital.demo`, `reception@hospital.demo`) using the configured `DEMO_STAFF_PASSWORD` (default demo value shown only inside the Demo Mode login panel).
 
 ## Project Documentation
 
 | Document | Purpose |
 |---|---|
-| [PRD.md](PRD.md) | Product Requirements Document |
-| [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) | Application architecture |
-| [USER_FLOWS.md](docs/USER_FLOWS.md) | User journeys |
-| [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Database structure |
-| [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | Backend API specifications |
-| [SECURITY.md](SECURITY.md) | Security policy and vulnerability reporting |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guidelines |
-| [TESTING.md](docs/TESTING.md) | Testing strategy |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deployment planning |
-| [UI_DESIGN_GUIDELINES.md](docs/UI_DESIGN_GUIDELINES.md) | Design system |
-
-## Development Roadmap
-
-- [ ] Phase 1: Brand identity and homepage.
-- [ ] Phase 2: Patient registration.
-- [ ] Phase 3: Department selection and token generation.
-- [ ] Phase 4: Live queue tracking.
-- [ ] Phase 5: Doctor and reception dashboards.
-- [ ] Phase 6: Admin dashboard and analytics.
-- [ ] Phase 7: Database integration and authentication.
-- [ ] Phase 8: Testing and deployment.
-
-## Important Notice
-
-API Line Breaker is currently in the planning and development stage.
-
-The features described here represent the proposed product scope and should not be considered implemented or deployed functionality.
-
-Any demonstration data must be fictional. Real patient information must be protected through appropriate security and access controls.
+| [PRD.md](PRD.md) | Product scope and status matrix |
+| [SECURITY.md](SECURITY.md) | Implemented safeguards and responsible disclosure |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contributor workflow and checks |
+| [CHANGELOG.md](CHANGELOG.md) | Release and upgrade history |
+| [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) | Runtime architecture |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Relational schema and migration guide |
+| [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | REST API contracts |
+| [docs/USER_FLOWS.md](docs/USER_FLOWS.md) | Patient and staff journeys |
+| [docs/TESTING.md](docs/TESTING.md) | Automated and manual testing |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production deployment checklist |
+| [docs/UI_DESIGN_GUIDELINES.md](docs/UI_DESIGN_GUIDELINES.md) | Brand colors, icons, and accessibility |
 
 ## Brand Identity
 
-**Project:** API Line Breaker
-
-**Team:** API Devs
-
-**Tagline:** Break the Queue. Not the Patient’s Time.
-
-**Primary Color:** `#123B66`
-
-**Secondary Color:** `#1769E0`
-
-**Accent Color:** `#16A36A`
+- **Project:** API Line Breaker — **Team:** API Devs
+- **Tagline:** Break the Queue. Not the Patient's Time.
+- **Colors:** Deep Navy `#123B66`, Medical Blue `#1769E0`, Soft Blue `#EAF3FF`, Calm Green `#16A36A`, Amber `#F59E0B`, Emergency Red `#DC4545`
 
 ---
 
-*Building a smarter and more organized hospital queue experience.*
+*Demo Notice: All sample patients, queues, messages, and floor maps are fictional demonstration data. Not for clinical use.*

@@ -1,8 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, Search, UserPlus } from 'lucide-react';
+import { Check, Copy, RefreshCw, Search, UserPlus } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
 import type { Department, PatientRecord, QueueToken } from '../types';
+
+interface IssuedWalkInSlip {
+  token_number: string;
+  patient_name: string;
+  department_name: string;
+  floor_room: string;
+  tracking_token: string;
+  tracking_path: string;
+}
 
 interface StaffQueueResponse {
   department: Department | null;
@@ -34,6 +44,8 @@ export function ReceptionDashboard({
   const [visitReason, setVisitReason] = useState('');
   const [deptId, setDeptId] = useState(departments[0]?.id || 'dept-gm');
   const [submitting, setSubmitting] = useState(false);
+  const [issuedSlip, setIssuedSlip] = useState<IssuedWalkInSlip | null>(null);
+  const [copiedSlip, setCopiedSlip] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadQueue = useCallback(async () => {
@@ -87,12 +99,20 @@ export function ReceptionDashboard({
           visit_reason: visitReason.trim() || undefined,
         }),
       });
-      const token = await apiRequest<QueueToken>('/queues/tokens', {
+      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>('/queues/tokens', {
         method: 'POST',
         body: JSON.stringify({
           patient_id: patient.id,
           department_id: deptId,
         }),
+      });
+      setIssuedSlip({
+        token_number: token.token_number,
+        patient_name: patient.full_name,
+        department_name: token.department_name,
+        floor_room: token.floor_room,
+        tracking_token: token.tracking_token,
+        tracking_path: token.tracking_path,
       });
       setNotice({
         type: 'ok',
@@ -117,12 +137,20 @@ export function ReceptionDashboard({
   const handleQuickIssue = async (patient: PatientRecord) => {
     setNotice(null);
     try {
-      const token = await apiRequest<QueueToken>('/queues/tokens', {
+      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>('/queues/tokens', {
         method: 'POST',
         body: JSON.stringify({
           patient_id: patient.id,
           department_id: deptId,
         }),
+      });
+      setIssuedSlip({
+        token_number: token.token_number,
+        patient_name: patient.full_name,
+        department_name: token.department_name,
+        floor_room: token.floor_room,
+        tracking_token: token.tracking_token,
+        tracking_path: token.tracking_path,
       });
       setNotice({
         type: 'ok',
@@ -180,6 +208,68 @@ export function ReceptionDashboard({
           }`}
         >
           {notice.text}
+        </div>
+      )}
+
+      {issuedSlip && (
+        <div className="bg-[#EAF3FF]/70 border border-[#1769E0]/25 rounded-xl p-5 flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
+              <QRCodeSVG
+                value={
+                  typeof window !== 'undefined'
+                    ? `${window.location.origin}${issuedSlip.tracking_path}`
+                    : issuedSlip.tracking_path
+                }
+                size={76}
+                fgColor="#123B66"
+                bgColor="#FFFFFF"
+              />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold text-[#1769E0]">PRIVATE PATIENT SLIP</p>
+              <p className="font-mono text-2xl font-bold text-[#123B66] tabular-nums">{issuedSlip.token_number}</p>
+              <p className="text-xs text-[#64748B]">
+                {issuedSlip.patient_name} · {issuedSlip.department_name} ({issuedSlip.floor_room})
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const url =
+                  typeof window !== 'undefined'
+                    ? `${window.location.origin}${issuedSlip.tracking_path}`
+                    : issuedSlip.tracking_path;
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setCopiedSlip(true);
+                  setTimeout(() => setCopiedSlip(false), 2000);
+                } catch {
+                  // ignore clipboard restriction
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              {copiedSlip ? <Check className="w-3.5 h-3.5 text-[#16A36A]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedSlip ? 'Link Copied' : 'Copy Private Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#123B66] rounded-lg hover:bg-[#1769E0] cursor-pointer"
+            >
+              Print Slip
+            </button>
+            <button
+              type="button"
+              onClick={() => setIssuedSlip(null)}
+              className="px-2.5 py-2 text-xs text-[#64748B] hover:text-[#123B66] cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 

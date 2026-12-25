@@ -2,62 +2,32 @@
 
 ## API Line Breaker
 
-We take the security of API Line Breaker seriously, especially because the proposed system may handle sensitive hospital and patient-related information.
+API Line Breaker handles hospital queue workflows and basic visit information. This policy documents the protections currently implemented in the codebase, requirements for production deployment, and how to report issues responsibly.
 
-## Supported Versions
+## Implemented Protections
 
-During the initial development stage, security updates will be applied to the active development version.
+- **Anonymous patient privacy**: Patients never need to create accounts or sign in. Full tracking details, event history, and simulated messages require a high-entropy opaque tracking credential (`tracking_token`, stored only as a SHA-256 hash server-side). Public token-number lookup (`/api/v1/public/status/:tokenNumber`) exposes minimal queue status only with no personal details or message history.
+- **Staff session management**: Staff authentication uses `HttpOnly` session cookies (`SameSite=None; Secure; Partitioned` over HTTPS, `SameSite=Lax` on local HTTP) rather than `localStorage`. State-changing cookie-authenticated requests are checked for same-origin / custom-header consistency.
+- **Password handling**: Staff passwords require a minimum of 12 characters and are hashed with salted `scrypt` and constant-time comparison (`timingSafeEqual`).
+- **Role-based & department-scoped access**: Server endpoints enforce roles (`Admin`, `Doctor`, `Receptionist`). Doctors are restricted to their assigned department; global queue timer settings (`PATCH /api/v1/settings/queue`) are restricted to `Admin` only.
+- **Rate limiting & safe errors**: Sliding-window rate limiting protects login, public registration, token tracking, and messaging endpoints. A global error handler prevents internal stack traces from reaching clients.
+- **Headers & CORS**: Explicit origin allowlist (`ALLOWED_ORIGINS` plus same-origin) with `Access-Control-Allow-Credentials`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
 
-| Version | Security Support |
-|---|---|
-| Development / 0.x | Active development |
+## Requirements Before Real Hospital Deployment
+
+- Connect a managed PostgreSQL/Supabase instance (`DATABASE_URL`), apply `supabase/migrations/001_initial_schema.sql` and `002_rls_policies.sql`, and disable demo accounts (`ENABLE_DEMO_ACCOUNTS=false`).
+- Configure HTTPS termination, explicit `ALLOWED_ORIGINS`, and strong unique secrets in environment variables.
+- Replace in-memory rate limiting with a shared store (e.g., Redis) when running multiple server instances.
+- Complete legal, clinical, and data-protection review prior to storing real patient records.
 
 ## Reporting a Vulnerability
 
-If you discover a potential security vulnerability:
+1. Do not publicly disclose the issue before review.
+2. Do not access, alter, or expose real patient information.
+3. Share clear, minimal reproduction steps privately with the maintainers.
 
-1. Do not publicly disclose the vulnerability before it has been reviewed.
-2. Do not access, modify, or expose real patient information.
-3. Share a clear description of the issue with the project maintainers through a privately agreed communication channel.
-4. Include reproduction steps only when they can be shared safely.
-5. Allow the maintainers reasonable time to investigate and address the issue.
+**Security contact:** Add an official project security email before publishing publicly.
 
-**Security contact:** [Add an official project security email before publishing]
+## Sensitive Information Rules
 
-## Security Guidelines
-
-The project aims to follow these practices:
-
-- Secure authentication and authorization.
-- Role-based access control.
-- Server-side validation of user input.
-- Secure handling of sessions and tokens.
-- Protection against common web application vulnerabilities.
-- HTTPS for production communication.
-- Secure storage of credentials and secrets.
-- Restricted access to sensitive patient information.
-- Audit logging for important administrative actions.
-- Regular dependency and security reviews.
-
-## Sensitive Information
-
-Never commit the following to this repository:
-
-- Passwords or API keys.
-- Database credentials.
-- Private authentication tokens.
-- Real patient records.
-- Medical reports or personal health information.
-- Production environment configuration files.
-
-Use environment variables and example configuration files instead.
-
-## Responsible Disclosure
-
-We appreciate responsible security research that helps make API Line Breaker safer.
-
-This policy applies to the project repository and its authorized development environments. Do not test against real hospital systems or data without explicit authorization.
-
----
-
-*This document describes the intended security policy. It does not claim that all listed security controls have already been implemented.*  
+Never commit passwords, API keys, database connection strings, private tokens, real patient records, or `.env` files. Use `.env.example` for template keys only.

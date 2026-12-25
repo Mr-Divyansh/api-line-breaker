@@ -1,118 +1,31 @@
 # Testing Strategy
 
-## API Line Breaker
+## Automated Unit Tests
 
-## 1. Purpose
+Run all automated tests with Node's built-in test runner via `tsx`:
 
-This document describes how the application should be tested during development.
+```bash
+npm test
+```
 
-## 2. Testing Levels
+Test suites in `/tests/`:
+- `tests/queueEngine.test.ts` — Valid/invalid status transitions, `canExtendStatus` eligibility, Emergency priority ordering, grace expiry (`No Show`) + single auto-advance without duplicate calls, and `AsyncMutex` concurrency serialization.
+- `tests/security.test.ts` — Salted `scrypt` password hashing, 12-character minimum password policy, high-entropy opaque tracking credentials and SHA-256 verification, cookie parsing, sliding-window rate limiting, and CSRF origin/header validation.
+- `tests/navigationEngine.test.ts` — Multi-floor Dijkstra routing, step-free lift accessibility filtering, corridor-aware EN/HI steps, unknown/unreachable error codes, and full connectivity from Main Entrance (`ENT-01`) to every seeded location.
 
-### Unit Testing
+## Type-Check & Build
 
-Test individual functions and business rules.
+```bash
+npm run lint    # tsc --noEmit
+npm run build   # Vite production bundle
+```
 
-Examples:
+## Live Smoke Checks
 
-- Token number generation.
-- Queue status validation.
-- Input validation.
-- Permission checks.
-- Analytics calculations.
-
-### Integration Testing
-
-Test interactions between system components.
-
-Examples:
-
-- Frontend to backend communication.
-- Backend to database operations.
-- Authentication and authorization.
-- Queue updates and status history.
-
-### End-to-End Testing
-
-Test complete user journeys.
-
-Examples:
-
-- Patient registration.
-- Department selection.
-- Token generation.
-- Live queue tracking.
-- Staff queue management.
-- Admin dashboard access.
-
-### Security Testing
-
-Review:
-
-- Authentication.
-- Authorization.
-- Input validation.
-- Session security.
-- Sensitive data exposure.
-- Dependency vulnerabilities.
-- Access control failures.
-
-Testing must only take place in authorized environments.
-
-## 3. Core Test Scenarios
-
-| ID | Test Scenario | Expected Result |
-|---|---|---|
-| T01 | Valid patient registration | Registration succeeds |
-| T02 | Invalid registration data | Validation error appears |
-| T03 | Department selection | Correct department is selected |
-| T04 | Token generation | Unique token is generated |
-| T05 | Duplicate token request | Duplicate allocation is prevented |
-| T06 | Unauthorized queue update | Request is rejected |
-| T07 | Valid queue status update | Status is updated |
-| T08 | Patient views token | Permitted token information appears |
-| T09 | Admin views analytics | Authorized statistics appear |
-| T10 | Network interruption | Clear error and recovery behavior |
-
-## 4. Test Data
-
-- Use fictional patient information.
-- Do not use real medical records in test environments.
-- Keep development and production data separate.
-- Avoid storing sensitive information in test logs.
-
-## 5. Performance Testing
-
-Evaluate:
-
-- API response times.
-- Concurrent token requests.
-- Queue update performance.
-- Dashboard loading.
-- Database query efficiency.
-- Display screen refresh behavior.
-
-## 6. Acceptance Criteria
-
-A feature should be marked complete only when:
-
-- Its expected behavior works.
-- Relevant tests pass.
-- Authorization is verified.
-- Errors are handled.
-- Documentation is updated.
-- No known critical issue remains unresolved.
-
-## 7. Test Reporting
-
-Record:
-
-- Test date.
-- Application version.
-- Environment.
-- Test scenario.
-- Result.
-- Known issues.
-
----
-
-*This document defines a testing plan, not a claim that these tests have already passed.*
+After starting the server, verify:
+1. `GET /api/v1/health` returns honest `demo_mode` and `storage` metadata.
+2. `POST /api/v1/public/register-token` issues a token + opaque `tracking_token` without login.
+3. `GET /api/v1/public/status/:tokenNumber` returns zero PII / history / messages.
+4. Protected endpoints (`/api/v1/staff/queues`, `/api/v1/admin/dashboard`) reject unauthenticated requests with `401`.
+5. `PATCH /api/v1/settings/queue` rejects Doctors with `403` and succeeds for Admins.
+6. `GET /api/v1/navigation/route?from=ENT-01&to=RAD-02&accessible=true` returns a lift-accessible multi-floor route.
