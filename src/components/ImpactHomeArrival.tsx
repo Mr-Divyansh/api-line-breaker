@@ -1,23 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import uploadedOmniTopdown from '../assets/images/uploaded_omni_topdown.png';
-import cozyPatientHome from '../assets/images/cozy_patient_home_1798210868039.jpg';
+import modernPatientResidence from '../assets/images/modern_patient_residence_1798230605466.jpg';
 
 /**
  * Final destination strip at the bottom of `#impact` (directly above the
  * Final CTA & Footer). Completes the home-page ambulance story:
  *
- * - Road enters softly from the left edge with a gentle sweeping curve.
- * - As the user scrolls down through `#impact`, the ambulance smoothly glides
- *   across the lane and gently comes to a calm stop right outside the glowing
- *   doorway of the patient's cozy 3D home.
- * - Scrolling back UP smoothly rotates the ambulance 180° and drives it back
- *   toward the left side.
- * - Strictly non-interactive (`pointer-events-none select-none`) and responsive
- *   across desktop and mobile viewports.
+ * - Crisp solid asphalt road enters cleanly from the far-left edge (no fog/fade).
+ * - Clean, tree-free highway with subtle concrete curbs and dashed centerline.
+ * - As the user scrolls down through `#impact`, the ambulance glides smoothly
+ *   left -> right and parks gently right outside the modern villa's stone steps
+ *   with zero overlap or dark shadows crossing the house.
+ * - Scrolling back UP smoothly rotates the ambulance 180° and drives back left.
  */
-
-const ROAD_D =
-  'M -24 128 C 180 128, 290 104, 480 104 C 660 104, 760 122, 920 122 L 990 122';
 
 function shortestAngleDelta(fromDeg: number, toDeg: number): number {
   let diff = ((toDeg - fromDeg + 540) % 360) - 180;
@@ -25,10 +20,52 @@ function shortestAngleDelta(fromDeg: number, toDeg: number): number {
   return diff;
 }
 
+function buildArrivalGeometry(w: number, h: number) {
+  const isMobile = w < 640;
+  const isTablet = w >= 640 && w < 1024;
+  const houseW = isMobile ? 168 : isTablet ? 236 : 292;
+  const rightPad = isMobile ? 10 : isTablet ? 24 : Math.max(48, Math.round(w * 0.06));
+  const houseRight = rightPad;
+  // Road terminates cleanly right beside the front walkway edge of the villa
+  const roadEndX = Math.max(120, w - houseRight - houseW + (isMobile ? 4 : 8));
+  const laneY = Math.round(h - (isMobile ? 42 : 52));
+  const midY = Math.round(laneY - (isMobile ? 14 : 22));
+
+  const pathD = [
+    `M -40 ${laneY}`,
+    `C ${Math.round(roadEndX * 0.24)} ${laneY}, ${Math.round(roadEndX * 0.34)} ${midY}, ${Math.round(roadEndX * 0.56)} ${midY}`,
+    `C ${Math.round(roadEndX * 0.76)} ${midY}, ${Math.round(roadEndX * 0.86)} ${laneY}, ${roadEndX} ${laneY}`,
+  ].join(' ');
+
+  return { houseW, houseRight, roadEndX, laneY, pathD, isMobile };
+}
+
 export function ImpactHomeArrival() {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const routeRef = useRef<SVGPathElement | null>(null);
   const ambRef = useRef<SVGGElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 1280, h: 218 });
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = Math.max(320, Math.round(el.clientWidth || 1280));
+      const h = w < 640 ? 156 : w < 1024 ? 192 : 224;
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure, { passive: true });
+    return () => window.removeEventListener('resize', measure);
+  }, []);
 
   useEffect(() => {
     const wrapEl = wrapRef.current;
@@ -41,7 +78,11 @@ export function ImpactHomeArrival() {
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const totalLen = routeEl.getTotalLength();
-    const parkedDist = totalLen * 0.905; // Gently parked outside the stone walkway of the house
+    if (!totalLen || totalLen < 20) return;
+
+    // Stop cleanly right outside the stone courtyard steps without overlapping the villa
+    const parkedOffset = size.w < 640 ? 34 : 46;
+    const parkedDist = Math.max(0, totalLen - parkedOffset);
 
     const samplePose = (dist: number) => {
       const clamped = Math.max(0, Math.min(totalLen, dist));
@@ -60,15 +101,13 @@ export function ImpactHomeArrival() {
       const rect = wrapEl.getBoundingClientRect();
       const vh = window.innerHeight || 800;
 
-      // Begins entering gently from the left as the arrival strip approaches the viewport,
-      // and glides to a smooth parked stop right as the user settles near the bottom of `#impact`.
       const startTop = vh * 1.02;
-      const endTop = vh * 0.42;
+      const endTop = vh * 0.44;
       const raw = (startTop - rect.top) / Math.max(1, startTop - endTop);
       const progress = Math.max(0, Math.min(1, raw));
 
-      // Gentle deceleration curve near the house doorway so the stop feels natural & human
-      const eased = 1 - Math.pow(1 - progress, 2.2);
+      // Gentle deceleration curve as the ambulance arrives outside the house entrance
+      const eased = 1 - Math.pow(1 - progress, 2.15);
       return eased * parkedDist;
     };
 
@@ -91,7 +130,7 @@ export function ImpactHomeArrival() {
     const step = (ts: number) => {
       if (prefersReduced) {
         currentDist = parkedDist;
-        currentAngle = 90;
+        currentAngle = samplePose(parkedDist).forwardAngle;
         applyTransform(currentDist, currentAngle);
         rafId = null;
         lastTs = null;
@@ -102,8 +141,8 @@ export function ImpactHomeArrival() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      const posAlpha = 1 - Math.exp(-9.0 * dtSec);
-      const rotAlpha = 1 - Math.exp(-8.5 * dtSec);
+      const posAlpha = 1 - Math.exp(-11.0 * dtSec);
+      const rotAlpha = 1 - Math.exp(-9.0 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -164,13 +203,21 @@ export function ImpactHomeArrival() {
       window.removeEventListener('resize', onResize);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [size]);
+
+  const { houseW, houseRight, roadEndX, laneY, pathD, isMobile } = buildArrivalGeometry(
+    size.w,
+    size.h,
+  );
+  const curbWidth = isMobile ? 38 : 48;
+  const asphaltWidth = isMobile ? 30 : 38;
+  const ambScale = isMobile ? 0.86 : 1;
 
   return (
     <div
       ref={wrapRef}
       aria-hidden="true"
-      className="relative mt-14 lg:mt-20 pt-2 select-none pointer-events-none overflow-hidden"
+      className="relative mt-14 lg:mt-20 pt-6 bg-white border-t border-slate-200/70 select-none pointer-events-none overflow-hidden"
     >
       {/* Subtle quiet story note connecting Hospital -> Home */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 mb-2 text-[12px] font-medium text-[#64748B]">
@@ -183,148 +230,116 @@ export function ImpactHomeArrival() {
         </span>
       </div>
 
-      {/* Scenic arrival lane leading right up to the patient's cozy 3D home */}
-      <div className="relative max-w-[1440px] mx-auto h-[155px] sm:h-[185px] lg:h-[210px]">
+      {/* Distortion-free full-width arrival stage: solid road from left edge straight to modern villa */}
+      <div
+        ref={stageRef}
+        className="relative w-full h-[156px] sm:h-[192px] lg:h-[224px] bg-white"
+      >
         <svg
-          viewBox="0 0 1200 185"
-          preserveAspectRatio="xMidYMax slice"
+          viewBox={`0 0 ${size.w} ${size.h}`}
           className="block w-full h-full"
-          style={{
-            maskImage:
-              'linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 6%, rgba(0,0,0,1) 96%, rgba(0,0,0,0) 100%)',
-            WebkitMaskImage:
-              'linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 6%, rgba(0,0,0,1) 96%, rgba(0,0,0,0) 100%)',
-          }}
         >
           <defs>
             <linearGradient id="homeRoadAsphalt" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#1E2532" />
-              <stop offset="50%" stopColor="#2A3342" />
-              <stop offset="100%" stopColor="#222A38" />
+              <stop offset="0%" stopColor="#1D2430" />
+              <stop offset="55%" stopColor="#262F3E" />
+              <stop offset="100%" stopColor="#212936" />
             </linearGradient>
-            <radialGradient id="homeTreeGrad" cx="35%" cy="30%" r="72%">
-              <stop offset="0%" stopColor="#8DE043" />
-              <stop offset="65%" stopColor="#3B871E" />
-              <stop offset="100%" stopColor="#1D4A0F" />
-            </radialGradient>
             <radialGradient id="homeBeamGrad" cx="50%" cy="100%" r="85%">
               <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.54" />
-              <stop offset="55%" stopColor="#FFE599" stopOpacity="0.18" />
+              <stop offset="55%" stopColor="#FFE599" stopOpacity="0.16" />
               <stop offset="100%" stopColor="#FFE599" stopOpacity="0" />
             </radialGradient>
-            <radialGradient id="homeArrivalHalo" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#FFD27D" stopOpacity="0.48" />
-              <stop offset="65%" stopColor="#FF9E1F" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#FF9E1F" stopOpacity="0" />
-            </radialGradient>
             <filter id="homeAmbShadow" x="-45%" y="-45%" width="190%" height="190%">
-              <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#040812" floodOpacity="0.45" />
+              <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#040812" floodOpacity="0.46" />
             </filter>
           </defs>
 
-          {/* Warm sunlit welcome halo near the house entrance */}
-          <ellipse cx="980" cy="122" rx="70" ry="30" fill="url(#homeArrivalHalo)" />
-
-          {/* Soft shoulder lawn verge */}
+          {/* Subtle clean curb apron beneath road ending flush before the house */}
           <path
-            d={ROAD_D}
+            d={pathD}
             fill="none"
             stroke="#CBD5E1"
-            strokeOpacity="0.45"
-            strokeWidth="74"
-            strokeLinecap="round"
+            strokeWidth={curbWidth + 4}
+            strokeLinecap="butt"
           />
 
-          {/* Road shadow */}
+          {/* Crisp light concrete curb */}
           <path
-            d={ROAD_D}
+            d={pathD}
             fill="none"
-            stroke="#0F172A"
-            strokeOpacity="0.12"
-            strokeWidth="52"
-            strokeLinecap="round"
+            stroke="#E5EBF3"
+            strokeWidth={curbWidth}
+            strokeLinecap="butt"
           />
 
-          {/* Concrete curb */}
+          {/* Crisp dark asphalt highway lane */}
           <path
-            d={ROAD_D}
-            fill="none"
-            stroke="#E2E8F0"
-            strokeWidth="44"
-            strokeLinecap="round"
-          />
-
-          {/* Crisp asphalt lane */}
-          <path
-            d={ROAD_D}
+            d={pathD}
             fill="none"
             stroke="url(#homeRoadAsphalt)"
-            strokeWidth="36"
-            strokeLinecap="round"
+            strokeWidth={asphaltWidth}
+            strokeLinecap="butt"
           />
 
-          {/* Dashed center lane divider */}
+          {/* Crisp dashed lane divider */}
           <path
-            d={ROAD_D}
+            d={pathD}
             fill="none"
             stroke="#FFFFFF"
             strokeOpacity="0.72"
-            strokeWidth="2.2"
-            strokeDasharray="11 13"
+            strokeWidth="2.1"
+            strokeDasharray="12 14"
             strokeLinecap="round"
           />
 
-          {/* Gentle rounded roadside trees along the driveway */}
-          {[
-            { x: 165, y: 74, r: 14 },
-            { x: 320, y: 58, r: 12 },
-            { x: 520, y: 56, r: 15 },
-            { x: 690, y: 66, r: 13 },
-            { x: 830, y: 74, r: 14 },
-            { x: 255, y: 162, r: 13 },
-            { x: 610, y: 160, r: 12 },
-          ].map((t, i) => (
-            <g key={i} opacity="0.9">
-              <circle cx={t.x + 2} cy={t.y + 3} r={t.r} fill="#0F172A" fillOpacity="0.14" />
-              <circle cx={t.x} cy={t.y} r={t.r} fill="url(#homeTreeGrad)" />
-              <circle cx={t.x - t.r * 0.25} cy={t.y - t.r * 0.25} r={t.r * 0.35} fill="#B8F272" fillOpacity="0.22" />
-            </g>
-          ))}
+          {/* Clean driveway entrance stop strip meeting the villa walkway */}
+          <rect
+            x={roadEndX - 10}
+            y={laneY - asphaltWidth / 2}
+            width="10"
+            height={asphaltWidth}
+            fill="#E5EBF3"
+            fillOpacity="0.88"
+          />
 
           {/* Geometry-only centerline sampled by JS */}
-          <path ref={routeRef} d={ROAD_D} fill="none" stroke="none" />
+          <path ref={routeRef} d={pathD} fill="none" stroke="none" />
 
-          {/* Ambulance gliding smoothly left -> right and parking outside home */}
+          {/* Ambulance gliding cleanly straight from far left edge to outside the villa */}
           <g ref={ambRef} filter="url(#homeAmbShadow)">
-            <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#homeBeamGrad)" />
-            <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#homeBeamGrad)" />
-            <circle cx="-6" cy="-5" r="7.5" fill="#F52235" fillOpacity="0.32" />
-            <circle cx="6" cy="-5" r="7.5" fill="#1677F2" fillOpacity="0.32" />
-            <image
-              href={uploadedOmniTopdown}
-              x="-16"
-              y="-26"
-              width="32"
-              height="52"
-              preserveAspectRatio="xMidYMid meet"
-            />
+            <g transform={`scale(${ambScale})`}>
+              <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#homeBeamGrad)" />
+              <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#homeBeamGrad)" />
+              <circle cx="-6" cy="-5" r="7.5" fill="#F52235" fillOpacity="0.32" />
+              <circle cx="6" cy="-5" r="7.5" fill="#1677F2" fillOpacity="0.32" />
+              <image
+                href={uploadedOmniTopdown}
+                x="-16"
+                y="-26"
+                width="32"
+                height="52"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </g>
           </g>
         </svg>
 
-        {/* Cozy 3D isometric patient home seamlessly blended into the #F4F7FC sky-gray section */}
-        <div className="absolute right-[2%] sm:right-[4%] lg:right-[6%] bottom-0 w-[170px] sm:w-[220px] lg:w-[260px] pointer-events-none select-none">
+        {/* Clean architectural 3D isometric modern residence sitting seamlessly on pure white beside the road end */}
+        <div
+          className="absolute bottom-0 pointer-events-none select-none z-10"
+          style={{
+            right: `${houseRight}px`,
+            width: `${houseW}px`,
+          }}
+        >
           <img
-            src={cozyPatientHome}
-            alt="Cozy patient home with glowing warm doorway"
+            src={modernPatientResidence}
+            alt="Modern patient home with warm glowing windows"
             loading="lazy"
             decoding="async"
-            className="block w-full h-auto mix-blend-multiply"
-            style={{
-              maskImage:
-                'radial-gradient(ellipse 84% 84% at 50% 52%, rgba(0,0,0,1) 62%, rgba(0,0,0,0) 100%)',
-              WebkitMaskImage:
-                'radial-gradient(ellipse 84% 84% at 50% 52%, rgba(0,0,0,1) 62%, rgba(0,0,0,0) 100%)',
-            }}
+            referrerPolicy="no-referrer"
+            className="block w-full h-auto"
           />
         </div>
       </div>

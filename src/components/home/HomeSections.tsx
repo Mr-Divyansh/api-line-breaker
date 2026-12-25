@@ -178,9 +178,54 @@ export function HomeSections({
     return () => observer.disconnect();
   }, []);
 
-  const previewDepts = departments.slice(0, 4);
-  const activePreviewDept = previewDepts[selectedPreviewDeptIdx] ?? departments[0] ?? null;
-  const featuredSolutionDept = departments[0] ?? null;
+  const fallbackPreviewDepts: Department[] = [
+    {
+      id: 'demo-general',
+      hospital_id: 'demo-hospital',
+      name: 'General Medicine',
+      code: 'GEN',
+      floor_room: 'Ground Floor · Room 102',
+      description: 'General OPD consultations and primary care.',
+      avg_consultation_mins: 6,
+      is_active: true,
+      currently_serving: 'A-014',
+      next_token: 'A-015',
+      waiting_count: 6,
+      estimated_wait_mins: 12,
+    },
+    {
+      id: 'demo-ortho',
+      hospital_id: 'demo-hospital',
+      name: 'Orthopaedics',
+      code: 'ORT',
+      floor_room: 'First Floor · Room 204',
+      description: 'Bone, joint, and injury consultations.',
+      avg_consultation_mins: 8,
+      is_active: true,
+      currently_serving: 'B-008',
+      next_token: 'B-009',
+      waiting_count: 5,
+      estimated_wait_mins: 20,
+    },
+    {
+      id: 'demo-cardio',
+      hospital_id: 'demo-hospital',
+      name: 'Cardiology',
+      code: 'CRD',
+      floor_room: 'Second Floor · Room 301',
+      description: 'Heart care and diagnostic consultations.',
+      avg_consultation_mins: 10,
+      is_active: true,
+      currently_serving: 'CD-003',
+      next_token: 'CD-004',
+      waiting_count: 4,
+      estimated_wait_mins: 26,
+    },
+  ];
+
+  const previewDepts = (departments.length > 0 ? departments : fallbackPreviewDepts).slice(0, 4);
+  const activePreviewDept = previewDepts[selectedPreviewDeptIdx] ?? previewDepts[0] ?? null;
+  const featuredSolutionDept = departments[0] ?? fallbackPreviewDepts[0];
 
   return (
     <>
@@ -512,24 +557,35 @@ export function HomeSections({
       {/* ================================================================
           SECTION 5 — KEY FEATURES (VARIED EDITORIAL / BENTO LAYOUT)
           ================================================================ */}
-      <section id="features" className="relative overflow-hidden bg-[#F4F7FC] py-20 lg:py-24 border-b border-slate-200/70">
-        {/* Sweeping right->left turning road (z-[1] behind cards) + click-through ambulance (z-[15] visible) */}
+      <section id="features" className="relative overflow-hidden bg-[#F4F7FC] pt-16 pb-20 lg:pt-20 lg:pb-24 border-b border-slate-200/70">
+        {/* Instant dark-navy paint behind the desktop header so white text never flashes before SVG measures exact height */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block absolute top-0 inset-x-0 h-[270px] bg-[#0B162C] pointer-events-none z-0"
+        />
+
+        {/* Sweeping right->left turning road + ambulance rendered strictly on z-[1] behind white text & cards */}
         <FeaturesCrossRoadAmbulance />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal className="max-w-3xl">
-            <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-              Core Capabilities
-            </p>
-            <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-              Everything You Need. One Smarter System.
-            </h2>
-            <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65] max-w-2xl">
-              From registration to queue tracking, every step is designed to make hospital visits calmer and more organized.
-            </p>
-          </Reveal>
+          <div data-features-header>
+            <Reveal className="max-w-4xl">
+              <p className="text-[13px] font-semibold tracking-[0.04em] text-[#1D4ED8] lg:text-[#7CC4FF] lg:drop-shadow-[0_1px_6px_rgba(7,16,32,0.9)]">
+                Core Capabilities
+              </p>
+              <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] lg:text-white text-balance lg:drop-shadow-[0_2px_10px_rgba(7,16,32,0.85)]">
+                Everything You Need. One Smarter System.
+              </h2>
+              <p
+                data-features-subtitle
+                className="mt-4 text-[15px] sm:text-[17px] text-[#475569] lg:text-white lg:font-medium leading-[1.65] max-w-2xl lg:drop-shadow-[0_2px_10px_rgba(4,8,18,0.98)]"
+              >
+                From registration to queue tracking, every step is designed to make hospital visits calmer and more organized.
+              </p>
+            </Reveal>
+          </div>
 
-          <div className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div data-features-grid className="mt-12 lg:mt-20 grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* 01. QR-Based Registration — Wide Photographic Card */}
             <Reveal className="lg:col-span-7">
               <div className="h-full bg-white border border-slate-200 rounded-2xl overflow-hidden grid sm:grid-cols-12 transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
@@ -659,7 +715,7 @@ export function HomeSections({
                   <button
                     type="button"
                     onClick={() =>
-                      activePreviewDept
+                      activePreviewDept && !activePreviewDept.id.startsWith('demo-')
                         ? onSelectDeptForRegister(activePreviewDept.id)
                         : onNavigate('track')
                     }
