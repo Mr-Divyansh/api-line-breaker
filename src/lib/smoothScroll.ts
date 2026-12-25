@@ -33,11 +33,11 @@ function attachCancelListeners() {
   cancelListenersAttached = true;
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function easeInOutQuart(t: number): number {
+  return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
 }
 
-export function smoothScrollToY(targetY: number, durationMs = 680) {
+export function smoothScrollToY(targetY: number, durationMs = 820) {
   if (typeof window === 'undefined') return;
 
   stopActiveScroll();
@@ -57,10 +57,10 @@ export function smoothScrollToY(targetY: number, durationMs = 680) {
     return;
   }
 
-  // Scale duration gently by distance so short hops stay snappy and long glides stay fluid
+  // Scale duration gently by distance so short hops feel balanced and long glides stay silky
   const scaledDuration = Math.min(
     durationMs,
-    Math.max(320, Math.round(Math.abs(distance) * 0.45)),
+    Math.max(420, Math.round(Math.abs(distance) * 0.55)),
   );
   const startTime = performance.now();
   attachCancelListeners();
@@ -68,7 +68,7 @@ export function smoothScrollToY(targetY: number, durationMs = 680) {
   const tick = (now: number) => {
     const elapsed = now - startTime;
     const progress = Math.min(1, elapsed / scaledDuration);
-    const eased = easeInOutCubic(progress);
+    const eased = easeInOutQuart(progress);
     window.scrollTo(0, Math.round(startY + distance * eased));
 
     if (progress < 1) {

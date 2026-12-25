@@ -99,7 +99,7 @@ export function HomeView({
               loading="eager"
               decoding="async"
               onError={() => setHeroError(true)}
-              className="block w-full h-full object-cover object-[28%_46%]"
+              className="block w-full h-full object-cover object-[34%_46%]"
             />
           </div>
         )}
@@ -126,13 +126,13 @@ export function HomeView({
 
           {/* Tapered orange curved accent placed UNDER the navy edge so zero seam or white gap can ever appear */}
           <path
-            d="M 0 0 L 792 0 C 700 112, 672 226, 696 356 C 722 468, 794 555, 892 620 L 0 620 Z"
+            d="M 0 0 L 892 0 C 804 112, 778 226, 804 356 C 830 468, 902 555, 998 620 L 0 620 Z"
             fill="url(#albHeroOrangeArc)"
           />
 
           {/* Main deep navy left panel overlapping the orange band cleanly, creating one continuous flush border */}
           <path
-            d="M 0 0 L 774 0 C 684 112, 658 226, 684 356 C 710 468, 784 555, 882 620 L 0 620 Z"
+            d="M 0 0 L 874 0 C 788 112, 762 226, 788 356 C 814 468, 888 555, 984 620 L 0 620 Z"
             fill="url(#albHeroNavy)"
           />
 
@@ -161,12 +161,15 @@ export function HomeView({
           aria-hidden="true"
           className="alb-float-slow absolute -left-24 top-1/4 w-[380px] h-[380px] rounded-full bg-[#1677F2]/16 blur-3xl pointer-events-none z-[3]"
         />
+        {/* Quiet bottom-left radial dot accent below the curved road */}
         <div
           aria-hidden="true"
-          className="absolute left-4 top-24 w-24 h-28 opacity-25 pointer-events-none hidden sm:block z-[3]"
+          className="absolute left-0 bottom-0 w-40 h-56 opacity-20 pointer-events-none hidden lg:block z-[3]"
           style={{
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.72) 1.35px, transparent 1.35px)',
+            backgroundImage: 'radial-gradient(rgba(147,197,253,0.75) 1.35px, transparent 1.35px)',
             backgroundSize: '14px 14px',
+            maskImage: 'radial-gradient(ellipse at 20% 85%, black 15%, transparent 75%)',
+            WebkitMaskImage: 'radial-gradient(ellipse at 20% 85%, black 15%, transparent 75%)',
           }}
         />
         <div
@@ -183,11 +186,11 @@ export function HomeView({
 
         {/* Hero Main Content */}
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 sm:pt-36 lg:pt-[122px] pb-7 sm:pb-9 lg:pb-8">
-          <div className="pl-9 sm:pl-16 lg:pl-20 xl:pl-[84px] lg:w-[50%] xl:w-[49%] 2xl:w-[47%]">
-            {/* Left Column (45–48%): Copy, CTAs & Emergency Card */}
+          <div className="sm:pl-[86px] md:pl-[134px] lg:pl-[214px] xl:pl-[246px] 2xl:pl-[228px] lg:max-w-[675px] xl:max-w-[735px] 2xl:max-w-[760px]">
+            {/* Left Column: Copy, CTAs & Emergency Card */}
             <div className="relative z-10">
               {/* Introductory Pill + Subtle Cyan ECG Accent */}
-              <div className="flex flex-wrap items-center gap-3 mb-4 lg:mb-5">
+              <div className="alb-hero-pop flex flex-wrap items-center gap-3 mb-4 lg:mb-5">
                 <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#102B56]/90 backdrop-blur-md border border-white/15 text-[11px] font-bold tracking-[0.09em] text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.22)]">
                   <span className="w-2 h-2 rounded-full bg-[#22D3EE] shadow-[0_0_8px_#22D3EE]" />
                   SMART HOSPITAL QUEUE MANAGEMENT
@@ -211,7 +214,10 @@ export function HomeView({
               </div>
 
               {/* Hero Headline */}
-              <h1 className="font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[48px] 2xl:text-[54px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white">
+              <h1
+                className="alb-hero-rise font-display text-[36px] sm:text-5xl lg:text-[40px] xl:text-[46px] 2xl:text-[52px] font-extrabold tracking-[-0.025em] leading-[1.08] text-white max-w-[390px] xl:max-w-[440px] 2xl:max-w-[485px]"
+                style={{ animationDelay: '70ms' }}
+              >
                 Break the{' '}
                 <span className="text-[#1677F2]">Queue.</span>
                 <br />
@@ -222,12 +228,18 @@ export function HomeView({
               </h1>
 
               {/* Supporting Copy */}
-              <p className="mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#CBD5E1] leading-relaxed max-w-[470px] font-normal">
+              <p
+                className="alb-hero-rise mt-4 lg:mt-5 text-[15px] sm:text-[16px] xl:text-[17px] text-[#CBD5E1] leading-relaxed max-w-[455px] font-normal"
+                style={{ animationDelay: '130ms' }}
+              >
                 Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
               </p>
 
               {/* Main CTA Buttons */}
-              <div className="mt-6 lg:mt-7 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5">
+              <div
+                className="alb-hero-rise mt-6 lg:mt-7 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5"
+                style={{ animationDelay: '190ms' }}
+              >
                 <button
                   type="button"
                   onClick={() => onNavigate('register')}
@@ -249,7 +261,10 @@ export function HomeView({
               </div>
 
               {/* Compact Emergency Assistance Card — Strictly Red (#F52235) */}
-              <div className="mt-6 lg:mt-7 max-w-[440px] bg-white/98 border border-red-100 rounded-2xl px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex items-center justify-between gap-3">
+              <div
+                className="alb-hero-pop mt-6 lg:mt-7 max-w-[440px] bg-white/98 border border-red-100 rounded-2xl px-4 py-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] flex items-center justify-between gap-3 transition-transform duration-300 hover:-translate-y-0.5"
+                style={{ animationDelay: '250ms' }}
+              >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-[#F52235] text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(245,34,53,0.38)]">
                     <Siren className="w-5 h-5" strokeWidth={2.2} />
@@ -306,8 +321,11 @@ export function HomeView({
             </div>
           )}
 
-          {/* Bottom Clean White 4-Feature Strip */}
-          <div className="relative z-20 mt-6 lg:mt-10 bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden">
+          {/* Bottom Clean White 4-Feature Strip (Aligned right of the vertical road on desktop so the road stays 100% visible) */}
+          <div
+            className="alb-hero-rise relative z-20 mt-6 lg:mt-9 lg:ml-[214px] xl:ml-[246px] 2xl:ml-[228px] bg-white/98 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-[0_16px_42px_rgba(11,20,40,0.16)] overflow-hidden"
+            style={{ animationDelay: '300ms' }}
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/80">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;
@@ -316,20 +334,20 @@ export function HomeView({
                     key={feat.title}
                     type="button"
                     onClick={feat.action}
-                    className={`flex items-center gap-3.5 px-5 py-4 text-left hover:bg-[#F4F7FC] transition-colors cursor-pointer group ${
+                    className={`alb-feature-tile flex items-center gap-3 px-4 xl:px-4.5 py-3.5 xl:py-4 text-left hover:bg-[#F4F7FC] cursor-pointer group ${
                       idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/80' : ''
                     } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/80' : ''}`}
                   >
                     <span
-                      className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${feat.boxClass}`}
+                      className={`w-10 h-10 xl:w-11 xl:h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${feat.boxClass}`}
                     >
                       <Icon className="w-5 h-5" strokeWidth={2.1} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[14px] font-bold text-[#0B1428] leading-snug">
+                      <span className="block text-[13px] xl:text-[13.5px] font-bold text-[#0B1428] leading-snug">
                         {feat.title}
                       </span>
-                      <span className="block text-xs text-[#64748B] mt-0.5 leading-snug">
+                      <span className="block text-[11.5px] xl:text-xs text-[#64748B] mt-0.5 leading-snug">
                         {feat.desc}
                       </span>
                     </span>

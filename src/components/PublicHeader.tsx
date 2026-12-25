@@ -23,7 +23,7 @@ export function PublicHeader({
   const ambPosRef = useRef<HTMLDivElement | null>(null);
   const ambFlipRef = useRef<HTMLDivElement | null>(null);
 
-  // Scroll-synchronized navbar ambulance: starts at far-left facing right, moves left-to-right on scroll down, reverses right-to-left on scroll up, stops immediately when scrolling stops.
+  // Scroll-synchronized navbar ambulance with smooth damped motion: starts far-left facing right, glides left-to-right on scroll down, reverses right-to-left on scroll up, and settles smoothly when scrolling stops.
   useEffect(() => {
     const trackEl = trackRef.current;
     const posEl = ambPosRef.current;
@@ -36,26 +36,55 @@ export function PublicHeader({
 
     let lastScrollY = window.scrollY || 0;
     let facingRight = true; // raw side image nose faces RIGHT, so scaleX(1) faces RIGHT
+    let currentProgress = 0;
+    let targetProgress = 0;
     let rafId: number | null = null;
 
-    const applyPosition = () => {
-      rafId = null;
-      const trackW = trackEl.clientWidth;
-      const ambW = posEl.offsetWidth;
-      const maxX = Math.max(0, trackW - ambW);
-
+    const computeTarget = () => {
       const maxScroll = Math.max(
         1,
         document.documentElement.scrollHeight - window.innerHeight,
       );
-      const progress = prefersReduced
+      return prefersReduced
         ? 0
         : Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
+    };
 
-      // Starts at far-left (0) at top of page, glides right to maxX at bottom
+    const render = (progress: number) => {
+      const trackW = trackEl.clientWidth;
+      const ambW = posEl.offsetWidth;
+      const maxX = Math.max(0, trackW - ambW);
       const x = maxX * progress;
       posEl.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
       flipEl.style.transform = `scaleX(${facingRight ? 1 : -1})`;
+    };
+
+    const step = () => {
+      if (prefersReduced) {
+        currentProgress = targetProgress;
+        render(currentProgress);
+        rafId = null;
+        return;
+      }
+
+      const diff = targetProgress - currentProgress;
+      currentProgress += diff * 0.12;
+
+      if (Math.abs(diff) < 0.0005) {
+        currentProgress = targetProgress;
+        render(currentProgress);
+        rafId = null;
+        return;
+      }
+
+      render(currentProgress);
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const kick = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(step);
+      }
     };
 
     const handleScroll = () => {
@@ -72,18 +101,18 @@ export function PublicHeader({
         facingRight = true; // parked far-left facing right ready to go
       }
 
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(applyPosition);
-      }
+      targetProgress = computeTarget();
+      kick();
     };
 
     const handleResize = () => {
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(applyPosition);
-      }
+      targetProgress = computeTarget();
+      render(currentProgress);
     };
 
-    applyPosition();
+    targetProgress = computeTarget();
+    currentProgress = targetProgress;
+    render(currentProgress);
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
