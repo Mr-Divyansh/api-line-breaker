@@ -4,7 +4,7 @@ interface RevealProps {
   children: ReactNode;
   className?: string;
   delayMs?: number;
-  variant?: 'up' | 'scale';
+  variant?: 'up' | 'scale' | 'fade' | 'image';
 }
 
 export function Reveal({
@@ -29,6 +29,13 @@ export function Reveal({
       return;
     }
 
+    // If element is already above or inside the viewport on mount, reveal cleanly right away
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.94) {
+      const raf = window.requestAnimationFrame(() => setVisible(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -39,14 +46,21 @@ export function Reveal({
           }
         }
       },
-      { threshold: 0.14, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.1, rootMargin: '0px 0px -36px 0px' },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  const baseClass = variant === 'scale' ? 'alb-reveal-scale' : 'alb-reveal';
+  const baseClass =
+    variant === 'scale'
+      ? 'alb-reveal-scale'
+      : variant === 'fade'
+        ? 'alb-reveal-fade'
+        : variant === 'image'
+          ? 'alb-reveal-image'
+          : 'alb-reveal';
 
   return (
     <div

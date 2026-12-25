@@ -822,7 +822,7 @@ export function HomeSections({
 
           <div className="mt-14 space-y-10">
             {/* PATIENT EXPERIENCE */}
-            <Reveal className="rounded-3xl bg-[#EAF3FF]/55 border border-[#1769E0]/15 p-7 sm:p-10 lg:p-12">
+            <Reveal variant="scale" className="rounded-3xl bg-[#EAF3FF]/55 border border-[#1769E0]/15 p-7 sm:p-10 lg:p-12">
               <div className="grid lg:grid-cols-12 gap-10 items-center">
                 <div className="lg:col-span-6 space-y-5">
                   <div className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.1em] text-[#1769E0]">
@@ -906,7 +906,7 @@ export function HomeSections({
             </Reveal>
 
             {/* STAFF EXPERIENCE */}
-            <Reveal className="rounded-3xl bg-[#0A2558] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
+            <Reveal variant="scale" delayMs={80} className="rounded-3xl bg-[#0A2558] text-white p-7 sm:p-10 lg:p-12 overflow-hidden relative">
               <div
                 aria-hidden="true"
                 className="absolute -left-20 -bottom-20 w-72 h-72 rounded-full bg-[#1769E0]/30 blur-3xl pointer-events-none"
@@ -944,12 +944,20 @@ export function HomeSections({
                       </div>
 
                       <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
-                        {[
-                          { tok: featuredSolutionDept?.currently_serving ?? 'A-014', label: 'In Consultation', color: 'text-[#16A36A]' },
-                          { tok: featuredSolutionDept?.next_token ?? 'A-015', label: 'Called', color: 'text-[#B45309]' },
-                          { tok: 'A-016', label: 'Waiting', color: 'text-[#1769E0]' },
-                        ].map((row) => (
-                          <div key={row.tok} className="px-3.5 py-2.5 flex items-center justify-between bg-white">
+                        {(() => {
+                          const servingTok = featuredSolutionDept?.currently_serving ?? 'A-014';
+                          const calledTok = featuredSolutionDept?.next_token ?? 'A-015';
+                          const match = /^([A-Z]+)-(\d+)$/.exec(calledTok);
+                          const waitingTok = match
+                            ? `${match[1]}-${String(Number(match[2]) + 1).padStart(match[2].length, '0')}`
+                            : 'A-017';
+                          return [
+                            { id: 'serving', tok: servingTok, label: 'In Consultation', color: 'text-[#16A36A]' },
+                            { id: 'called', tok: calledTok, label: 'Called', color: 'text-[#B45309]' },
+                            { id: 'waiting', tok: waitingTok, label: 'Waiting', color: 'text-[#1769E0]' },
+                          ];
+                        })().map((row) => (
+                          <div key={row.id} className="px-3.5 py-2.5 flex items-center justify-between bg-white">
                             <span className="font-mono font-bold text-[#0A2558] tabular-nums">
                               {row.tok}
                             </span>
@@ -1011,7 +1019,7 @@ export function HomeSections({
       <section id="impact" className="bg-[#F4F8FD] py-20 lg:py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-12 gap-12 items-center">
-            <Reveal variant="scale" className="lg:col-span-6">
+            <Reveal variant="image" className="lg:col-span-6">
               <div className="rounded-3xl overflow-hidden border border-slate-200/80 shadow-[0_20px_50px_rgba(10,37,88,0.12)] aspect-[4/3] bg-slate-200">
                 <SafePhoto
                   src={calmConsultImg}

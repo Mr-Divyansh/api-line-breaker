@@ -103,35 +103,63 @@
 
 .alb-reveal {
   opacity: 0;
-  transform: translateY(20px);
+  transform: translate3d(0, 22px, 0);
+  backface-visibility: hidden;
   transition:
-    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+    opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.alb-reveal-visible {
-  opacity: 1;
-  transform: translateY(0);
+.alb-reveal-fade {
+  opacity: 0;
+  backface-visibility: hidden;
+  transition: opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .alb-reveal-scale {
   opacity: 0;
-  transform: translateY(16px) scale(0.985);
+  transform: translate3d(0, 18px, 0) scale(0.975);
+  backface-visibility: hidden;
   transition:
-    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+    opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.alb-reveal-scale.alb-reveal-visible {
+.alb-reveal-image {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(1.03);
+  backface-visibility: hidden;
+  transition:
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.alb-reveal.alb-reveal-visible,
+.alb-reveal-fade.alb-reveal-visible,
+.alb-reveal-scale.alb-reveal-visible,
+.alb-reveal-image.alb-reveal-visible {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .alb-timeline-progress {
   transform-origin: left center;
-  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes alb-view-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.alb-view-enter {
+  animation: alb-view-fade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (max-width: 1023px) {
@@ -147,11 +175,14 @@
   .alb-route-flow,
   .alb-route-draw,
   .alb-pulse-ring,
-  .alb-panel-enter {
+  .alb-panel-enter,
+  .alb-view-enter {
     animation: none !important;
   }
   .alb-reveal,
-  .alb-reveal-scale {
+  .alb-reveal-fade,
+  .alb-reveal-scale,
+  .alb-reveal-image {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;

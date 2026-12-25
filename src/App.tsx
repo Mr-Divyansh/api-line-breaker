@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from './lib/api';
+import { smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
@@ -65,16 +66,18 @@ export default function App() {
 
   const navigate = (nextView: AppView, anchor?: string) => {
     if (nextView === 'home' && anchor) {
-      setView('home');
-      setTimeout(() => {
-        document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
-      }, 60);
+      if (view === 'home') {
+        smoothScrollToElement(anchor, 88);
+      } else {
+        setView('home');
+        setTimeout(() => {
+          smoothScrollToElement(anchor, 88);
+        }, 90);
+      }
       return;
     }
     setView(nextView);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    smoothScrollToY(0, 620);
   };
 
   const openIndoorRoute = (fromCode: string, toCode: string) => {
@@ -155,7 +158,7 @@ export default function App() {
         onNavigate={navigate}
         floating={view === 'home'}
       />
-      <main className="flex-1">
+      <main key={view} className="flex-1 alb-view-enter">
         {view === 'home' && (
           <HomeView
             departments={departments}

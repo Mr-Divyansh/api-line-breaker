@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { BrandLogo } from './BrandLogo';
+import { Reveal } from './Reveal';
 import { HomeSections } from './home/HomeSections';
 import type { Department } from '../types';
 import type { AppView } from '../lib/format';
@@ -339,7 +340,8 @@ export function HomeView({
       {/* Section 9 — Professional Footer */}
       <footer className="bg-[#061A40] text-white border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
+          <Reveal variant="fade">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
             {/* Brand Column */}
             <div className="md:col-span-5 space-y-4">
               <BrandLogo size="md" inverted />
@@ -408,6 +410,7 @@ export function HomeView({
               </div>
             </div>
           </div>
+          </Reveal>
         </div>
 
         <div className="border-t border-white/10">
