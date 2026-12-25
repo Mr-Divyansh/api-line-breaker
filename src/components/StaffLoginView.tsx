@@ -77,7 +77,7 @@ export function StaffLoginView({ onLoginSuccess, onBackHome }: StaffLoginViewPro
             Patients never need to sign in
           </div>
           <h1 className="font-display text-2xl font-extrabold text-[#123B66]">
-            Staff &amp; Admin Sign In
+            Staff Sign In
           </h1>
           <p className="mt-2 text-sm text-[#64748B]">
             Role-based permissions and protected browser sessions are enforced by the server for every dashboard action.

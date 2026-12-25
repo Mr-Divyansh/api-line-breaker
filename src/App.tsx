@@ -149,7 +149,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      <PublicHeader currentView={view} user={user} onNavigate={navigate} />
+      <PublicHeader
+        currentView={view}
+        user={user}
+        onNavigate={navigate}
+        floating={view === 'home'}
+      />
       <main className="flex-1">
         {view === 'home' && (
           <HomeView
