@@ -23,7 +23,7 @@ export default function App() {
   const [selectedDeptForRegister, setSelectedDeptForRegister] = useState<string | null>(null);
   const [trackingTokenParam, setTrackingTokenParam] = useState<string | null>(null);
   const [routeFromCode, setRouteFromCode] = useState<string | null>('ENT-01');
-  const [routeToCode, setRouteToCode] = useState<string | null>('RAD-02');
+  const [routeToCode, setRouteToCode] = useState<string | null>('CD-01');
 
   const loadDepartments = useCallback(async () => {
     try {
@@ -199,7 +199,11 @@ export default function App() {
           />
         )}
         {view === 'find-place' && (
-          <FindPlaceView initialFromCode={routeFromCode} initialToCode={routeToCode} />
+          <FindPlaceView
+            initialFromCode={routeFromCode}
+            initialToCode={routeToCode}
+            onNavigate={navigate}
+          />
         )}
         {view === 'emergency' && <EmergencyView onOpenRoute={openIndoorRoute} />}
         {(view === 'login' || (isWorkspaceView && !user)) && (

@@ -93,8 +93,8 @@ export function HomeView({
       action: () => onNavigate('track'),
     },
     {
-      title: 'Smart Notifications',
-      desc: 'Get updates on your turn',
+      title: 'Turn Updates',
+      desc: 'Check when your number is called',
       icon: Bell,
       boxClass: 'bg-[#EBF4FF] text-[#1D74F5]',
       action: () => onNavigate('track'),
@@ -295,8 +295,7 @@ export function HomeView({
           <div className="max-w-[540px] lg:max-w-[310px] xl:max-w-[400px] 2xl:max-w-[505px]">
             {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
             <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] text-[#E2E8F0]">
-                <span className="w-2 h-2 rounded-full bg-[#34D399] shadow-[0_0_8px_#34D399]" />
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[11px] font-medium tracking-[0.02em] text-[#E2E8F0]">
                 Smart Hospital Queue Management
               </span>
               <svg
@@ -479,7 +478,7 @@ export function HomeView({
                   Break the Queue. Not the Patient&rsquo;s Time.
                 </p>
                 <p className="text-xs sm:text-sm text-white/65 leading-relaxed max-w-sm">
-                  A Smart Digital Hospital Queue Management System for digital tokens, QR-based check-in, live queue tracking, and indoor department navigation.
+                  Digital OPD tokens, QR check-in, live queue tracking, and indoor hospital navigation for calmer outpatient visits.
                 </p>
               </div>
 
@@ -533,9 +532,9 @@ export function HomeView({
                 </div>
 
                 <div className="rounded-xl bg-white/[0.04] border border-white/10 p-4 space-y-1.5">
-                  <p className="text-xs font-semibold text-[#FDBA74]">Prototype Notice</p>
+                  <p className="text-xs font-semibold text-[#FDBA74]">Demo Notice</p>
                   <p className="text-xs text-white/65 leading-relaxed">
-                    This platform is currently a demonstration prototype using sample queue data. It is not connected to live hospital operations.
+                    Sample queue numbers are shown for demonstration purposes. This site is not connected to a live hospital system.
                   </p>
                 </div>
               </div>
@@ -545,8 +544,8 @@ export function HomeView({
 
         <div className="border-t border-white/10">
           <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-4 text-xs text-white/55 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-            <span>&copy; {new Date().getFullYear()} API Line Breaker &middot; Developed by API Devs. All rights reserved.</span>
-            <span>Smart Hospital Queue Prototype</span>
+            <span>&copy; {new Date().getFullYear()} API Line Breaker &middot; Built by API Devs</span>
+            <span>Prototype &middot; Sample Data</span>
           </div>
         </div>
       </footer>

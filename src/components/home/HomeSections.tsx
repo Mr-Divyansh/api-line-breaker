@@ -82,7 +82,7 @@ const PROBLEMS = [
   {
     num: '01.',
     title: 'Long Waiting Lines',
-    desc: 'Patients spend valuable time waiting in crowded OPD queues.',
+    desc: 'Patients crowd outside OPD doors without knowing when they will be seen.',
     image: crowdedWaitingImg,
     alt: 'Crowded hospital outpatient waiting area with seated patients holding paper slips',
     icon: Users,
@@ -91,7 +91,7 @@ const PROBLEMS = [
   {
     num: '02.',
     title: 'Manual Registration',
-    desc: 'Traditional registration processes create unnecessary delays.',
+    desc: 'Handwritten slips and repeated paperwork slow down the front desk.',
     image: manualRegImg,
     alt: 'Busy hospital reception desk stacked with paper registration clipboards and forms',
     icon: ClipboardList,
@@ -100,7 +100,7 @@ const PROBLEMS = [
   {
     num: '03.',
     title: 'Department Confusion',
-    desc: 'Patients struggle to find the right department or doctor.',
+    desc: 'First-time visitors lose time hunting for the right room, lab, or floor.',
     image: corridorSignsImg,
     alt: 'Visitor looking up at overhead directional signs in a large hospital corridor',
     icon: Compass,
@@ -109,7 +109,7 @@ const PROBLEMS = [
   {
     num: '04.',
     title: 'No Queue Visibility',
-    desc: 'Patients have no clear information about their queue position or expected waiting time.',
+    desc: 'No clear way to check how many people are ahead or roughly how long the wait is.',
     image: queueDisplayImg,
     alt: 'Hospital outpatient lobby with waiting area and wall-mounted display screen',
     icon: EyeOff,
@@ -121,25 +121,25 @@ const STEPS = [
   {
     num: '01',
     title: 'Register or Scan QR',
-    desc: 'Patients register digitally or receive assistance from hospital staff.',
+    desc: 'Scan the code at the entrance or ask the front desk to add you.',
     icon: QrCode,
   },
   {
     num: '02',
-    title: 'Get Your Digital Token',
-    desc: 'Receive a department-specific digital token.',
+    title: 'Get Your Token',
+    desc: 'Pick your department and keep the numbered slip on your phone.',
     icon: Ticket,
   },
   {
     num: '03',
-    title: 'Track Your Queue',
-    desc: 'Check your current queue position and estimated waiting time.',
+    title: 'Track From Your Seat',
+    desc: 'Watch the serving number move and see a rough wait estimate.',
     icon: Activity,
   },
   {
     num: '04',
-    title: 'Visit When Called',
-    desc: 'Follow your token status and proceed when your turn arrives.',
+    title: 'Walk In When Called',
+    desc: 'Head straight to the right room and floor when your turn comes up.',
     icon: UserCheck,
   },
 ];
@@ -320,10 +320,10 @@ export function HomeSections({
                   Our Solution
                 </p>
                 <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-                  A Smarter Way to Experience Healthcare.
+                  Digital Tokens Instead of Paper Lines.
                 </h2>
                 <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
-                  API Line Breaker replaces crowded waiting lines with a calm digital flow — helping patients register, hold a live token, and know when their turn arrives.
+                  Check in once at the door, keep your token number on your phone, and sit comfortably until your room is ready.
                 </p>
               </div>
 
@@ -382,8 +382,8 @@ export function HomeSections({
             {/* Right Product Showcase: Realistic Smartphone Mockup + Queue Preview */}
             <Reveal variant="scale" delayMs={120} className="lg:col-span-6">
               <div className="relative mx-auto max-w-[460px] flex flex-col sm:flex-row items-center justify-center gap-6">
-                {/* Smartphone Mockup */}
-                <div className="alb-float-slow w-[276px] sm:w-[288px] rounded-[36px] bg-[#0A2558] p-2.5 shadow-[0_26px_60px_rgba(10,37,88,0.26)] ring-1 ring-white/20 shrink-0">
+                {/* Smartphone Mockup (grounded, no endless floating bob) */}
+                <div className="w-[276px] sm:w-[288px] rounded-[36px] bg-[#0A2558] p-2.5 shadow-[0_26px_60px_rgba(10,37,88,0.26)] ring-1 ring-white/20 shrink-0">
                   <div className="rounded-[28px] bg-[#F8FAFC] overflow-hidden">
                     {/* Phone Notch / Status Strip */}
                     <div className="bg-[#0A2558] text-white px-5 pt-3 pb-4">
@@ -440,7 +440,7 @@ export function HomeSections({
                       <button
                         type="button"
                         onClick={() => onNavigate('find-place')}
-                        className="w-full py-2.5 rounded-xl bg-[#1769E0] hover:bg-[#123B66] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="w-full py-2.5 rounded-full bg-[#1769E0] hover:bg-[#123B66] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Navigation className="w-3.5 h-3.5" />
                         Guide Me to Room
@@ -496,7 +496,7 @@ export function HomeSections({
               Simple Process
             </p>
             <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-              Healthcare, Simplified in 4 Steps.
+              Four Steps From Entry to Consultation.
             </h2>
           </Reveal>
 
@@ -596,7 +596,7 @@ export function HomeSections({
                       QR-Based Registration
                     </h3>
                     <p className="mt-2 text-sm text-[#475569] leading-relaxed">
-                      Quick and hassle-free patient check-in. Visitors scan once at the entrance to start registration with no account required.
+                      Visitors scan once at the entrance to pick a department and get a token — no account or app download required.
                     </p>
                   </div>
                   <button
@@ -628,7 +628,7 @@ export function HomeSections({
                     Digital Token Generation
                   </h3>
                   <p className="mt-2 text-sm text-[#CBD5E1] leading-relaxed">
-                    Generate tokens for selected departments instantly, complete with a private tracking link.
+                    Each patient gets a numbered token and a private link to check live progress from any phone.
                   </p>
                 </div>
 
@@ -645,7 +645,7 @@ export function HomeSections({
                   <button
                     type="button"
                     onClick={() => onNavigate('register')}
-                    className="alb-btn-press px-4 py-2 rounded-lg bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
+                    className="alb-btn-press px-5 py-2.5 rounded-full bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
                   >
                     Get Token
                   </button>
@@ -786,7 +786,7 @@ export function HomeSections({
                     Staff Dashboard
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    Help hospital staff manage patient queues efficiently with walk-in registration, status updates, and next-token calling.
+                    Receptionists and doctors register walk-ins, call the next token, and mark visits done from one screen.
                   </p>
                 </div>
                 <div className="relative h-44 mx-6 mb-6 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -823,7 +823,7 @@ export function HomeSections({
                     Department Navigation
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    Find the right hospital department easily with multi-floor indoor maps, lift-accessible routes, and voice-guided steps.
+                    Multi-floor indoor maps with lift-accessible routes and clear step-by-step directions.
                   </p>
                 </div>
                 <div className="relative h-44 mx-6 mb-6 rounded-xl border border-slate-200 bg-[#EAF3FF]/55 p-4 overflow-hidden">
@@ -897,17 +897,17 @@ export function HomeSections({
                     Patient Experience
                   </div>
                   <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2558]">
-                    Simple, clear guidance at every step of your visit.
+                    Clear guidance from check-in to consultation.
                   </h3>
                   <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                    Manage your hospital visit with a simpler and more transparent digital experience.
+                    See where you stand in the queue and which room to visit without crowding the desk.
                   </p>
                   <ul className="space-y-2.5 pt-1">
                     {[
-                      'Register and get tokens.',
-                      'Track token status.',
-                      'Check estimated waiting time.',
-                      'Find hospital departments.',
+                      'Register at the entrance and get a token in seconds.',
+                      'Follow the live serving number from your seat.',
+                      'Check a rough wait estimate before walking over.',
+                      'Find rooms, labs, and lifts across every floor.',
                     ].map((point) => (
                       <li key={point} className="flex items-center gap-2.5 text-sm font-medium text-[#123B66]">
                         <CheckCircle2 className="w-4.5 h-4.5 text-[#16A36A] shrink-0" />
@@ -939,7 +939,7 @@ export function HomeSections({
                     <div className="rounded-[26px] bg-white p-5 space-y-4">
                       <div className="flex items-center justify-between text-xs text-[#64748B]">
                         <span className="font-semibold text-[#0A2558]">My Visit</span>
-                        <span>No Login Needed</span>
+                        <span>No sign-in</span>
                       </div>
                       <div className="rounded-xl bg-[#F4F8FD] border border-slate-200/80 p-4 text-center">
                         <p className="text-[11px] text-[#64748B]">Department Token</p>
@@ -1101,7 +1101,7 @@ export function HomeSections({
                   Less Queue Confusion. More Time for Care.
                 </h2>
                 <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
-                  By improving patient flow and making queue information easier to access, API Line Breaker aims to create a calmer and more patient-friendly hospital experience.
+                  Clear queue updates and room directions mean smaller hallway crowds, calmer reception desks, and more focused visits.
                 </p>
               </div>
 

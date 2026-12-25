@@ -23,23 +23,6 @@ const ROAD_PATH_ROUTE =
 const SVG_VIEWBOX_W = 240;
 const SVG_VIEWBOX_H = 920;
 
-const VERGE_TREES: Array<{ x: number; y: number; r: number; shade: 'bright' | 'rich' | 'deep' }> = [
-  { x: 184, y: 264, r: 14, shade: 'rich' },
-  { x: 188, y: 342, r: 15, shade: 'bright' },
-  { x: 186, y: 422, r: 14, shade: 'deep' },
-  { x: 188, y: 506, r: 15, shade: 'rich' },
-  { x: 186, y: 588, r: 14, shade: 'bright' },
-  { x: 188, y: 672, r: 15, shade: 'deep' },
-  { x: 186, y: 754, r: 14, shade: 'rich' },
-  { x: 188, y: 838, r: 15, shade: 'bright' },
-  { x: 72, y: 320, r: 13, shade: 'deep' },
-  { x: 70, y: 418, r: 14, shade: 'rich' },
-  { x: 72, y: 520, r: 13, shade: 'bright' },
-  { x: 70, y: 622, r: 14, shade: 'deep' },
-  { x: 72, y: 724, r: 13, shade: 'rich' },
-  { x: 70, y: 826, r: 14, shade: 'bright' },
-];
-
 const ROAD_LAMPS: Array<{ x: number; y: number }> = [
   { x: 186, y: 120 },
   { x: 84, y: 262 },
@@ -208,14 +191,8 @@ export function SolutionSideAmbulance() {
       ref={containerRef}
       aria-hidden="true"
       className="hidden lg:block absolute top-0 bottom-0 right-0 w-[132px] xl:w-[162px] 2xl:w-[216px] pointer-events-none select-none overflow-hidden z-[2]"
-      style={{
-        maskImage:
-          'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
-        WebkitMaskImage:
-          'linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
-      }}
     >
-      {/* No bottom fade mask so the road and ambulance visibly pass UNDER "#how-it-works" */}
+      {/* No bottom or side fade mask so the road and ambulance visibly enter cleanly and pass UNDER "#how-it-works" */}
       <svg
         viewBox={`0 0 ${SVG_VIEWBOX_W} ${SVG_VIEWBOX_H}`}
         preserveAspectRatio="xMaxYMin slice"
@@ -229,25 +206,9 @@ export function SolutionSideAmbulance() {
           </linearGradient>
 
           <radialGradient id="solLampHalo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFF0B8" stopOpacity="0.9" />
-            <stop offset="40%" stopColor="#FFBC42" stopOpacity="0.38" />
+            <stop offset="0%" stopColor="#FFF0B8" stopOpacity="0.8" />
+            <stop offset="40%" stopColor="#FFBC42" stopOpacity="0.32" />
             <stop offset="100%" stopColor="#FF9E1F" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id="solTreeBright" cx="35%" cy="30%" r="72%">
-            <stop offset="0%" stopColor="#8DE043" />
-            <stop offset="60%" stopColor="#489C21" />
-            <stop offset="100%" stopColor="#235714" />
-          </radialGradient>
-          <radialGradient id="solTreeRich" cx="35%" cy="30%" r="72%">
-            <stop offset="0%" stopColor="#65BE30" />
-            <stop offset="65%" stopColor="#357A1A" />
-            <stop offset="100%" stopColor="#1D4710" />
-          </radialGradient>
-          <radialGradient id="solTreeDeep" cx="35%" cy="30%" r="72%">
-            <stop offset="0%" stopColor="#4E9E25" />
-            <stop offset="65%" stopColor="#296114" />
-            <stop offset="100%" stopColor="#16390C" />
           </radialGradient>
 
           <radialGradient id="solBeamGrad" cx="50%" cy="100%" r="85%">
@@ -261,22 +222,12 @@ export function SolutionSideAmbulance() {
           </filter>
         </defs>
 
-        {/* Soft verge base behind the right-edge asphalt lane */}
-        <path
-          d={ROAD_PATH_VISUAL}
-          fill="none"
-          stroke="#CBD5E1"
-          strokeOpacity="0.45"
-          strokeWidth="112"
-          strokeLinecap="round"
-        />
-
         {/* Subtle road shadow */}
         <path
           d={ROAD_PATH_VISUAL}
           fill="none"
           stroke="#0F172A"
-          strokeOpacity="0.14"
+          strokeOpacity="0.12"
           strokeWidth="76"
           strokeLinecap="round"
         />
@@ -326,23 +277,6 @@ export function SolutionSideAmbulance() {
           strokeDasharray="12 14"
           strokeLinecap="round"
         />
-
-        {/* Roadside trees matching hero aesthetic */}
-        {VERGE_TREES.map((t, idx) => {
-          const fill =
-            t.shade === 'bright'
-              ? 'url(#solTreeBright)'
-              : t.shade === 'rich'
-              ? 'url(#solTreeRich)'
-              : 'url(#solTreeDeep)';
-          return (
-            <g key={idx}>
-              <circle cx={t.x + 2} cy={t.y + 3} r={t.r} fill="#0F172A" fillOpacity="0.18" />
-              <circle cx={t.x} cy={t.y} r={t.r} fill={fill} />
-              <circle cx={t.x - t.r * 0.25} cy={t.y - t.r * 0.25} r={t.r * 0.38} fill="#B8F272" fillOpacity="0.22" />
-            </g>
-          );
-        })}
 
         {/* Warm roadside lamp halos */}
         {ROAD_LAMPS.map((lamp, idx) => (
