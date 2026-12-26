@@ -4,47 +4,55 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({ size = 'md', inverted = false }: BrandLogoProps) {
-  const iconSize = size === 'sm' ? 28 : size === 'lg' ? 42 : 34;
+  const iconSize = size === 'sm' ? 30 : size === 'lg' ? 44 : 36;
   const textClass =
     size === 'sm'
       ? 'text-sm'
       : size === 'lg'
         ? 'text-2xl'
         : 'text-[17px] sm:text-lg';
+  const gradId = `albLogoGrad-${size}-${inverted ? 'inv' : 'std'}`;
+  const rimId = `albLogoRim-${size}-${inverted ? 'inv' : 'std'}`;
 
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
       <svg
         width={iconSize}
         height={iconSize}
-        viewBox="0 0 38 38"
+        viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0"
+        className="shrink-0 drop-shadow-[0_2px_6px_rgba(10,35,88,0.18)]"
       >
-        {/* Crisp rounded medical cross silhouette with pulse waveform */}
+        <defs>
+          <linearGradient id={gradId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={inverted ? '#113A8C' : '#0A2358'} />
+            <stop offset="52%" stopColor={inverted ? '#1460D4' : '#0F4CB0'} />
+            <stop offset="100%" stopColor="#1677F2" />
+          </linearGradient>
+          <linearGradient id={rimId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={inverted ? '#BAE6FD' : '#93C5FD'} stopOpacity={inverted ? '0.68' : '0.52'} />
+            <stop offset="100%" stopColor="#071020" stopOpacity="0.22" />
+          </linearGradient>
+        </defs>
+
+        <rect x="2" y="2" width="60" height="60" rx="15" fill={`url(#${gradId})`} />
+        <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke={`url(#${rimId})`} strokeWidth="1.5" />
+
         <path
-          d="M14 5.5C14 4.12 15.12 3 16.5 3H21.5C22.88 3 24 4.12 24 5.5V12.5H31C32.38 12.5 33.5 13.62 33.5 15V20C33.5 21.38 32.38 22.5 31 22.5H24V29.5C24 30.88 22.88 32 21.5 32H16.5C15.12 32 14 30.88 14 29.5V22.5H7C5.62 22.5 4.5 21.38 4.5 20V15C4.5 13.62 5.62 12.5 7 12.5H14V5.5Z"
-          fill={inverted ? 'rgba(56,189,248,0.18)' : '#EAF3FF'}
-          stroke={inverted ? '#38E1FF' : '#0B63F6'}
-          strokeWidth="2.1"
+          d="M25.5 11.5C25.5 9.84 26.84 8.5 28.5 8.5H35.5C37.16 8.5 38.5 9.84 38.5 11.5V25.5H52.5C54.16 25.5 55.5 26.84 55.5 28.5V35.5C55.5 37.16 54.16 38.5 52.5 38.5H38.5V52.5C38.5 54.16 37.16 55.5 35.5 55.5H28.5C26.84 55.5 25.5 54.16 25.5 52.5V38.5H11.5C9.84 38.5 8.5 37.16 8.5 35.5V28.5C8.5 26.84 9.84 25.5 11.5 25.5H25.5V11.5Z"
+          transform="translate(32 32) scale(0.86) translate(-32 -32)"
+          fill="#FFFFFF"
         />
         <path
-          d="M8.5 17.5H13.5L16.2 11.8L19.8 23.2L22.5 15.8L24.5 17.5H29.5"
-          stroke={inverted ? '#FFFFFF' : '#0B63F6'}
-          strokeWidth="2.2"
+          d="M15 32H23.2L27.2 22.8L32.8 41.2L37 28.8L40.4 32H49"
+          stroke="#0C3D99"
+          strokeWidth="4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="29.5" cy="27.5" r="4.5" fill={inverted ? '#38E1FF' : '#1769E0'} />
-        <path
-          d="M27.3 29.2C27.3 27.9 28.3 27.1 29.5 27.1C30.7 27.1 31.7 27.9 31.7 29.2"
-          stroke="#FFFFFF"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-        <circle cx="29.5" cy="25.8" r="1.1" fill="#FFFFFF" />
+        <circle cx="49" cy="49" r="5.6" fill="#FF8A1F" stroke="#0C3378" strokeWidth="2.2" />
       </svg>
 
       <span className="flex items-baseline gap-1 leading-none text-left whitespace-nowrap">

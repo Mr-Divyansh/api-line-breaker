@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="albBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A2358" />
+      <stop offset="52%" stop-color="#0F4CB0" />
+      <stop offset="100%" stop-color="#1677F2" />
+    </linearGradient>
+    <linearGradient id="albRim" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#071020" stop-opacity="0.22" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded square app icon badge for high contrast on dark and light browser tabs -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#albBg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="url(#albRim)" stroke-width="1.5" />
+
+  <!-- Symmetrical centered rounded medical cross -->
+  <path
+    d="M25.5 11.5C25.5 9.84 26.84 8.5 28.5 8.5H35.5C37.16 8.5 38.5 9.84 38.5 11.5V25.5H52.5C54.16 25.5 55.5 26.84 55.5 28.5V35.5C55.5 37.16 54.16 38.5 52.5 38.5H38.5V52.5C38.5 54.16 37.16 55.5 35.5 55.5H28.5C26.84 55.5 25.5 54.16 25.5 52.5V38.5H11.5C9.84 38.5 8.5 37.16 8.5 35.5V28.5C8.5 26.84 9.84 25.5 11.5 25.5H25.5V11.5Z"
+    transform="translate(32 32) scale(0.86) translate(-32 -32)"
+    fill="#FFFFFF"
+  />
+
+  <!-- Crisp heartbeat ECG pulse cutting dynamically across the cross -->
+  <path
+    d="M15 32H23.2L27.2 22.8L32.8 41.2L37 28.8L40.4 32H49"
+    stroke="#0C3D99"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Refined signature orange brand dot -->
+  <circle cx="49" cy="49" r="5.6" fill="#FF8A1F" stroke="#0C3378" stroke-width="2.2" />
+</svg>
