@@ -20,6 +20,10 @@ test('resolveViewFromLocation maps direct paths and /profile alias', () => {
   assert.equal(resolveViewFromLocation('/profile').view, 'developer');
   assert.equal(resolveViewFromLocation('/find-place').view, 'find-place');
   assert.equal(resolveViewFromLocation('/emergency').view, 'emergency');
+  assert.equal(resolveViewFromLocation('/login').view, 'login');
+  assert.equal(resolveViewFromLocation('/reception').view, 'reception');
+  assert.equal(resolveViewFromLocation('/doctor').view, 'doctor');
+  assert.equal(resolveViewFromLocation('/admin').view, 'admin');
   assert.equal(resolveViewFromLocation('/unknown-route').view, 'home');
 });
 

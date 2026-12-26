@@ -103,12 +103,16 @@ function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
   const { token, fromCookie } = getAuthToken(req);
   if (token) {
     const sess = sessions.get(token);
-    if (sess && sess.expires_at > Date.now()) {
-      const user = users.find((u) => u.id === sess.user_id && u.is_active);
-      if (user) {
-        req.user = user;
-        req.sessionToken = token;
-        req.usedCookieAuth = fromCookie;
+    if (sess) {
+      if (sess.expires_at > Date.now()) {
+        const user = users.find((u) => u.id === sess.user_id && u.is_active);
+        if (user) {
+          req.user = user;
+          req.sessionToken = token;
+          req.usedCookieAuth = fromCookie;
+        }
+      } else {
+        sessions.delete(token);
       }
     }
   }

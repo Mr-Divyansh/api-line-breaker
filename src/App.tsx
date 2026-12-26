@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from './lib/api';
 import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
+import {
+  canAccessWorkspaceView,
+  getDashboardViewForRole,
+  getWorkspaceLabel,
+} from './lib/authValidation';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
@@ -23,6 +28,7 @@ export default function App() {
   const [view, setView] = useState<AppView>('home');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [selectedDeptForRegister, setSelectedDeptForRegister] = useState<string | null>(null);
   const [trackingTokenParam, setTrackingTokenParam] = useState<string | null>(null);
   const [routeFromCode, setRouteFromCode] = useState<string | null>('ENT-01');
@@ -51,7 +57,8 @@ export default function App() {
     // Check existing HttpOnly staff session cookie (no localStorage token)
     apiRequest<AuthUser>('/auth/me')
       .then((u) => setUser(u))
-      .catch(() => setUser(null));
+      .catch(() => setUser(null))
+      .finally(() => setAuthLoading(false));
 
     const onPopState = () => {
       const resolved = resolveViewFromLocation(window.location.pathname, window.location.search);
@@ -123,9 +130,10 @@ export default function App() {
 
   const handleLoginSuccess = (authedUser: AuthUser) => {
     setUser(authedUser);
-    if (authedUser.role === 'Admin') setView('admin');
-    else if (authedUser.role === 'Doctor') setView('doctor');
-    else setView('reception');
+    const target = getDashboardViewForRole(authedUser.role);
+    setView(target);
+    syncUrl(target);
+    smoothScrollToY(0, 420);
   };
 
   const handleLogout = async () => {
@@ -136,6 +144,8 @@ export default function App() {
     }
     setUser(null);
     setView('home');
+    syncUrl('home');
+    smoothScrollToY(0, 420);
   };
 
   if (view === 'display') {
@@ -157,7 +167,22 @@ export default function App() {
   }
 
   const isWorkspaceView = view === 'reception' || view === 'doctor' || view === 'admin';
+
+  // Wait for the initial session check on protected routes to prevent flashing the login form
+  if (isWorkspaceView && authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#050C1A] text-white">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#38BDF8] animate-spin" />
+          <p className="text-sm text-white/75">Checking staff session…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (isWorkspaceView && user) {
+    const allowed = canAccessWorkspaceView(user.role, view);
+    const fallbackView = getDashboardViewForRole(user.role);
     return (
       <WorkspaceShell
         user={user}
@@ -165,20 +190,37 @@ export default function App() {
         onNavigate={(v) => navigate(v)}
         onLogout={handleLogout}
       >
-        {view === 'reception' && (user.role === 'Receptionist' || user.role === 'Admin') && (
+        {!allowed && (
+          <div className="max-w-lg mx-auto mt-10 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center space-y-4">
+            <h1 className="font-display text-xl font-bold text-[#123B66]">
+              Access Restricted
+            </h1>
+            <p className="text-sm text-[#64748B]">
+              Your account ({user.role}) does not have permission to view the {getWorkspaceLabel(view)}.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(fallbackView)}
+              className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg transition-colors cursor-pointer"
+            >
+              Go to {getWorkspaceLabel(fallbackView)}
+            </button>
+          </div>
+        )}
+        {allowed && view === 'reception' && (
           <ReceptionDashboard
             departments={departments}
             onRefreshDepartments={loadDepartments}
           />
         )}
-        {view === 'doctor' && (user.role === 'Doctor' || user.role === 'Admin') && (
+        {allowed && view === 'doctor' && (
           <DoctorDashboard
             user={user}
             departments={departments}
             onRefreshDepartments={loadDepartments}
           />
         )}
-        {view === 'admin' && user.role === 'Admin' && (
+        {allowed && view === 'admin' && (
           <AdminDashboard onRefreshDepartments={loadDepartments} />
         )}
       </WorkspaceShell>
@@ -243,7 +285,24 @@ export default function App() {
         {view === 'developer' && <DeveloperProfileView onNavigate={navigate} />}
         {(view === 'login' || (isWorkspaceView && !user)) && (
           <StaffLoginView
-            onLoginSuccess={handleLoginSuccess}
+            user={user}
+            redirectReason={
+              isWorkspaceView && !user
+                ? `Please sign in with an authorized staff account to open the ${getWorkspaceLabel(view)}.`
+                : null
+            }
+            onLoginSuccess={(authedUser) => {
+              if (isWorkspaceView && canAccessWorkspaceView(authedUser.role, view)) {
+                setUser(authedUser);
+                setView(view);
+                syncUrl(view);
+                smoothScrollToY(0, 420);
+                return;
+              }
+              handleLoginSuccess(authedUser);
+            }}
+            onLogout={handleLogout}
+            onNavigate={(nextView) => navigate(nextView)}
             onBackHome={() => navigate('home')}
           />
         )}

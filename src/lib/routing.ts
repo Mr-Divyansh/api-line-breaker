@@ -146,6 +146,12 @@ export function resolveViewFromLocation(pathname: string, search = ''): {
       return { view: 'emergency', trackingToken: null, deptId: null };
     case '/login':
       return { view: 'login', trackingToken: null, deptId: null };
+    case '/reception':
+      return { view: 'reception', trackingToken: null, deptId: null };
+    case '/doctor':
+      return { view: 'doctor', trackingToken: null, deptId: null };
+    case '/admin':
+      return { view: 'admin', trackingToken: null, deptId: null };
     case '/display':
       return { view: 'display', trackingToken: null, deptId: null };
     default:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Menu, Siren, User, UserRound, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { getDashboardViewForRole } from '../lib/authValidation';
 import type { AppView } from '../lib/format';
 import type { AuthUser } from '../types';
 import uploadedOmniSide from '../assets/images/uploaded_omni_side.png';
@@ -153,11 +154,7 @@ export function PublicHeader({
     setMobileOpen(false);
   }, [currentView]);
 
-  const staffTarget: AppView = user
-    ? user.role === 'Doctor'
-      ? 'doctor'
-      : 'reception'
-    : 'login';
+  const staffTarget: AppView = user ? getDashboardViewForRole(user.role) : 'login';
 
   const handleLink = (view: AppView, anchor?: string) => {
     setMobileOpen(false);
@@ -318,9 +315,17 @@ export function PublicHeader({
             <button
               type="button"
               onClick={() => handleLink(staffTarget)}
-              className="alb-btn-press inline-flex items-center gap-2 px-4 sm:px-[18px] py-2 text-[13px] font-medium text-[#1E293B] bg-white border border-slate-200/95 hover:border-slate-300 hover:bg-slate-50 rounded-full shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
+              aria-current={currentView === 'login' ? 'page' : undefined}
+              className={`alb-btn-press inline-flex items-center gap-2 px-4 sm:px-[18px] py-2 text-[13px] font-medium rounded-full shadow-[0_2px_8px_rgba(15,23,42,0.05)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] ${
+                currentView === 'login'
+                  ? 'text-[#1677F2] bg-[#EAF3FF] border border-[#1677F2]/40'
+                  : 'text-[#1E293B] bg-white border border-slate-200/95 hover:border-slate-300 hover:bg-slate-50'
+              }`}
             >
-              <User className="w-3.5 h-3.5 shrink-0 text-[#334155]" strokeWidth={2} />
+              <User
+                className={`w-3.5 h-3.5 shrink-0 ${currentView === 'login' ? 'text-[#1677F2]' : 'text-[#334155]'}`}
+                strokeWidth={2}
+              />
               {user ? 'Staff Portal' : 'Login as Staff'}
             </button>
 
