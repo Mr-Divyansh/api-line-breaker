@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from './lib/api';
 import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
+import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
@@ -10,6 +11,7 @@ import { TrackTokenView } from './components/TrackTokenView';
 import { FindPlaceView } from './components/FindPlaceView';
 import { EmergencyView } from './components/EmergencyView';
 import { AboutView } from './components/AboutView';
+import { DeveloperProfileView } from './components/DeveloperProfileView';
 import { DisplayScreenView } from './components/DisplayScreenView';
 import { StaffLoginView } from './components/StaffLoginView';
 import { WorkspaceShell } from './components/WorkspaceShell';
@@ -40,23 +42,10 @@ export default function App() {
     const poll = setInterval(loadDepartments, 8000);
 
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const trackQ = params.get('track');
-      const actionQ = params.get('action');
-      const deptQ = params.get('dept');
-      if (trackQ) {
-        setTrackingTokenParam(trackQ);
-        setView('track');
-      } else if (actionQ === 'register') {
-        if (deptQ) setSelectedDeptForRegister(deptQ);
-        setView('register');
-      } else if (actionQ === 'find-place') {
-        setView('find-place');
-      } else if (actionQ === 'emergency') {
-        setView('emergency');
-      } else if (actionQ === 'about') {
-        setView('about');
-      }
+      const resolved = resolveViewFromLocation(window.location.pathname, window.location.search);
+      if (resolved.trackingToken) setTrackingTokenParam(resolved.trackingToken);
+      if (resolved.deptId) setSelectedDeptForRegister(resolved.deptId);
+      setView(resolved.view);
     }
 
     // Check existing HttpOnly staff session cookie (no localStorage token)
@@ -64,14 +53,49 @@ export default function App() {
       .then((u) => setUser(u))
       .catch(() => setUser(null));
 
-    return () => clearInterval(poll);
+    const onPopState = () => {
+      const resolved = resolveViewFromLocation(window.location.pathname, window.location.search);
+      if (resolved.trackingToken) setTrackingTokenParam(resolved.trackingToken);
+      if (resolved.deptId) setSelectedDeptForRegister(resolved.deptId);
+      setView(resolved.view);
+    };
+    window.addEventListener('popstate', onPopState);
+
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, [loadDepartments]);
 
   useEffect(() => {
-    const smoothViews: AppView[] = ['home', 'about', 'emergency', 'register', 'track'];
+    const smoothViews: AppView[] = ['home', 'about', 'developer', 'emergency', 'register', 'track'];
     if (!smoothViews.includes(view)) return;
     return enableSmoothWheelScroll();
   }, [view]);
+
+  // Keep document title, meta description, and OpenGraph title/description synced per view
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const meta = getMetaForView(view);
+    document.title = meta.title;
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector<HTMLMetaElement>(selector);
+      if (el) el.setAttribute('content', content);
+    };
+    setMeta('meta[name="description"]', meta.description);
+    setMeta('meta[property="og:title"]', meta.title);
+    setMeta('meta[property="og:description"]', meta.description);
+    setMeta('meta[name="twitter:title"]', meta.title);
+    setMeta('meta[name="twitter:description"]', meta.description);
+  }, [view]);
+
+  const syncUrl = (nextView: AppView) => {
+    if (typeof window === 'undefined') return;
+    const nextPath = getPathForView(nextView);
+    if (window.location.pathname !== nextPath || window.location.search) {
+      window.history.pushState({ view: nextView }, '', nextPath);
+    }
+  };
 
   const navigate = (nextView: AppView, anchor?: string) => {
     if (nextView === 'home' && anchor) {
@@ -79,6 +103,7 @@ export default function App() {
         smoothScrollToElement(anchor, 88);
       } else {
         setView('home');
+        syncUrl('home');
         setTimeout(() => {
           smoothScrollToElement(anchor, 88);
         }, 90);
@@ -86,6 +111,7 @@ export default function App() {
       return;
     }
     setView(nextView);
+    syncUrl(nextView);
     smoothScrollToY(0, 620);
   };
 
@@ -214,6 +240,7 @@ export default function App() {
           <EmergencyView onOpenRoute={openIndoorRoute} onNavigate={navigate} />
         )}
         {view === 'about' && <AboutView onNavigate={navigate} />}
+        {view === 'developer' && <DeveloperProfileView onNavigate={navigate} />}
         {(view === 'login' || (isWorkspaceView && !user)) && (
           <StaffLoginView
             onLoginSuccess={handleLoginSuccess}

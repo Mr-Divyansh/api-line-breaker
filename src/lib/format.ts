@@ -74,6 +74,7 @@ export type AppView =
   | 'find-place'
   | 'emergency'
   | 'about'
+  | 'developer'
   | 'display'
   | 'login'
   | 'reception'

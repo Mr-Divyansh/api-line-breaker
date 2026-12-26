@@ -239,7 +239,7 @@ export function PublicHeader({
           {/* Center: Clean Single-Line Navigation Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-7"
+            className="hidden lg:flex items-center gap-5 xl:gap-7"
           >
             <button
               type="button"
@@ -281,6 +281,17 @@ export function PublicHeader({
             >
               About
               {currentView === 'about' && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleLink('developer')}
+              className={navLinkClass(currentView === 'developer')}
+            >
+              Developer
+              {currentView === 'developer' && (
                 <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
@@ -373,6 +384,15 @@ export function PublicHeader({
               }`}
             >
               About
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLink('developer')}
+              className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                currentView === 'developer' ? 'bg-slate-100 text-[#0B1428] font-semibold' : 'text-[#334155] hover:bg-slate-50'
+              }`}
+            >
+              Developer Profile
             </button>
             <button
               type="button"
