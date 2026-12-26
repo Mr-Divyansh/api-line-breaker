@@ -68,7 +68,8 @@ export default function App() {
   }, [loadDepartments]);
 
   useEffect(() => {
-    if (view !== 'home') return;
+    const smoothViews: AppView[] = ['home', 'about', 'emergency', 'register', 'track'];
+    if (!smoothViews.includes(view)) return;
     return enableSmoothWheelScroll();
   }, [view]);
 

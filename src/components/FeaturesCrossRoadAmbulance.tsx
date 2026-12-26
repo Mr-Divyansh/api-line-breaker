@@ -200,14 +200,14 @@ export function FeaturesCrossRoadAmbulance() {
 
       // Viewport focal line the ambulance stays aligned with once on the left vertical road
       const focalScreenY = vh * 0.52;
-      const handoffRectTop = focalScreenY - horizEndY;
-      const enterRectTop = vh * 0.94;
+      const handoffRectTop = focalScreenY - horizEndY - 38;
+      const enterRectTop = vh * 0.96;
 
       if (rect.top >= handoffRectTop) {
-        // Phase 1: fast right-to-left crossing behind the white subtitle text
+        // Phase 1: visibly paced right-to-left crossing behind the white subtitle text
         const t = (enterRectTop - rect.top) / Math.max(1, enterRectTop - handoffRectTop);
         const clampedT = Math.max(0, Math.min(1, t));
-        return clampedT * horizEndDist;
+        return (0.08 + clampedT * 0.92) * horizEndDist;
       }
 
       // Phase 2: 1:1 vertical tracking + gentle acceleration at bottom seam under #experiences
@@ -251,9 +251,9 @@ export function FeaturesCrossRoadAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Brisk frame-rate-independent damping so horizontal & vertical motion stays snappy and smooth
-      const posAlpha = 1 - Math.exp(-15.5 * dtSec);
-      const rotAlpha = 1 - Math.exp(-9.5 * dtSec);
+      // Smooth frame-rate-independent damping synchronized with the gentle scroll speed
+      const posAlpha = 1 - Math.exp(-10.8 * dtSec);
+      const rotAlpha = 1 - Math.exp(-8.2 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -441,7 +441,7 @@ export function FeaturesCrossRoadAmbulance() {
 
         {/* Subtle warm streetlamp halos across the dark navy header road */}
         {lamps.map((lamp, idx) => (
-          <g key={`lamp-${idx}`}>
+          <g key={`lamp-${idx}`} className="alb-lamp-glow" style={{ animationDelay: `${idx * 0.5}s` }}>
             <circle cx={lamp.x} cy={lamp.y} r="30" fill="url(#featLampHalo)" />
             <circle cx={lamp.x} cy={lamp.y} r="2.6" fill="#FFE6A3" fillOpacity="0.92" />
           </g>
@@ -454,8 +454,8 @@ export function FeaturesCrossRoadAmbulance() {
         <g ref={ambGroupRef} opacity="1" filter="url(#featAmbShadow)">
           <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#featBeamGrad)" />
           <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#featBeamGrad)" />
-          <circle cx="-6" cy="-5" r="8" fill="#F52235" fillOpacity="0.34" />
-          <circle cx="6" cy="-5" r="8" fill="#1677F2" fillOpacity="0.34" />
+          <circle cx="-6" cy="-5" r="8" fill="#F52235" className="alb-siren-red" />
+          <circle cx="6" cy="-5" r="8" fill="#1677F2" className="alb-siren-blue" />
           <image
             href={uploadedOmniTopdown}
             x="-16"

@@ -82,12 +82,13 @@ export function SolutionSideAmbulance() {
 
       // Progress runs smoothly from 0 (right as #solution enters the bottom of viewport)
       // through 0.55 (mid-section beside the phone mockup) to 1.0 (driving cleanly UNDER #how-it-works).
-      const startTop = vh * 0.92;
-      const endTop = -Math.max(260, rect.height * 0.52);
+      const startTop = vh * 0.96;
+      const endTop = -Math.max(240, rect.height * 0.56);
       const raw = (startTop - rect.top) / Math.max(1, startTop - endTop);
       const progress = Math.max(0, Math.min(1, raw));
 
-      return progress * totalLen;
+      // Keep the ambulance visibly entering at the top curve right as #solution enters view
+      return (0.11 + progress * 0.89) * totalLen;
     };
 
     let lastScrollY = window.scrollY || 0;
@@ -121,9 +122,9 @@ export function SolutionSideAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Frame-rate-independent velvety damping matching the hero ambulance
-      const posAlpha = 1 - Math.exp(-11.5 * dtSec);
-      const rotAlpha = 1 - Math.exp(-8.5 * dtSec);
+      // Frame-rate-independent velvety damping matching the smooth scroll feel
+      const posAlpha = 1 - Math.exp(-9.4 * dtSec);
+      const rotAlpha = 1 - Math.exp(-7.6 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -280,7 +281,7 @@ export function SolutionSideAmbulance() {
 
         {/* Warm roadside lamp halos */}
         {ROAD_LAMPS.map((lamp, idx) => (
-          <g key={idx}>
+          <g key={idx} className="alb-lamp-glow" style={{ animationDelay: `${idx * 0.45}s` }}>
             <circle cx={lamp.x} cy={lamp.y} r="13" fill="url(#solLampHalo)" />
             <circle cx={lamp.x} cy={lamp.y} r="2.6" fill="#FFF8DC" />
           </g>
@@ -296,8 +297,8 @@ export function SolutionSideAmbulance() {
           <polygon points="10,-24 22,-60 0,-60 2,-24" fill="url(#solBeamGrad)" />
 
           {/* Subtle emergency beacon glow */}
-          <circle cx="-7" cy="-6" r="10" fill="#F52235" fillOpacity="0.34" />
-          <circle cx="7" cy="-6" r="10" fill="#1677F2" fillOpacity="0.34" />
+          <circle cx="-7" cy="-6" r="10" fill="#F52235" className="alb-siren-red" />
+          <circle cx="7" cy="-6" r="10" fill="#1677F2" className="alb-siren-blue" />
 
           <image
             href={uploadedOmniTopdown}

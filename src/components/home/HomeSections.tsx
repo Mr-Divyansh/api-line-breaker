@@ -1159,11 +1159,20 @@ export function HomeSections({
       {/* ================================================================
           SECTION 8 — FINAL CALL TO ACTION
           ================================================================ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0B172E] to-[#071020] text-white py-20 lg:py-24 border-t border-white/10">
-        {/* Clean architectural hairline texture instead of loud blur blobs */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#0A1830] via-[#071020] to-[#060C18] text-white py-20 lg:py-24 border-t border-[#1E3A5F]/65">
+        {/* Soft horizon glow echoing the amber doorway above without clutter */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-[0.045]"
+          className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#3B82F6]/45 to-transparent pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -top-28 left-1/2 -translate-x-1/2 w-[720px] h-[240px] rounded-full bg-[#1677F2]/[0.12] blur-3xl pointer-events-none"
+        />
+        {/* Clean architectural hairline texture */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none opacity-[0.035]"
           style={{
             backgroundImage:
               'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
@@ -1175,7 +1184,7 @@ export function HomeSections({
           <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.025em] leading-[1.1] text-balance">
             Your Time Matters. Your Care Comes First.
           </h2>
-          <p className="mt-5 text-base sm:text-lg text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto">
+          <p className="mt-5 text-base sm:text-lg text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto text-balance">
             Experience a calmer, faster way to navigate hospital queues with API Line Breaker.
           </p>
 

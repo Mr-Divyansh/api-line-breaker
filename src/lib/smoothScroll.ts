@@ -4,6 +4,13 @@
 //    that softens notched wheel jumps without fighting touchpads, modals,
 //    inner scroll panels, or prefers-reduced-motion.
 
+import {
+  clampTargetBacklog,
+  DEFAULT_SMOOTH_SCROLL_CONFIG,
+  normalizeWheelDelta,
+  stepSmoothScroll,
+} from './scrollPhysics';
+
 let activeRafId: number | null = null;
 let cancelListenersAttached = false;
 
@@ -40,7 +47,7 @@ function easeInOutQuart(t: number): number {
   return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
 }
 
-export function smoothScrollToY(targetY: number, durationMs = 820) {
+export function smoothScrollToY(targetY: number, durationMs = 960) {
   if (typeof window === 'undefined') return;
 
   stopActiveScroll();
@@ -62,7 +69,7 @@ export function smoothScrollToY(targetY: number, durationMs = 820) {
 
   const scaledDuration = Math.min(
     durationMs,
-    Math.max(420, Math.round(Math.abs(distance) * 0.55)),
+    Math.max(480, Math.round(Math.abs(distance) * 0.65)),
   );
   const startTime = performance.now();
   attachCancelListeners();
@@ -111,7 +118,7 @@ function hasScrollableAncestor(target: EventTarget | null, deltaY: number): bool
 }
 
 /**
- * Enables silky inertial mouse-wheel scrolling on desktop browsers.
+ * Enables silky, speed-limited inertial mouse-wheel scrolling on desktop browsers.
  * Returns a cleanup function. Safely skips touch devices, reduced-motion,
  * zoom gestures (ctrl/meta), and inner scrollable containers.
  */
@@ -143,16 +150,18 @@ export function enableSmoothWheelScroll(): () => void {
       lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
 
-    // Frame-rate-independent velvety glide
-    const alpha = 1 - Math.exp(-9.2 * dtSec);
-    const diff = targetY - currentY;
-    currentY += diff * alpha;
+    // Frame-rate-independent velvety glide with a strict speed cap
+    const { nextY, settled } = stepSmoothScroll(
+      currentY,
+      targetY,
+      dtSec,
+      DEFAULT_SMOOTH_SCROLL_CONFIG,
+    );
+    currentY = nextY;
 
     window.scrollTo({ top: currentY, behavior: 'instant' as ScrollBehavior });
 
-    if (Math.abs(diff) < 0.45) {
-      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
-      currentY = targetY;
+    if (settled) {
       stop();
       return;
     }
@@ -176,10 +185,8 @@ export function enableSmoothWheelScroll(): () => void {
       targetY = window.scrollY;
     }
 
-    // Gentle step normalization so hard mouse-wheel ticks glide smoothly instead of jumping
-    const multiplier = e.deltaMode === 1 ? 28 : e.deltaMode === 2 ? window.innerHeight * 0.85 : 0.85;
-    const step = Math.max(-220, Math.min(220, e.deltaY * multiplier));
-    targetY = Math.max(0, Math.min(maxScroll, targetY + step));
+    const step = normalizeWheelDelta(e.deltaY, e.deltaMode, window.innerHeight);
+    targetY = clampTargetBacklog(currentY, targetY, step, maxScroll);
 
     if (!active) {
       active = true;
