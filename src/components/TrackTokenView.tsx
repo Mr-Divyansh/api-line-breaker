@@ -56,6 +56,7 @@ import {
   getTokenStatusMeta,
   isTerminalStatus,
 } from './track/TrackTokenUtils';
+import smartHospitalHero from '../assets/images/smart_hospital_hero_1798365599373.jpg';
 
 interface TrackTokenViewProps {
   initialTrackingToken?: string | null;
@@ -122,6 +123,7 @@ export function TrackTokenView({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<TransitionToast | null>(null);
   const [showCallModal, setShowCallModal] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   // Refs to guarantee single non-overlapping polling & prevent stale responses overwriting fresh state
   const requestSeqRef = useRef(0);
@@ -506,48 +508,57 @@ export function TrackTokenView({
       )}
 
       {/* ===================== 2. TRACK TOKEN HERO / HEADER ===================== */}
-      <section className="relative overflow-hidden border-b border-sky-200/60 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#0B4DA2] pb-16 pt-10 text-white sm:pt-12">
-        {/* Subtle healthcare cyan grid & ambient pulse */}
+      <section className="alb-track-hero relative overflow-hidden border-b border-sky-200/60 dark:border-[#2B3B52] bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#0B4DA2] pb-20 pt-12 text-white sm:pt-14">
+        {/* Smart hospital interior architectural photograph */}
+        {!heroImgFailed && (
+          <img
+            src={smartHospitalHero}
+            alt="Modern smart hospital interior atrium and clean glass corridor"
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="alb-track-hero-img pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-[62%_48%]"
+          />
+        )}
+        {/* Adaptive Light/Dark navy contrast scrim preserving text legibility and architecture visibility */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-15"
-          style={{
-            backgroundImage: 'radial-gradient(#7dd3fc 1px, transparent 1px)',
-            backgroundSize: '26px 26px',
-          }}
+          className="alb-track-hero-scrim pointer-events-none absolute inset-0"
         />
+        {/* Subtle bottom atmospheric fade so the elevated search card docks naturally */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 top-0 h-80 w-80 rounded-full bg-cyan-400/20 blur-3xl"
+          className="alb-track-hero-bottom pointer-events-none absolute inset-x-0 bottom-0 h-20"
         />
 
         <div className="relative z-10 mx-auto max-w-[1160px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/35 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200 backdrop-blur-sm">
-                <Activity className="h-3.5 w-3.5 text-cyan-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/40 bg-[#071D44]/55 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200 backdrop-blur-sm dark:border-[#55D6E8]/35 dark:bg-[#0B1220]/70 dark:text-[#55D6E8]">
+                <Activity className="h-3.5 w-3.5 text-cyan-300 dark:text-[#55D6E8]" />
                 Live Queue Tracking
               </span>
-              <h1 className="mt-3.5 text-[30px] font-extrabold leading-[1.1] tracking-tight text-white sm:text-[42px]">
+              <h1 className="mt-3.5 text-[30px] font-extrabold leading-[1.1] tracking-tight text-white [text-wrap:balance] sm:text-[44px]">
                 Track Your Token.{' '}
-                <span className="text-cyan-300">Save Your Time.</span>
+                <span className="text-cyan-300 dark:text-[#55D6E8]">Save Your Time.</span>
               </h1>
-              <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-sky-100/90 sm:text-[15.5px]">
+              <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-sky-50/92 sm:text-[15.5px]">
                 Stay updated on your hospital queue, check your current position and know when your turn is approaching — no account required.
               </p>
             </div>
 
             {/* Clean minimal visual summary card on desktop */}
-            <div className="hidden shrink-0 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md lg:block lg:w-[270px]">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-cyan-200">
+            <div className="hidden shrink-0 rounded-2xl border border-white/20 bg-[#071D44]/50 p-4 shadow-[0_14px_34px_rgba(7,16,32,0.3)] backdrop-blur-md dark:border-[#2B3B52] dark:bg-[#111C2E]/78 lg:block lg:w-[285px]">
+              <div className="flex items-center justify-between text-[11.5px] font-semibold text-cyan-200 dark:text-[#55D6E8]">
                 <span>Privacy-First Tracking</span>
                 <Lock className="h-3.5 w-3.5" />
               </div>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-sky-100/90">
+              <p className="mt-2 text-[12.5px] leading-relaxed text-sky-50/90 dark:text-[#B7C4D8]">
                 Token-number lookup shows live queue status only — phone numbers and private messages stay protected behind your QR slip link.
               </p>
-              <div className="mt-3 flex items-center gap-2 text-[11px] font-medium text-cyan-200/90">
-                <RefreshCw className="h-3 w-3" />
+              <div className="mt-3 flex items-center gap-2 border-t border-white/12 pt-2.5 text-[11px] font-medium text-cyan-200/95 dark:border-[#2B3B52] dark:text-[#8B9BB2]">
+                <RefreshCw className="h-3 w-3 text-cyan-300 dark:text-[#55D6E8]" />
                 Auto-refreshes every 4s while active
               </div>
             </div>
@@ -556,10 +567,10 @@ export function TrackTokenView({
       </section>
 
       {/* ===================== 3. FIND YOUR TOKEN SEARCH CARD ===================== */}
-      <section className="relative z-20 mx-auto -mt-10 max-w-[1160px] px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-white bg-white p-5 shadow-[0_18px_48px_rgba(15,43,91,0.1)] sm:p-7">
+      <section className="relative z-20 mx-auto -mt-12 max-w-[1160px] px-4 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-white bg-white p-5 shadow-[0_18px_48px_rgba(15,43,91,0.1)] dark:border-[#2B3B52] dark:bg-[#111C2E] dark:shadow-[0_22px_54px_rgba(4,9,18,0.48)] sm:p-7">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
+            <div className="shrink-0">
               <h2 className="text-[20px] font-extrabold text-[#0F2B5B]">
                 Find Your Token
               </h2>
@@ -573,9 +584,9 @@ export function TrackTokenView({
                 e.preventDefault();
                 void loadPublicStatus(publicQuery, 'initial');
               }}
-              className="flex w-full flex-col gap-2.5 sm:flex-row lg:max-w-[610px]"
+              className="flex w-full flex-col gap-2.5 sm:flex-row lg:max-w-[660px]"
             >
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <label htmlFor="track-token-input" className="sr-only">
                   Enter Your Token Number
                 </label>
@@ -594,7 +605,7 @@ export function TrackTokenView({
                       setErrorMessage(null);
                     }
                   }}
-                  placeholder="Enter Your Token Number (e.g. A-015 or OPD-2026-001)"
+                  placeholder="Enter Token No. (e.g. A-015 or OPD-2026-001)"
                   autoComplete="off"
                   className="w-full rounded-xl border border-sky-200 bg-sky-50/40 py-3 pl-10 pr-4 font-mono text-[14px] font-semibold uppercase text-[#0F2B5B] placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
@@ -603,7 +614,7 @@ export function TrackTokenView({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0F2B5B] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_18px_rgba(15,43,91,0.2)] transition-colors hover:bg-[#173d80] disabled:opacity-55"
+                className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0F2B5B] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_18px_rgba(15,43,91,0.2)] transition-colors hover:bg-[#173d80] disabled:opacity-55"
               >
                 {loading ? (
                   <>
@@ -618,7 +629,7 @@ export function TrackTokenView({
               <button
                 type="button"
                 onClick={handleClear}
-                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50"
+                className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-sky-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#F3F6FC] dark:hover:bg-[#1C2D45]"
               >
                 Clear
               </button>

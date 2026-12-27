@@ -226,7 +226,7 @@ export function RegisterTokenView({
                     ? 'bg-[#16A36A] text-white'
                     : active
                       ? 'bg-[#1769E0] text-white'
-                      : 'bg-slate-200 text-[#64748B]'
+                      : 'bg-slate-200 text-[#64748B] dark:bg-[#16243A] dark:border dark:border-[#2B3B52] dark:text-[#B7C4D8]'
                 }`}
               >
                 {item.num}

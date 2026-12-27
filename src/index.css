@@ -788,8 +788,16 @@ html.dark .bg-slate-100 {
   background-color: var(--alb-surface-elevated) !important;
 }
 
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/70,
+html.dark .bg-slate-200\/80 {
+  background-color: #16243A !important;
+}
+
 html.dark .bg-\[\#FFF2E5\],
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/75,
+html.dark .bg-amber-50\/80,
 html.dark .bg-amber-100 {
   background-color: rgba(246, 198, 106, 0.14) !important;
 }
@@ -804,6 +812,7 @@ html.dark .bg-rose-50,
 html.dark .bg-rose-50\/30,
 html.dark .bg-rose-50\/45,
 html.dark .bg-rose-50\/60,
+html.dark .bg-rose-50\/80,
 html.dark .bg-rose-100,
 html.dark .bg-red-50 {
   background-color: rgba(255, 119, 119, 0.16) !important;
@@ -862,6 +871,8 @@ html.dark main .border-sky-100,
 html.dark main .border-sky-100\/80,
 html.dark main .border-sky-100\/90,
 html.dark main .border-sky-200,
+html.dark main .border-sky-200\/60,
+html.dark main .border-sky-200\/70,
 html.dark main .border-sky-200\/80,
 html.dark main .border-sky-200\/90,
 html.dark main .border-blue-100,
@@ -873,6 +884,11 @@ html.dark main .divide-slate-200\/75 > :not(:first-child),
 html.dark main .divide-slate-200\/85 > :not(:first-child),
 html.dark main .divide-slate-200\/90 > :not(:first-child) {
   border-color: var(--alb-border-default) !important;
+}
+
+html.dark main .border-amber-200,
+html.dark main .border-amber-300 {
+  border-color: rgba(246, 198, 106, 0.36) !important;
 }
 
 html.dark main .border-rose-100,
@@ -946,14 +962,23 @@ html.dark main .text-violet-900 {
 
 html.dark main .text-emerald-700,
 html.dark main .text-emerald-800,
+html.dark main .text-emerald-900,
+html.dark main .text-emerald-950,
 html.dark main .text-emerald-600 {
   color: var(--alb-status-success) !important;
 }
 
 html.dark main .text-amber-700,
 html.dark main .text-amber-800,
+html.dark main .text-amber-900,
+html.dark main .text-amber-950,
+html.dark main .text-amber-950\/90,
 html.dark main .text-amber-600 {
   color: var(--alb-status-warning) !important;
+}
+
+html.dark main .text-sky-900 {
+  color: #BAE6FD !important;
 }
 
 html.dark main .text-\[\#DC2626\],
@@ -962,6 +987,7 @@ html.dark main .text-rose-600,
 html.dark main .text-rose-700,
 html.dark main .text-rose-800,
 html.dark main .text-rose-800\/80,
+html.dark main .text-rose-900,
 html.dark main .text-red-600 {
   color: var(--alb-status-error) !important;
 }
@@ -982,11 +1008,12 @@ html.dark main .bg-\[\#FF8A1F\] {
 
 html.dark main button.bg-\[\#0F2B5B\],
 html.dark main button.bg-\[\#0A2558\] {
-  background-color: #183B68 !important;
+  background-color: #1D6FF2 !important;
+  box-shadow: 0 8px 20px rgba(29, 111, 242, 0.28) !important;
 }
 html.dark main button.bg-\[\#0F2B5B\]:hover,
 html.dark main button.bg-\[\#0A2558\]:hover {
-  background-color: #214F8A !important;
+  background-color: #3182FF !important;
 }
 
 html.dark main .bg-\[\#1677F2\] {
@@ -1086,6 +1113,189 @@ html.dark .alb-impact-stage .text-\[\#475569\],
 html.dark .alb-impact-stage .text-\[\#64748B\],
 html.dark .alb-impact-stage .text-\[\#334155\] {
   color: var(--alb-text-secondary) !important;
+}
+
+/* ============================================================================
+   Track Token Hero — Smart Hospital Architectural Photo & Dual-Theme Scrims
+   ============================================================================ */
+.alb-track-hero-img {
+  filter: brightness(0.95) contrast(1.04) saturate(0.96);
+  transition: filter 0.35s ease;
+}
+
+.alb-track-hero-scrim {
+  background: linear-gradient(
+    102deg,
+    rgba(7, 29, 68, 0.92) 0%,
+    rgba(11, 43, 98, 0.80) 44%,
+    rgba(11, 77, 162, 0.44) 76%,
+    rgba(7, 29, 68, 0.56) 100%
+  );
+}
+
+.alb-track-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(7, 29, 68, 0.58) 0%,
+    transparent 100%
+  );
+}
+
+html.dark .alb-track-hero {
+  background-color: #0B1220 !important;
+  border-color: var(--alb-border-default) !important;
+}
+
+html.dark .alb-track-hero-img {
+  filter: brightness(0.76) contrast(1.08) saturate(0.84);
+}
+
+html.dark .alb-track-hero-scrim {
+  background: linear-gradient(
+    104deg,
+    rgba(11, 18, 32, 0.95) 0%,
+    rgba(14, 25, 42, 0.84) 44%,
+    rgba(17, 36, 66, 0.50) 76%,
+    rgba(11, 18, 32, 0.68) 100%
+  );
+}
+
+html.dark .alb-track-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(11, 18, 32, 0.88) 0%,
+    transparent 100%
+  );
+}
+
+/* ============================================================================
+   About & Developer Heroes — Dual-Theme Architectural Photo Overlays
+   ============================================================================ */
+.alb-about-hero-img {
+  filter: brightness(0.94) contrast(1.04) saturate(0.94);
+  transition: filter 0.35s ease;
+}
+
+.alb-about-hero-scrim {
+  background: linear-gradient(
+    100deg,
+    rgba(7, 29, 68, 0.93) 0%,
+    rgba(11, 43, 98, 0.80) 46%,
+    rgba(11, 77, 162, 0.44) 78%,
+    rgba(7, 29, 68, 0.56) 100%
+  );
+}
+
+.alb-about-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(7, 29, 68, 0.54) 0%,
+    transparent 100%
+  );
+}
+
+html.dark .alb-about-hero {
+  background-color: #0B1220 !important;
+  border-bottom: 1px solid var(--alb-border-default);
+}
+
+html.dark .alb-about-hero-img {
+  filter: brightness(0.74) contrast(1.08) saturate(0.84);
+}
+
+html.dark .alb-about-hero-scrim {
+  background: linear-gradient(
+    102deg,
+    rgba(11, 18, 32, 0.95) 0%,
+    rgba(14, 25, 42, 0.84) 46%,
+    rgba(17, 36, 66, 0.50) 78%,
+    rgba(11, 18, 32, 0.70) 100%
+  );
+}
+
+html.dark .alb-about-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(11, 18, 32, 0.88) 0%,
+    transparent 100%
+  );
+}
+
+.alb-dev-hero-img {
+  filter: brightness(0.95) contrast(1.04) saturate(0.96);
+  transition: filter 0.35s ease;
+}
+
+.alb-dev-hero-scrim {
+  background: linear-gradient(
+    98deg,
+    rgba(7, 29, 68, 0.90) 0%,
+    rgba(11, 43, 98, 0.76) 46%,
+    rgba(11, 77, 162, 0.42) 78%,
+    rgba(7, 29, 68, 0.52) 100%
+  );
+}
+
+.alb-dev-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(7, 29, 68, 0.56) 0%,
+    transparent 100%
+  );
+}
+
+html.dark .alb-dev-hero {
+  background-color: #0B1220 !important;
+  border-bottom: 1px solid var(--alb-border-default);
+}
+
+html.dark .alb-dev-hero-img {
+  filter: brightness(0.76) contrast(1.08) saturate(0.88);
+}
+
+html.dark .alb-dev-hero-scrim {
+  background: linear-gradient(
+    100deg,
+    rgba(11, 18, 32, 0.94) 0%,
+    rgba(14, 25, 42, 0.82) 48%,
+    rgba(17, 36, 66, 0.46) 78%,
+    rgba(11, 18, 32, 0.68) 100%
+  );
+}
+
+html.dark .alb-dev-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(11, 18, 32, 0.88) 0%,
+    transparent 100%
+  );
+}
+
+/* Secondary white outline buttons stay elevated & visibly distinct on dark cards */
+html.dark main button.bg-white:not(.text-\[\#0A2558\]):not(.text-\[\#0B1428\]) {
+  background-color: var(--alb-surface-elevated) !important;
+  border-color: var(--alb-border-default) !important;
+}
+html.dark main button.bg-white:not(.text-\[\#0A2558\]):not(.text-\[\#0B1428\]):hover {
+  background-color: var(--alb-surface-modal) !important;
+}
+
+/* Subtle dark-mode harmony on the Home hero BP photograph */
+html.dark .alb-home-hero-photo {
+  filter: brightness(0.86) contrast(1.05) saturate(0.92);
+}
+html.dark .alb-home-hero-wash {
+  background: linear-gradient(
+    180deg,
+    rgba(11, 18, 32, 0.34) 0%,
+    rgba(11, 18, 32, 0.08) 42%,
+    rgba(11, 18, 32, 0.36) 100%
+  ) !important;
+}
+
+/* Subtle About spec grid container divider in Dark Mode */
+html.dark main dl.bg-slate-200\/80 {
+  background-color: var(--alb-border-default) !important;
 }
 
 /* Ensure subtle focus-visible indicators everywhere in both themes */

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -27,6 +28,7 @@ import {
   PROJECT_LINKS,
 } from '../data/projectInfo';
 import type { AppView } from '../lib/format';
+import developerHeroBg from '../assets/images/developer_hero_bg_1798366427234.jpg';
 
 function GitHubIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -41,22 +43,30 @@ interface DeveloperProfileViewProps {
 }
 
 export function DeveloperProfileView({ onNavigate }: DeveloperProfileViewProps) {
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+
   return (
     <div className="min-h-screen bg-[#F4F7FC] text-[#0B1428] overflow-x-clip">
       {/* ===================== PROFILE HERO ===================== */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0C1D3A] to-[#0F2A56] text-white pt-12 pb-16 sm:pt-16 sm:pb-20">
+      <section className="alb-dev-hero relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0C1D3A] to-[#0F2A56] text-white pt-12 pb-16 sm:pt-16 sm:pb-20">
+        {!heroImgFailed && (
+          <img
+            src={developerHeroBg}
+            alt="Minimalist full-stack software engineering desk workspace at blue hour"
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="alb-dev-hero-img pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-[72%_52%]"
+          />
+        )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-[0.04]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
-            backgroundSize: '52px 52px',
-          }}
+          className="alb-dev-hero-scrim pointer-events-none absolute inset-0"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-20 h-80 w-80 rounded-full bg-[#1677F2]/22 blur-3xl"
+          className="alb-dev-hero-bottom pointer-events-none absolute inset-x-0 bottom-0 h-20"
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">

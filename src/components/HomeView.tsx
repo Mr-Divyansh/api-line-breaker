@@ -143,7 +143,7 @@ export function HomeView({
               referrerPolicy="no-referrer"
               onLoad={() => setHeroLoaded(true)}
               onError={() => setHeroError(true)}
-              className={`block w-full h-full object-cover object-[42%_48%] will-change-transform transition-opacity duration-700 ease-out ${
+              className={`alb-home-hero-photo block w-full h-full object-cover object-[42%_48%] will-change-transform transition-opacity duration-700 ease-out ${
                 heroLoaded ? 'opacity-100' : 'opacity-0'
               }`}
               style={{ transform: 'translate3d(0, 0, 0) scale(1.03)' }}
@@ -151,7 +151,7 @@ export function HomeView({
             {/* Soft sunlit top wash so the floating navbar reads serenely over the photo */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-b from-white/18 via-transparent to-[#071020]/10"
+              className="alb-home-hero-wash absolute inset-0 bg-gradient-to-b from-white/18 via-transparent to-[#071020]/10"
             />
             {/* Delicate floating medical plus accents + layered corner dot matrix */}
             <svg

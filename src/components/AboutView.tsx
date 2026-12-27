@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -39,6 +40,7 @@ import {
 } from '../data/projectInfo';
 import { smoothScrollToElement } from '../lib/smoothScroll';
 import type { AppView } from '../lib/format';
+import aboutHealthcareHero from '../assets/images/about_healthcare_hero_1798366392579.jpg';
 
 interface AboutViewProps {
   onNavigate: (view: AppView) => void;
@@ -65,22 +67,30 @@ const STATUS_BADGE_CLASS = {
 } as const;
 
 export function AboutView({ onNavigate }: AboutViewProps) {
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+
   return (
     <div className="min-h-screen bg-[#F4F7FC] text-[#0B1428] overflow-x-clip">
       {/* ===================== HERO ===================== */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0C1D3A] to-[#0F2A56] text-white pt-14 pb-16 sm:pt-16 sm:pb-20">
+      <section className="alb-about-hero relative overflow-hidden bg-gradient-to-br from-[#071020] via-[#0C1D3A] to-[#0F2A56] text-white pt-14 pb-16 sm:pt-16 sm:pb-20">
+        {!heroImgFailed && (
+          <img
+            src={aboutHealthcareHero}
+            alt="Sunlit modern smart hospital reception lounge and digital check-in hub"
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="alb-about-hero-img pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-[68%_48%]"
+          />
+        )}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-[0.04]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
-            backgroundSize: '52px 52px',
-          }}
+          className="alb-about-hero-scrim pointer-events-none absolute inset-0"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-20 h-80 w-80 rounded-full bg-[#1677F2]/20 blur-3xl"
+          className="alb-about-hero-bottom pointer-events-none absolute inset-x-0 bottom-0 h-20"
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
