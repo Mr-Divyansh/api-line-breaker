@@ -219,11 +219,16 @@ export function enableSmoothWheelScroll(): () => void {
     }
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stop();
+  };
+
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('scroll', syncFromExternal, { passive: true });
   window.addEventListener('touchstart', stop, { passive: true });
   window.addEventListener('mousedown', stop, { passive: true });
   window.addEventListener('keydown', onKeyDown, { passive: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   return () => {
     stop();
@@ -233,5 +238,6 @@ export function enableSmoothWheelScroll(): () => void {
     window.removeEventListener('touchstart', stop);
     window.removeEventListener('mousedown', stop);
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }

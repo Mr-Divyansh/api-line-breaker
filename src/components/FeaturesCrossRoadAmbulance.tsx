@@ -238,6 +238,12 @@ export function FeaturesCrossRoadAmbulance() {
     };
 
     const step = (ts: number) => {
+      if (document.hidden) {
+        rafId = null;
+        lastTs = null;
+        return;
+      }
+
       if (prefersReduced) {
         currentDist = targetDist;
         currentAngle = samplePoseAtDist(currentDist).forwardAngle;
@@ -278,6 +284,7 @@ export function FeaturesCrossRoadAmbulance() {
     };
 
     const kick = () => {
+      if (document.hidden) return;
       if (rafId === null) {
         lastTs = null;
         rafId = window.requestAnimationFrame(step);
@@ -304,14 +311,29 @@ export function FeaturesCrossRoadAmbulance() {
       kick();
     };
 
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastTs = null;
+        }
+      } else {
+        targetDist = computeTargetDist();
+        kick();
+      }
+    };
+
     applyTransform(currentDist, currentAngle);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [metrics]);
@@ -363,9 +385,6 @@ export function FeaturesCrossRoadAmbulance() {
             <stop offset="100%" stopColor="#FFE599" stopOpacity="0" />
           </radialGradient>
 
-          <filter id="featAmbShadow" x="-50%" y="-50%" width="200%" height="200%">
-            <feDropShadow dx="1.5" dy="3" stdDeviation="3.5" floodColor="#040812" floodOpacity="0.52" />
-          </filter>
         </defs>
 
         {/* Full-width dark-navy header band behind road + white title/subtitle */}

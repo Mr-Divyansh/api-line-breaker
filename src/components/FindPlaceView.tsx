@@ -188,21 +188,21 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F5F9FF] to-[#EEF4FC] text-slate-800">
       {/* ===================== COMPACT HEADER BANNER ===================== */}
-      <section className="relative overflow-hidden border-b border-sky-100/80 bg-[#E3F0FF] pb-14 pt-10 sm:pt-12 lg:pb-16">
+      <section className="alb-findplace-banner relative overflow-hidden border-b border-sky-100/80 bg-[#E3F0FF] pb-14 pt-10 sm:pt-12 lg:pb-16">
         <img
           src={hospitalBannerImg}
           alt="Modern hospital glass exterior"
           className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-right opacity-85 lg:w-[68%]"
         />
-        {/* Smooth sky-blue left gradient so heading reads sharply */}
+        {/* Smooth gradient scrim so heading reads sharply in both Light and Dark modes */}
         <div
-          className="pointer-events-none absolute inset-0"
+          className="alb-findplace-banner-scrim pointer-events-none absolute inset-0"
           style={{
             background:
               'linear-gradient(90deg, rgba(227,240,255,0.99) 0%, rgba(227,240,255,0.95) 36%, rgba(227,240,255,0.58) 62%, rgba(227,240,255,0.08) 100%)',
           }}
         />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#EAF3FF] to-transparent" />
+        <div className="alb-findplace-banner-fade pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#EAF3FF] to-transparent" />
 
         <div className="relative z-10 mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">

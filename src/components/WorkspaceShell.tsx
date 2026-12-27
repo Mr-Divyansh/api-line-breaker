@@ -9,12 +9,16 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { ThemeToggle } from './ThemeToggle';
 import type { AuthUser } from '../types';
 import type { AppView } from '../lib/format';
+import type { ThemeMode } from '../lib/theme';
 
 interface WorkspaceShellProps {
   user: AuthUser;
   currentView: AppView;
+  theme: ThemeMode;
+  onToggleTheme: (next?: ThemeMode) => void;
   onNavigate: (view: AppView) => void;
   onLogout: () => void;
   children: ReactNode;
@@ -23,6 +27,8 @@ interface WorkspaceShellProps {
 export function WorkspaceShell({
   user,
   currentView,
+  theme,
+  onToggleTheme,
   onNavigate,
   onLogout,
   children,
@@ -67,9 +73,9 @@ export function WorkspaceShell({
   ];
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC]">
+    <div className="alb-workspace-shell min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1220]">
       {/* Left Sidebar (Desktop) */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-[#123B66] text-white flex-col justify-between">
+      <aside className="hidden lg:flex w-64 shrink-0 bg-[#123B66] dark:bg-[#0E192A] dark:border-r dark:border-[#2B3B52] text-white flex-col justify-between">
         <div>
           <div className="h-16 px-6 flex items-center border-b border-white/10">
             <button
@@ -126,18 +132,18 @@ export function WorkspaceShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-16 bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4">
+        <header className="min-h-16 bg-white dark:bg-[#111C2E] border-b border-slate-200 dark:border-[#2B3B52] px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0 shrink-0">
-            <span className="lg:hidden font-display text-sm font-extrabold text-[#123B66] whitespace-nowrap">
+            <span className="lg:hidden font-display text-sm font-extrabold text-[#123B66] dark:text-[#F3F6FC] whitespace-nowrap">
               <span className="sm:hidden">ALB Staff</span>
               <span className="hidden sm:inline">API Line Breaker</span>
             </span>
-            <span className="text-sm text-[#64748B] truncate hidden sm:inline">
-              Staff Portal / <strong className="text-[#123B66] font-semibold capitalize">{currentView}</strong>
+            <span className="text-sm text-[#64748B] dark:text-[#8B9BB2] truncate hidden sm:inline">
+              Staff Portal / <strong className="text-[#123B66] dark:text-[#F3F6FC] font-semibold capitalize">{currentView}</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-full">
             <div className="lg:hidden flex items-center gap-1">
               {navItems
                 .filter((i) => i.visible && ['reception', 'doctor', 'admin'].includes(i.view))
@@ -148,22 +154,23 @@ export function WorkspaceShell({
                     onClick={() => onNavigate(i.view)}
                     className={`min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
                       currentView === i.view
-                        ? 'bg-[#EAF3FF] text-[#1769E0]'
-                        : 'text-[#64748B]'
+                        ? 'bg-[#EAF3FF] dark:bg-[#183B68] text-[#1769E0] dark:text-[#6EA8FF]'
+                        : 'text-[#64748B] dark:text-[#B7C4D8]'
                     }`}
                   >
                     {i.label.split(' ')[0]}
                   </button>
                 ))}
             </div>
+            <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="compact" />
             <button
               type="button"
               onClick={onLogout}
-              className="lg:hidden min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-[#64748B] border border-slate-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+              className="lg:hidden min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-[#64748B] dark:text-[#B7C4D8] border border-slate-300 dark:border-[#2B3B52] rounded-md whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sign Out
             </button>
-            <span className="hidden lg:inline text-xs font-medium text-[#64748B] whitespace-nowrap">
+            <span className="hidden lg:inline text-xs font-medium text-[#64748B] dark:text-[#8B9BB2] whitespace-nowrap">
               {user.name} · {user.role}
             </span>
           </div>

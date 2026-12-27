@@ -344,7 +344,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
       onWheel={handleWheel}
-      className={`relative h-full min-h-[380px] w-full select-none overflow-hidden rounded-2xl border border-sky-100 bg-[#E6EFFB] lg:min-h-[470px] ${
+      className={`relative h-full min-h-[380px] w-full select-none overflow-hidden rounded-2xl border border-sky-100 dark:border-[#2B3B52] bg-[var(--map-canvas-bg)] lg:min-h-[470px] ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
@@ -353,7 +353,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
         className="pointer-events-none absolute inset-0 opacity-45"
         style={{
           backgroundImage:
-            'radial-gradient(#bfd4f2 1px, transparent 1px)',
+            'radial-gradient(var(--map-dot-color) 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
       />
@@ -389,27 +389,21 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           aria-label={`Interactive indoor floor map for ${getBuildingShort(activeBuilding)}, Floor ${getFloorCode(activeFloor)}`}
         >
           <defs>
-            <filter id="roomSoftShadow" x="-8%" y="-8%" width="116%" height="124%">
-              <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#1e3a8a" floodOpacity="0.09" />
-            </filter>
-            <filter id="pinShadow" x="-30%" y="-20%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#0f172a" floodOpacity="0.2" />
-            </filter>
             <linearGradient id="destRoomFill" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFE4EA" />
-              <stop offset="100%" stopColor="#FFD2DD" />
+              <stop offset="0%" style={{ stopColor: 'var(--map-room-dest-top)' }} />
+              <stop offset="100%" style={{ stopColor: 'var(--map-room-dest-bot)' }} />
             </linearGradient>
             <linearGradient id="emergencyFill" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFE5E9" />
-              <stop offset="100%" stopColor="#FECDD3" />
+              <stop offset="0%" style={{ stopColor: 'var(--map-room-emg-top)' }} />
+              <stop offset="100%" style={{ stopColor: 'var(--map-room-emg-bot)' }} />
             </linearGradient>
             <linearGradient id="roomFillBlue" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#F5F9FF" />
-              <stop offset="100%" stopColor="#DCEAFF" />
+              <stop offset="0%" style={{ stopColor: 'var(--map-room-top)' }} />
+              <stop offset="100%" style={{ stopColor: 'var(--map-room-bot)' }} />
             </linearGradient>
             <linearGradient id="roomFillWarm" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#FFFDF5" />
-              <stop offset="100%" stopColor="#F5F3E8" />
+              <stop offset="0%" style={{ stopColor: 'var(--map-room-warm-top)' }} />
+              <stop offset="100%" style={{ stopColor: 'var(--map-room-warm-bot)' }} />
             </linearGradient>
           </defs>
 
@@ -420,8 +414,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
             width="912"
             height="492"
             rx="18"
-            fill="#DCE7F7"
-            stroke="#BFD3EE"
+            style={{ fill: 'var(--map-shell-fill)', stroke: 'var(--map-shell-stroke)' }}
             strokeWidth="2.5"
           />
 
@@ -432,10 +425,10 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
             width="884"
             height="468"
             rx="14"
-            fill="#EAF1FC"
+            style={{ fill: 'var(--map-floor-plate)' }}
           />
 
-          {/* Walkable White Corridor Grid */}
+          {/* Walkable Corridor Grid */}
           {corridors.map((c, idx) => (
             <g key={`corridor-${idx}`}>
               <rect
@@ -444,8 +437,10 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 width={c.w}
                 height={c.h}
                 rx={c.isBridge ? 6 : 8}
-                fill={c.isBridge ? '#EFF6FF' : '#FFFFFF'}
-                stroke={c.isBridge ? '#93C5FD' : '#D2E2F5'}
+                style={{
+                  fill: c.isBridge ? 'var(--map-bridge-fill)' : 'var(--map-corridor-fill)',
+                  stroke: c.isBridge ? 'var(--map-bridge-stroke)' : 'var(--map-corridor-stroke)',
+                }}
                 strokeWidth={c.isBridge ? 2 : 1.5}
                 strokeDasharray={c.isBridge ? '5 3' : undefined}
               />
@@ -482,10 +477,10 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           ))}
 
           {/* Subtle Corridor Center Guide Lines */}
-          <line x1="76" y1="220" x2="884" y2="220" stroke="#E8F1FD" strokeWidth="2" />
-          <line x1="76" y1="382" x2="884" y2="382" stroke="#E8F1FD" strokeWidth="2" />
-          <line x1="282" y1="62" x2="282" y2="496" stroke="#E8F1FD" strokeWidth="2" />
-          <line x1="590" y1="62" x2="590" y2="496" stroke="#E8F1FD" strokeWidth="2" />
+          <line x1="76" y1="220" x2="884" y2="220" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="76" y1="382" x2="884" y2="382" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="282" y1="62" x2="282" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="590" y1="62" x2="590" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
 
           {/* Room Cards & Interactive Hit Areas */}
           {floorLocations.map((loc) => {
@@ -504,18 +499,18 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 : loc.kind === 'radiology'
                   ? 'url(#roomFillWarm)'
                   : isParking
-                    ? '#E2EDFA'
+                    ? 'var(--map-room-parking)'
                     : 'url(#roomFillBlue)';
 
             const strokeColor = isDest
               ? '#F43F5E'
               : isStart
-                ? '#1677F2'
+                ? 'var(--map-route-stroke)'
                 : isEmergency
                   ? '#FB7185'
                   : isHovered
-                    ? '#3B82F6'
-                    : '#C7DCF5';
+                    ? '#6EA8FF'
+                    : 'var(--map-room-stroke)';
 
             const showCompact = loc.rect.w < 130 || loc.rect.h < 42;
             const iconColorClass = getRoomIconColor(loc, isDest);
@@ -542,14 +537,14 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 style={{ opacity: opacityClass, transition: 'opacity 180ms ease' }}
                 className="cursor-pointer outline-none"
               >
-                {/* White doorway bridge notch linking room straight to corridor */}
+                {/* Doorway bridge notch linking room straight to corridor */}
                 {!isParking && (
                   <rect
                     x={loc.rect.doorX - 14}
                     y={loc.rect.doorSide === 'bottom' ? loc.rect.y + loc.rect.h - 2 : loc.rect.y - 20}
                     width={28}
                     height={22}
-                    fill="#FFFFFF"
+                    style={{ fill: 'var(--map-door-notch)' }}
                     opacity="0.92"
                   />
                 )}
@@ -565,7 +560,6 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                   stroke={strokeColor}
                   strokeWidth={isDest || isStart ? 2.5 : isHovered ? 2 : 1.5}
                   strokeDasharray={isParking ? '5 3' : undefined}
-                  filter={!isParking ? 'url(#roomSoftShadow)' : undefined}
                 />
 
                 {/* Room Icon + Name */}
@@ -585,7 +579,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                       x={loc.rect.labelX + 8}
                       y={loc.rect.labelY + 4}
                       textAnchor="middle"
-                      fill="#1E3A5F"
+                      style={{ fill: 'var(--map-room-text)' }}
                       fontSize="12"
                       fontWeight="700"
                     >
@@ -601,13 +595,14 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                       width={showCompact ? 26 : 34}
                       height={showCompact ? 26 : 34}
                       rx={8}
-                      fill={
-                        isDest || isEmergency
-                          ? 'rgba(255,255,255,0.72)'
-                          : isLift
-                            ? '#DBEAFE'
-                            : 'rgba(255,255,255,0.82)'
-                      }
+                      style={{
+                        fill:
+                          isDest || isEmergency
+                            ? 'var(--map-chip-bg)'
+                            : isLift
+                              ? 'var(--map-chip-lift)'
+                              : 'var(--map-chip-bg)',
+                      }}
                     />
                     <foreignObject
                       x={loc.rect.labelX - (showCompact ? 13 : 17)}
@@ -627,7 +622,9 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                       x={loc.rect.labelX}
                       y={loc.rect.labelY + (loc.rect.h >= 100 ? 22 : 23)}
                       textAnchor="middle"
-                      fill={isDest || isEmergency ? '#9F1239' : '#0F2B5B'}
+                      style={{
+                        fill: isDest || isEmergency ? 'var(--map-room-emg-text)' : 'var(--map-room-text)',
+                      }}
                       fontSize={showCompact ? '11.5' : '14'}
                       fontWeight="700"
                     >
@@ -639,7 +636,9 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                         x={loc.rect.labelX}
                         y={loc.rect.labelY + (loc.rect.h >= 100 ? 39 : 36)}
                         textAnchor="middle"
-                        fill={isDest || isEmergency ? '#BE123C' : '#64748B'}
+                        style={{
+                          fill: isDest || isEmergency ? 'var(--map-room-emg-sub)' : 'var(--map-room-subtext)',
+                        }}
                         fontSize="10.5"
                         fontWeight="600"
                       >
@@ -652,14 +651,14 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
             );
           })}
 
-          {/* Animated Shortest-Path Route (Strictly inside corridors) */}
+          {/* Animated Shortest-Path Route (Strictly inside corridors — electric cyan #55D6E8 in Dark Mode) */}
           {floorRouteSegments.map((seg, idx) => (
             <g key={`route-seg-${idx}`}>
-              {/* Soft outer white halo so dashed blue route pops crisply */}
+              {/* Soft outer halo so dashed route pops crisply against corridors */}
               <polyline
                 points={buildPolylineString(seg.points)}
                 fill="none"
-                stroke="#FFFFFF"
+                style={{ stroke: 'var(--map-route-halo)' }}
                 strokeWidth="10"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -668,7 +667,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
               <polyline
                 points={buildPolylineString(seg.points)}
                 fill="none"
-                stroke="#1677F2"
+                style={{ stroke: 'var(--map-route-stroke)' }}
                 strokeWidth="5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -701,7 +700,6 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 height="24"
                 rx="12"
                 fill="#1677F2"
-                filter="url(#pinShadow)"
               />
               <text
                 x={Math.min(818, Math.max(68, transitionEntryOnFloor.x))}
@@ -742,7 +740,6 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 height="26"
                 rx="13"
                 fill="#0F2B5B"
-                filter="url(#pinShadow)"
               />
               <text
                 x={Math.min(822, Math.max(80, transitionExitOnFloor.x))}
@@ -761,7 +758,6 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           {startLocOnFloor && (
             <g
               transform={`translate(${startLocOnFloor.isExterior ? 147 : startLocOnFloor.rect.doorX}, ${startLocOnFloor.isExterior ? 514 : startLocOnFloor.rect.labelY - 6})`}
-              filter="url(#pinShadow)"
               className="pointer-events-none"
             >
               <path
@@ -796,7 +792,6 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           {destLocOnFloor && destLocOnFloor.id !== selectedStartId && (
             <g
               transform={`translate(${destLocOnFloor.rect.doorX}, ${destLocOnFloor.rect.labelY - 22})`}
-              filter="url(#pinShadow)"
               className="pointer-events-none"
             >
               <path
@@ -820,15 +815,14 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                       width={cardW}
                       height="42"
                       rx="11"
-                      fill="#FFFFFF"
-                      stroke="#E2E8F0"
+                      style={{ fill: 'var(--map-callout-bg)', stroke: 'var(--map-callout-stroke)' }}
                       strokeWidth="1.2"
                     />
                     <text
                       x={cardX + cardW / 2}
                       y="-26"
                       textAnchor="middle"
-                      fill="#0F2B5B"
+                      style={{ fill: 'var(--map-callout-title)' }}
                       fontSize="12"
                       fontWeight="700"
                     >
@@ -838,7 +832,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                       x={cardX + cardW / 2}
                       y="-11"
                       textAnchor="middle"
-                      fill="#64748B"
+                      style={{ fill: 'var(--map-callout-sub)' }}
                       fontSize="10.5"
                       fontWeight="600"
                     >

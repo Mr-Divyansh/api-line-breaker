@@ -531,64 +531,324 @@
 }
 
 /* ============================================================================
-   Working Dark Mode System (toggled via html.dark / data-theme="dark")
-   Cleanly transforms light public surfaces into deep navy while keeping
-   brand accents (#1677F2, #FF8A1F, #F52235) and contrast razor sharp.
+   Official Dark Mode Token System & View Transitions Circular Reveal
+   Preserves existing Light Mode untouched while transforming all surfaces,
+   forms, tables, modals, staff dashboards, and indoor maps cleanly into
+   the official Midnight Blue + Electric Cyan palette.
    ============================================================================ */
+:root {
+  --alb-bg-main: #F4F7FC;
+  --alb-bg-secondary: #EEF4FC;
+  --alb-surface-card: #FFFFFF;
+  --alb-surface-elevated: #F8FAFC;
+  --alb-surface-modal: #FFFFFF;
+  --alb-border-default: #E2E8F0;
+  --alb-text-primary: #0B1428;
+  --alb-text-secondary: #475569;
+  --alb-text-muted: #64748B;
+  --alb-brand-blue: #1677F2;
+  --alb-brand-blue-soft: #EAF3FF;
+  --alb-nav-cyan: #22D3EE;
+  --alb-brand-orange: #FF8A1F;
+  --alb-status-success: #16A36A;
+  --alb-status-warning: #D97706;
+  --alb-status-error: #F52235;
+
+  /* Indoor Hospital Map tokens (Light Mode) */
+  --map-canvas-bg: #E6EFFB;
+  --map-dot-color: #BFD4F2;
+  --map-shell-fill: #DCE7F7;
+  --map-shell-stroke: #BFD3EE;
+  --map-floor-plate: #EAF1FC;
+  --map-corridor-fill: #FFFFFF;
+  --map-corridor-stroke: #D2E2F5;
+  --map-bridge-fill: #EFF6FF;
+  --map-bridge-stroke: #93C5FD;
+  --map-guide-line: #E8F1FD;
+  --map-door-notch: #FFFFFF;
+  --map-room-top: #F5F9FF;
+  --map-room-bot: #DCEAFF;
+  --map-room-warm-top: #FFFDF5;
+  --map-room-warm-bot: #F5F3E8;
+  --map-room-dest-top: #FFE4EA;
+  --map-room-dest-bot: #FFD2DD;
+  --map-room-emg-top: #FFE5E9;
+  --map-room-emg-bot: #FECDD3;
+  --map-room-parking: #E2EDFA;
+  --map-room-stroke: #C7DCF5;
+  --map-room-text: #0F2B5B;
+  --map-room-subtext: #64748B;
+  --map-room-emg-text: #9F1239;
+  --map-room-emg-sub: #BE123C;
+  --map-chip-bg: rgba(255, 255, 255, 0.84);
+  --map-chip-lift: #DBEAFE;
+  --map-route-halo: #FFFFFF;
+  --map-route-stroke: #1677F2;
+  --map-callout-bg: #FFFFFF;
+  --map-callout-stroke: #E2E8F0;
+  --map-callout-title: #0F2B5B;
+  --map-callout-sub: #64748B;
+}
+
 html.dark {
   color-scheme: dark;
-  color: #E2E8F0;
-  background-color: #060D1B;
+  --alb-bg-main: #0B1220;
+  --alb-bg-secondary: #0E192A;
+  --alb-surface-card: #111C2E;
+  --alb-surface-elevated: #16243A;
+  --alb-surface-modal: #1C2D45;
+  --alb-border-default: #2B3B52;
+  --alb-text-primary: #F3F6FC;
+  --alb-text-secondary: #B7C4D8;
+  --alb-text-muted: #8B9BB2;
+  --alb-brand-blue: #6EA8FF;
+  --alb-brand-blue-soft: #183B68;
+  --alb-nav-cyan: #55D6E8;
+  --alb-brand-orange: #FFAA5C;
+  --alb-status-success: #4FD1A5;
+  --alb-status-warning: #F6C66A;
+  --alb-status-error: #FF7777;
+
+  /* Indoor Hospital Map tokens (Dark Mode) */
+  --map-canvas-bg: #0E192A;
+  --map-dot-color: #243652;
+  --map-shell-fill: #111C2E;
+  --map-shell-stroke: #2B3B52;
+  --map-floor-plate: #0B1220;
+  --map-corridor-fill: #16243A;
+  --map-corridor-stroke: #2B3B52;
+  --map-bridge-fill: #183B68;
+  --map-bridge-stroke: #55D6E8;
+  --map-guide-line: #1C2D45;
+  --map-door-notch: #16243A;
+  --map-room-top: #1C2D45;
+  --map-room-bot: #16243A;
+  --map-room-warm-top: #2B2619;
+  --map-room-warm-bot: #211D14;
+  --map-room-dest-top: #451F30;
+  --map-room-dest-bot: #331624;
+  --map-room-emg-top: #431B25;
+  --map-room-emg-bot: #2E131B;
+  --map-room-parking: #182538;
+  --map-room-stroke: #2B3B52;
+  --map-room-text: #F3F6FC;
+  --map-room-subtext: #8B9BB2;
+  --map-room-emg-text: #FECDD3;
+  --map-room-emg-sub: #FDA4AF;
+  --map-chip-bg: rgba(11, 18, 32, 0.72);
+  --map-chip-lift: #183B68;
+  --map-route-halo: rgba(11, 18, 32, 0.92);
+  --map-route-stroke: #55D6E8;
+  --map-callout-bg: #1C2D45;
+  --map-callout-stroke: #2B3B52;
+  --map-callout-title: #F3F6FC;
+  --map-callout-sub: #B7C4D8;
+
+  color: var(--alb-text-primary);
+  background-color: var(--alb-bg-main);
 }
 
 html.dark body {
-  background-color: #060D1B;
-  color: #E2E8F0;
+  background-color: var(--alb-bg-main);
+  color: var(--alb-text-primary);
 }
 
-/* Public page backgrounds */
+/* Circular-reveal View Transitions API rules */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Fallback overlay when startViewTransition is unsupported */
+.alb-theme-reveal-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  will-change: clip-path, opacity;
+}
+
+@keyframes alb-toggle-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+.alb-toggle-ripple {
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(85, 214, 232, 0.42) 0%, transparent 72%);
+  animation: alb-toggle-pulse 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle dark-mode selection */
+html.dark ::selection {
+  background-color: #183B68;
+  color: #F3F6FC;
+}
+
+/* Public & Workspace main backgrounds */
 html.dark .bg-\[\#F4F7FC\],
 html.dark .bg-\[\#F8FAFC\],
 html.dark .bg-\[\#F1F5F9\],
-html.dark .bg-\[\#F4F8FD\] {
-  background-color: #060D1B !important;
+html.dark .bg-\[\#F4F8FD\],
+html.dark .bg-\[\#EEF4FC\],
+html.dark .bg-\[\#F5F9FF\],
+html.dark .bg-\[\#F6FAFF\] {
+  background-color: var(--alb-bg-main) !important;
 }
 
+/* Secondary section / gradient surfaces across Find Place, Track, Emergency */
+html.dark .from-\[\#EAF3FF\],
+html.dark .from-\[\#E3F0FF\],
+html.dark .from-\[\#F4F8FF\],
+html.dark .from-\[\#F5F9FF\] {
+  --tw-gradient-from: #0E192A var(--tw-gradient-from-position) !important;
+}
+html.dark .via-\[\#F5F9FF\],
+html.dark .via-\[\#F6FAFF\],
+html.dark .via-\[\#F7FAFF\],
+html.dark .via-white {
+  --tw-gradient-via: #0B1220 var(--tw-gradient-via-position) !important;
+}
+html.dark .to-\[\#EEF4FC\],
+html.dark .to-\[\#EEF5FF\],
+html.dark .to-\[\#F1F5FA\],
+html.dark .to-white {
+  --tw-gradient-to: #0E192A var(--tw-gradient-to-position) !important;
+}
+
+/* Emergency callout soft pink gradient -> deep controlled dark rose surface */
+html.dark .from-\[\#FFF1F3\],
+html.dark .from-rose-50\/60,
+html.dark .from-rose-50\/45 {
+  --tw-gradient-from: #2A1622 var(--tw-gradient-from-position) !important;
+}
+html.dark .to-\[\#FFF5F6\] {
+  --tw-gradient-to: #1C1726 var(--tw-gradient-to-position) !important;
+}
+html.dark .from-sky-50\/70,
+html.dark .from-sky-50\/55 {
+  --tw-gradient-from: #132238 var(--tw-gradient-from-position) !important;
+}
+html.dark .to-sky-50\/40 {
+  --tw-gradient-to: #111C2E var(--tw-gradient-to-position) !important;
+}
+
+/* Soft tinted fills */
 html.dark .bg-\[\#EAF3FF\],
+html.dark .bg-\[\#EAF3FF\]\/50,
 html.dark .bg-\[\#EAF3FF\]\/55,
+html.dark .bg-\[\#EAF3FF\]\/60,
 html.dark .bg-\[\#EAF3FF\]\/65,
+html.dark .bg-\[\#EAF3FF\]\/70,
 html.dark .bg-\[\#EAF3FF\]\/80,
-html.dark .bg-\[\#EBF4FF\] {
-  background-color: rgba(22, 119, 242, 0.14) !important;
+html.dark .bg-\[\#EBF4FF\],
+html.dark .bg-\[\#DCEBFF\],
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/40,
+html.dark .bg-sky-50\/50,
+html.dark .bg-sky-50\/55,
+html.dark .bg-sky-50\/70,
+html.dark .bg-sky-50\/95,
+html.dark .bg-sky-100,
+html.dark .bg-blue-50,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-100 {
+  background-color: var(--alb-brand-blue-soft) !important;
 }
 
-html.dark .bg-\[\#FFF2E5\] {
-  background-color: rgba(255, 138, 31, 0.16) !important;
+html.dark .bg-cyan-50,
+html.dark .bg-cyan-100 {
+  background-color: rgba(85, 214, 232, 0.14) !important;
 }
 
-/* White cards, strips, and surfaces (scoped outside header pill and arrival home scene) */
+html.dark .bg-violet-50,
+html.dark .bg-violet-100 {
+  background-color: rgba(167, 139, 250, 0.16) !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-100 {
+  background-color: var(--alb-surface-elevated) !important;
+}
+
+html.dark .bg-\[\#FFF2E5\],
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: rgba(246, 198, 106, 0.14) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100,
+html.dark .bg-green-50 {
+  background-color: rgba(79, 209, 165, 0.14) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/30,
+html.dark .bg-rose-50\/45,
+html.dark .bg-rose-50\/60,
+html.dark .bg-rose-100,
+html.dark .bg-red-50 {
+  background-color: rgba(255, 119, 119, 0.16) !important;
+}
+
+/* Primary Card Surfaces across ALL public & workspace views */
 html.dark main .bg-white,
+html.dark main .bg-white\/75,
+html.dark main .bg-white\/80,
 html.dark main .bg-white\/95,
 html.dark main .bg-white\/96,
-html.dark main .bg-white\/98 {
-  background-color: #0E1A31 !important;
-  color: #E2E8F0;
+html.dark main .bg-white\/98,
+html.dark .alb-workspace-shell .bg-white {
+  background-color: var(--alb-surface-card) !important;
+  color: var(--alb-text-primary);
 }
 
-html.dark main .hover\:bg-white:hover {
-  background-color: #162542 !important;
+/* Elevated/Dropdown/Modal Surfaces */
+html.dark main [role="dialog"] .bg-white,
+html.dark main [role="listbox"],
+html.dark main [role="listbox"].bg-white,
+html.dark .alb-workspace-shell [role="dialog"] .bg-white {
+  background-color: var(--alb-surface-modal) !important;
+  border-color: var(--alb-border-default) !important;
 }
 
-html.dark main .hover\:bg-\[\#F8FAFC\]:hover {
-  background-color: #13223D !important;
-}
-
+html.dark main .hover\:bg-white:hover,
+html.dark main .hover\:bg-white\/75:hover,
+html.dark main .hover\:bg-white\/80:hover,
 html.dark main .hover\:bg-slate-50:hover,
-html.dark main .hover\:bg-slate-100:hover {
-  background-color: #162542 !important;
+html.dark main .hover\:bg-slate-100:hover,
+html.dark main .hover\:bg-\[\#F8FAFC\]:hover,
+html.dark main .hover\:bg-sky-50:hover,
+html.dark main .hover\:bg-sky-100:hover,
+html.dark main .hover\:bg-\[\#EAF3FF\]:hover {
+  background-color: var(--alb-surface-elevated) !important;
 }
 
-/* Keep light cards inside Hero/Sections bordered crisply in dark mode */
+html.dark main .hover\:bg-rose-50:hover {
+  background-color: rgba(255, 119, 119, 0.22) !important;
+}
+
+/* Consistent crisp #2B3B52 borders */
+html.dark main .border-white,
+html.dark main .border-white\/80,
 html.dark main .border-slate-100,
 html.dark main .border-slate-200,
 html.dark main .border-slate-200\/70,
@@ -597,103 +857,238 @@ html.dark main .border-slate-200\/80,
 html.dark main .border-slate-200\/85,
 html.dark main .border-slate-200\/90,
 html.dark main .border-slate-300,
+html.dark main .border-sky-50,
+html.dark main .border-sky-100,
+html.dark main .border-sky-100\/80,
+html.dark main .border-sky-100\/90,
+html.dark main .border-sky-200,
+html.dark main .border-sky-200\/80,
+html.dark main .border-sky-200\/90,
+html.dark main .border-blue-100,
+html.dark main .border-blue-200,
+html.dark .alb-workspace-shell .border-slate-200,
+html.dark .alb-workspace-shell .border-slate-300,
 html.dark main .divide-slate-100 > :not(:first-child),
 html.dark main .divide-slate-200\/75 > :not(:first-child),
 html.dark main .divide-slate-200\/85 > :not(:first-child),
 html.dark main .divide-slate-200\/90 > :not(:first-child) {
-  border-color: rgba(148, 163, 184, 0.18) !important;
+  border-color: var(--alb-border-default) !important;
 }
 
-/* Crisp dark-mode headings & body copy */
+html.dark main .border-rose-100,
+html.dark main .border-rose-200,
+html.dark main .border-rose-200\/80 {
+  border-color: rgba(255, 119, 119, 0.34) !important;
+}
+
+html.dark main .border-emerald-300 {
+  border-color: rgba(79, 209, 165, 0.45) !important;
+}
+
+html.dark main .border-cyan-300 {
+  border-color: rgba(85, 214, 232, 0.4) !important;
+}
+
+html.dark main .border-violet-200 {
+  border-color: rgba(167, 139, 250, 0.36) !important;
+}
+
+/* Official Typography Contrast */
 html.dark main .text-\[\#0B1428\],
+html.dark main .text-\[\#071D44\],
 html.dark main .text-\[\#0A2558\],
 html.dark main .text-\[\#0E2A5C\],
+html.dark main .text-\[\#0F2B5B\],
 html.dark main .text-\[\#123B66\],
 html.dark main .text-\[\#172B4D\],
-html.dark main .text-\[\#1E293B\] {
-  color: #F1F5F9 !important;
+html.dark main .text-\[\#1E293B\],
+html.dark main .text-slate-900,
+html.dark main .text-slate-800,
+html.dark .alb-workspace-shell .text-\[\#123B66\] {
+  color: var(--alb-text-primary) !important;
 }
 
 html.dark main .text-\[\#334155\],
-html.dark main .text-\[\#475569\] {
-  color: #CBD5E1 !important;
+html.dark main .text-\[\#475569\],
+html.dark main .text-slate-700,
+html.dark main .text-slate-600 {
+  color: var(--alb-text-secondary) !important;
 }
 
-html.dark main .text-\[\#64748B\] {
-  color: #94A3B8 !important;
+html.dark main .text-\[\#64748B\],
+html.dark main .text-slate-500,
+html.dark main .text-slate-400,
+html.dark .alb-workspace-shell .text-\[\#64748B\] {
+  color: var(--alb-text-muted) !important;
 }
 
 html.dark main .text-\[\#1D4ED8\],
-html.dark main .text-\[\#1769E0\] {
-  color: #60A5FA !important;
+html.dark main .text-\[\#1769E0\],
+html.dark main .text-\[\#1677F2\],
+html.dark main .text-blue-600,
+html.dark main .text-blue-700,
+html.dark main .text-sky-700,
+html.dark main .text-indigo-600,
+html.dark main .text-indigo-700 {
+  color: var(--alb-brand-blue) !important;
 }
 
-/* Keep light-card labels readable inside the ImpactHomeArrival bright twilight card */
+html.dark main .text-cyan-600,
+html.dark main .text-cyan-700,
+html.dark main .text-cyan-800 {
+  color: var(--alb-nav-cyan) !important;
+}
+
+html.dark main .text-violet-700,
+html.dark main .text-violet-900 {
+  color: #C4B5FD !important;
+}
+
+html.dark main .text-emerald-700,
+html.dark main .text-emerald-800,
+html.dark main .text-emerald-600 {
+  color: var(--alb-status-success) !important;
+}
+
+html.dark main .text-amber-700,
+html.dark main .text-amber-800,
+html.dark main .text-amber-600 {
+  color: var(--alb-status-warning) !important;
+}
+
+html.dark main .text-\[\#DC2626\],
+html.dark main .text-rose-500,
+html.dark main .text-rose-600,
+html.dark main .text-rose-700,
+html.dark main .text-rose-800,
+html.dark main .text-rose-800\/80,
+html.dark main .text-red-600 {
+  color: var(--alb-status-error) !important;
+}
+
+/* Keep solid button text crisp white on brand/status buttons */
+html.dark main .bg-\[\#0F2B5B\],
+html.dark main .bg-\[\#0A2558\],
+html.dark main .bg-\[\#1677F2\],
+html.dark main .bg-\[\#1769E0\],
+html.dark main .bg-\[\#4C95F7\],
+html.dark main .bg-blue-600,
+html.dark main .bg-rose-600,
+html.dark main .bg-\[\#EF232E\],
+html.dark main .bg-\[\#F02632\],
+html.dark main .bg-\[\#FF8A1F\] {
+  color: #FFFFFF !important;
+}
+
+html.dark main button.bg-\[\#0F2B5B\],
+html.dark main button.bg-\[\#0A2558\] {
+  background-color: #183B68 !important;
+}
+html.dark main button.bg-\[\#0F2B5B\]:hover,
+html.dark main button.bg-\[\#0A2558\]:hover {
+  background-color: #214F8A !important;
+}
+
+html.dark main .bg-\[\#1677F2\] {
+  background-color: #1677F2 !important;
+}
+html.dark main .bg-\[\#1769E0\] {
+  background-color: #1769E0 !important;
+}
+html.dark main .bg-blue-600 {
+  background-color: #1677F2 !important;
+}
+html.dark main .bg-rose-600 {
+  background-color: #E11D48 !important;
+}
+html.dark main .bg-\[\#EF232E\] {
+  background-color: #EF232E !important;
+}
+html.dark main .bg-\[\#F02632\] {
+  background-color: #F02632 !important;
+}
+html.dark main .bg-\[\#FF8A1F\] {
+  background-color: #FF8A1F !important;
+}
+
+/* White primary buttons sitting on dark hero/CTA cards stay light */
+html.dark main button.bg-white.text-\[\#0A2558\],
+html.dark main button.bg-white.text-\[\#0B1428\],
+html.dark main a.bg-white.text-\[\#0B1428\] {
+  background-color: #F3F6FC !important;
+  color: #0B1220 !important;
+}
+
+/* Forms, Inputs, Selects & Textareas in Dark Mode */
+html.dark main input:not([type="checkbox"]):not([type="radio"]),
+html.dark main select,
+html.dark main textarea,
+html.dark .alb-workspace-shell input:not([type="checkbox"]):not([type="radio"]),
+html.dark .alb-workspace-shell select,
+html.dark .alb-workspace-shell textarea {
+  background-color: var(--alb-bg-secondary) !important;
+  color: var(--alb-text-primary) !important;
+  border-color: var(--alb-border-default) !important;
+}
+
+html.dark main input:focus,
+html.dark main select:focus,
+html.dark main textarea:focus {
+  border-color: var(--alb-nav-cyan) !important;
+}
+
+html.dark main input::placeholder,
+html.dark main textarea::placeholder {
+  color: rgba(139, 155, 178, 0.72) !important;
+}
+
+/* Workspace Table Headers & Footer alignment */
+html.dark .alb-workspace-shell thead tr,
+html.dark main thead tr {
+  background-color: var(--alb-bg-secondary) !important;
+}
+html.dark footer.bg-\[\#06183A\],
+html.dark footer.bg-\[\#071020\] {
+  background-color: #080E1A !important;
+  border-top: 1px solid var(--alb-border-default);
+}
+
+/* Keep Find Place banner legible in Dark Mode */
+html.dark .alb-findplace-banner {
+  background-color: #0B1220 !important;
+  border-color: var(--alb-border-default) !important;
+}
+html.dark .alb-findplace-banner-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(11, 18, 32, 0.98) 0%,
+    rgba(11, 18, 32, 0.92) 38%,
+    rgba(14, 25, 42, 0.62) 66%,
+    rgba(14, 25, 42, 0.28) 100%
+  ) !important;
+}
+html.dark .alb-findplace-banner-fade {
+  background: linear-gradient(to top, #0B1220, transparent) !important;
+}
+
+/* Preserve clean twilight plate framing on ImpactHomeArrival in Dark Mode */
 html.dark .alb-impact-stage {
-  border-top: 1px solid rgba(148, 163, 184, 0.18);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(180deg, #0B1220 0%, #111C2E 16%, #16243A 100%) !important;
+  border-top: 1px solid var(--alb-border-default);
+  border-bottom: 1px solid var(--alb-border-default);
 }
 
 html.dark .alb-impact-stage .text-\[\#0B1428\] {
-  color: #0B1428 !important;
+  color: var(--alb-text-primary) !important;
 }
 
 html.dark .alb-impact-stage .text-\[\#475569\],
 html.dark .alb-impact-stage .text-\[\#64748B\],
 html.dark .alb-impact-stage .text-\[\#334155\] {
-  color: #334155 !important;
+  color: var(--alb-text-secondary) !important;
 }
 
-/* Subtle inputs/selects/textareas readability in dark mode */
-html.dark main input:not([type="checkbox"]):not([type="radio"]),
-html.dark main select,
-html.dark main textarea {
-  background-color: #081226;
-  color: #F1F5F9;
-  border-color: rgba(148, 163, 184, 0.28);
+/* Ensure subtle focus-visible indicators everywhere in both themes */
+html.dark *:focus-visible {
+  outline-color: var(--alb-nav-cyan);
 }
-
-html.dark main input::placeholder,
-html.dark main textarea::placeholder {
-  color: rgba(148, 163, 184, 0.65);
-}
-
-/* Preserve bright text on white primary buttons on dark backgrounds */
-html.dark main button.bg-white.text-\[\#0A2558\] {
-  background-color: #F8FAFC !important;
-  color: #0A2558 !important;
-}
-
-/* Preserve Emergency button red text cleanly inside Hero Emergency card */
-html.dark main .text-\[\#DC2626\] {
-  color: #F87171 !important;
-}
-html.dark main button.bg-\[\#EF232E\] {
-  background-color: #EF232E !important;
-  color: #FFFFFF !important;
-}
-html.dark main .bg-\[\#F02632\] {
-  background-color: #F02632 !important;
-  color: #FFFFFF !important;
-}
-html.dark main .bg-\[\#1677F2\] {
-  background-color: #1677F2 !important;
-  color: #FFFFFF !important;
-}
-html.dark main .bg-\[\#1769E0\] {
-  background-color: #1769E0 !important;
-  color: #FFFFFF !important;
-}
-html.dark main .bg-\[\#FF8A1F\] {
-  background-color: #FF8A1F !important;
-  color: #FFFFFF !important;
-}
-html.dark main .bg-\[\#0A2558\] {
-  background-color: #0A2558 !important;
-  color: #FFFFFF !important;
-}
-/* Ensure Indoor Map SVG room text keeps clean dark-on-light contrast */
-html.dark main svg text[fill="#123B66"] {
-  fill: #123B66;
-}
-

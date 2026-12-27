@@ -143,15 +143,23 @@ export function HeroRoadAmbulance() {
       return { x: p.x, y: p.y, forwardAngle: tangentDeg + 90 };
     };
 
+    let cachedContW = containerEl.clientWidth || 238;
+    let cachedContH = containerEl.clientHeight || 600;
+    let cachedHeroH = Math.max(1, heroSection.offsetHeight * 0.85);
+
+    const syncDims = () => {
+      cachedContW = containerEl.clientWidth || 238;
+      cachedContH = containerEl.clientHeight || 600;
+      cachedHeroH = Math.max(1, heroSection.offsetHeight * 0.85);
+    };
+
     // Track the ambulance straight down the road and allow it to drive PAST the
     // bottom edge of the Hero so it physically enters UNDER the white next section.
     const computeTargetDist = () => {
-      const rect = heroSection.getBoundingClientRect();
-      const contW = containerEl.clientWidth || 238;
-      const contH = containerEl.clientHeight || 600;
-      const scale = Math.max(contW / SVG_VIEWBOX_W, contH / SVG_VIEWBOX_H);
-
       if (prefersReduced) return minDist;
+
+      const rect = heroSection.getBoundingClientRect();
+      const scale = Math.max(cachedContW / SVG_VIEWBOX_W, cachedContH / SVG_VIEWBOX_H);
 
       const naturalParkedScreenY = rect.top + HEADER_TOP_OFFSET + parkedY * scale;
       const desiredScreenY = Math.max(naturalParkedScreenY, 248);
@@ -159,7 +167,7 @@ export function HeroRoadAmbulance() {
 
       // Once the hero scrolls near the end, let the van accelerate gently straight
       // past the bottom edge so it disappears cleanly UNDER "#problem".
-      const scrollProgress = Math.max(0, Math.min(1, -rect.top / Math.max(1, heroSection.offsetHeight * 0.85)));
+      const scrollProgress = Math.max(0, Math.min(1, -rect.top / cachedHeroH));
       const exitBoostSvgY = scrollProgress > 0.72 ? ((scrollProgress - 0.72) / 0.28) * 340 : 0;
 
       const maxSvgY = 1480;
@@ -185,6 +193,12 @@ export function HeroRoadAmbulance() {
     };
 
     const step = (ts: number) => {
+      if (document.hidden) {
+        rafId = null;
+        lastTs = null;
+        return;
+      }
+
       if (prefersReduced) {
         currentDist = minDist;
         currentAngle = 180;
@@ -225,6 +239,7 @@ export function HeroRoadAmbulance() {
     };
 
     const kick = () => {
+      if (document.hidden) return;
       if (rafId === null) {
         lastTs = null;
         rafId = window.requestAnimationFrame(step);
@@ -251,18 +266,35 @@ export function HeroRoadAmbulance() {
     };
 
     const onResize = () => {
+      syncDims();
       targetDist = computeTargetDist();
       kick();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastTs = null;
+        }
+      } else {
+        syncDims();
+        targetDist = computeTargetDist();
+        kick();
+      }
     };
 
     applyTransform(currentDist, currentAngle);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -354,9 +386,6 @@ export function HeroRoadAmbulance() {
             <stop offset="100%" stopColor="#22D3EE" stopOpacity="0" />
           </linearGradient>
 
-          <filter id="albAmbShadow" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="4" stdDeviation="4.5" floodColor="#040812" floodOpacity="0.6" />
-          </filter>
 
           <linearGradient id="albRightFade" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#071020" stopOpacity="0" />

@@ -103,8 +103,8 @@ export default function App() {
     persistTheme(theme);
   }, [theme]);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => getNextTheme(prev));
+  const toggleTheme = useCallback((next?: ThemeMode) => {
+    setTheme((prev) => next ?? getNextTheme(prev));
   }, []);
 
   // Keep document title, meta description, and OpenGraph title/description synced per view
@@ -214,6 +214,8 @@ export default function App() {
       <WorkspaceShell
         user={user}
         currentView={view}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigate={(v) => navigate(v)}
         onLogout={handleLogout}
       >
@@ -257,7 +259,7 @@ export default function App() {
   const showScrollUtilities = SMOOTH_PUBLIC_VIEWS.includes(view);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#060D1B] transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1220]">
       <PublicHeader
         currentView={view}
         user={user}

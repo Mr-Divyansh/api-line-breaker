@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogIn, Menu, Moon, Siren, Sun, UserCheck, X } from 'lucide-react';
+import { LogIn, Menu, Siren, UserCheck, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { ThemeToggle } from './ThemeToggle';
 import { getDashboardViewForRole } from '../lib/authValidation';
 import type { AppView } from '../lib/format';
 import type { ThemeMode } from '../lib/theme';
@@ -11,7 +12,7 @@ interface PublicHeaderProps {
   currentView: AppView;
   user: AuthUser | null;
   theme: ThemeMode;
-  onToggleTheme: () => void;
+  onToggleTheme: (next?: ThemeMode) => void;
   onNavigate: (view: AppView, anchor?: string) => void;
   floating?: boolean;
 }
@@ -67,30 +68,46 @@ export function PublicHeader({
     let facingRight = true;
     let currentProgress = 0;
     let targetProgress = 0;
+    let currentTiltDeg = 0;
     let rafId: number | null = null;
     let lastTs: number | null = null;
     let cachedMaxX = Math.max(0, trackEl.clientWidth - posEl.offsetWidth);
+    let cachedMaxScroll = Math.max(
+      1,
+      document.documentElement.scrollHeight - window.innerHeight,
+    );
 
-    const computeTarget = () => {
-      const maxScroll = Math.max(
+    const syncGeometry = () => {
+      cachedMaxX = Math.max(0, trackEl.clientWidth - posEl.offsetWidth);
+      cachedMaxScroll = Math.max(
         1,
         document.documentElement.scrollHeight - window.innerHeight,
       );
-      return prefersReduced
-        ? 0
-        : Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
     };
 
-    const render = (progress: number) => {
+    const computeTarget = () =>
+      prefersReduced
+        ? 0
+        : Math.max(0, Math.min(1, (window.scrollY || 0) / cachedMaxScroll));
+
+    const render = (progress: number, tiltDeg: number) => {
       const x = cachedMaxX * progress;
-      posEl.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+      const bounceY = prefersReduced ? 0 : Math.abs(tiltDeg) * -0.18;
+      posEl.style.transform = `perspective(420px) translate3d(${x.toFixed(2)}px, ${bounceY.toFixed(2)}px, 0) rotateZ(${tiltDeg.toFixed(2)}deg)`;
       flipEl.style.transform = `scaleX(${facingRight ? 1 : -1})`;
     };
 
     const step = (ts: number) => {
+      if (document.hidden) {
+        rafId = null;
+        lastTs = null;
+        return;
+      }
+
       if (prefersReduced) {
         currentProgress = targetProgress;
-        render(currentProgress);
+        currentTiltDeg = 0;
+        render(currentProgress, 0);
         rafId = null;
         lastTs = null;
         return;
@@ -100,24 +117,30 @@ export function PublicHeader({
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // High-response frame-rate-independent glide to eliminate double-damping lag
-      const alpha = 1 - Math.exp(-24 * dtSec);
+      // Crisp single-stage exponential tracking with velocity-coupled subtle 3D suspension lean
+      const alpha = 1 - Math.exp(-26 * dtSec);
       const diff = targetProgress - currentProgress;
       currentProgress += diff * alpha;
 
-      if (Math.abs(diff) < 0.0002) {
+      const rawVelTilt = Math.max(-2.6, Math.min(2.6, diff * 185 * (facingRight ? -1 : 1)));
+      const tiltAlpha = 1 - Math.exp(-14 * dtSec);
+      currentTiltDeg += (rawVelTilt - currentTiltDeg) * tiltAlpha;
+
+      if (Math.abs(diff) < 0.00018 && Math.abs(currentTiltDeg) < 0.04) {
         currentProgress = targetProgress;
-        render(currentProgress);
+        currentTiltDeg = 0;
+        render(currentProgress, 0);
         rafId = null;
         lastTs = null;
         return;
       }
 
-      render(currentProgress);
+      render(currentProgress, currentTiltDeg);
       rafId = window.requestAnimationFrame(step);
     };
 
     const kick = () => {
+      if (document.hidden) return;
       if (rafId === null) {
         lastTs = null;
         rafId = window.requestAnimationFrame(step);
@@ -145,22 +168,49 @@ export function PublicHeader({
     };
 
     const onResize = () => {
-      cachedMaxX = Math.max(0, trackEl.clientWidth - posEl.offsetWidth);
+      syncGeometry();
       targetProgress = computeTarget();
-      render(currentProgress);
+      render(currentProgress, currentTiltDeg);
     };
 
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastTs = null;
+        }
+      } else {
+        syncGeometry();
+        targetProgress = computeTarget();
+        currentProgress = targetProgress;
+        currentTiltDeg = 0;
+        render(currentProgress, 0);
+      }
+    };
+
+    syncGeometry();
     targetProgress = computeTarget();
     currentProgress = targetProgress;
     syncScrolled(window.scrollY || 0);
-    render(currentProgress);
+    render(currentProgress, 0);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(onResize);
+      ro.observe(trackEl);
+      ro.observe(document.documentElement);
+    }
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      ro?.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [currentView, floating]);
@@ -187,46 +237,46 @@ export function PublicHeader({
     <header
       className={
         floating
-          ? 'fixed top-[32px] sm:top-[34px] left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F4F7FC]/95 dark:bg-[#060D1B]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-white/10 transition-colors duration-300'
+          ? 'fixed top-[31px] sm:top-[33px] left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
+          : 'sticky top-0 z-40 bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-300'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
-        {/* Sleek BLACK asphalt road + zero-lag scroll-synchronized Omni ambulance on top of the Home navbar */}
+        {/* Thin subtle BLACK asphalt road strip + smooth 3D scroll-synced Omni ambulance */}
         {floating && (
           <div
             ref={trackRef}
             aria-hidden="true"
-            className="absolute left-4 right-4 bottom-full h-[29px] sm:h-[31px] pointer-events-none select-none z-30"
+            className="absolute left-5 right-5 bottom-full h-[27px] sm:h-[29px] pointer-events-none select-none z-30"
           >
-            {/* Black asphalt road strip sitting flush on the top edge of the navbar */}
-            <div className="absolute left-0 right-0 bottom-0 h-[7px] sm:h-[8px] rounded-t-md bg-[#090D14] border-t border-[#273244] shadow-[0_-1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
+            {/* Thin minimal black asphalt strip — stays black with crisp white lane dashes in BOTH Light & Dark modes */}
+            <div className="absolute left-0 right-0 bottom-0 h-[6px] sm:h-[7px] rounded-t-[4px] bg-[#06080D] border-t border-x border-[#2B3B52]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
               <div
-                className="w-full h-[1.5px] mt-[2.5px] sm:mt-[3px] opacity-80"
+                className="w-full h-[1.5px] mt-[2px] sm:mt-[2.5px]"
                 style={{
                   backgroundImage:
-                    'repeating-linear-gradient(to right, rgba(248,250,252,0.75) 0 10px, transparent 10px 20px)',
+                    'repeating-linear-gradient(to right, rgba(248,250,252,0.82) 0 9px, transparent 9px 19px)',
                 }}
               />
             </div>
 
-            {/* Horizontal position wrapper — strictly compositor-only translate3d */}
+            {/* 3D GPU-composited position & velocity-tilt wrapper */}
             <div
               ref={ambPosRef}
-              className="absolute bottom-[5px] sm:bottom-[6px] left-0 w-[38px] sm:w-[44px] will-change-transform"
-              style={{ transform: 'translate3d(0, 0, 0)' }}
+              className="absolute bottom-[4.5px] sm:bottom-[5px] left-0 w-[36px] sm:w-[42px] will-change-transform origin-bottom"
+              style={{ transform: 'perspective(420px) translate3d(0, 0, 0)' }}
             >
-              {/* Smooth horizontal turn flip: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
+              {/* Smooth horizontal direction flip: scaleX(1) faces RIGHT, scaleX(-1) faces LEFT */}
               <div
                 ref={ambFlipRef}
                 className="relative w-full origin-center will-change-transform"
                 style={{
                   transform: 'scaleX(1)',
-                  transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 {/* Ground contact shadow right beneath tyres */}
-                <span className="absolute left-[10%] right-[10%] bottom-[0px] h-[3px] rounded-full bg-black/55" />
+                <span className="absolute left-[10%] right-[10%] bottom-[0px] h-[2.5px] rounded-full bg-black/60" />
                 <img
                   src={uploadedOmniSide}
                   alt=""
@@ -240,10 +290,10 @@ export function PublicHeader({
         )}
 
         <div
-          className={`relative z-20 bg-white/96 dark:bg-[#0B1428]/95 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 ${
+          className={`relative z-20 bg-white/96 dark:bg-[#111C2E]/96 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 ${
             scrolled
-              ? 'border border-slate-200/90 dark:border-white/15 shadow-[0_14px_36px_rgba(7,16,32,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.45)]'
-              : 'border border-slate-200/75 dark:border-white/12 shadow-[0_12px_32px_rgba(7,16,32,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.35)]'
+              ? 'border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_14px_36px_rgba(7,16,32,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.48)]'
+              : 'border border-slate-200/75 dark:border-[#2B3B52]/90 shadow-[0_12px_32px_rgba(7,16,32,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.38)]'
           }`}
         >
           {/* Left: Brand Wordmark */}
@@ -332,28 +382,15 @@ export function PublicHeader({
             </button>
           </nav>
 
-          {/* Right: Working Theme Toggle + Single Unified Login Button */}
+          {/* Right: Custom Square 16x16 Theme Toggle + Single Unified Login Button */}
           <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-pressed={isDark}
-              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="alb-btn-press inline-flex items-center justify-center w-10 h-10 rounded-full border border-slate-200/95 dark:border-white/15 bg-slate-50/90 dark:bg-white/[0.07] text-[#334155] dark:text-[#FDE68A] hover:bg-slate-100 dark:hover:bg-white/[0.14] hover:border-slate-300 dark:hover:border-white/30 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
-            >
-              {isDark ? (
-                <Sun className="w-4.5 h-4.5" strokeWidth={2.1} />
-              ) : (
-                <Moon className="w-4.5 h-4.5" strokeWidth={2.1} />
-              )}
-            </button>
+            <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="desktop" />
 
             <button
               type="button"
               onClick={() => handleLink(loginTarget)}
               aria-current={currentView === 'login' ? 'page' : undefined}
-              className={`alb-btn-press inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px] font-semibold rounded-full shadow-[0_6px_18px_rgba(10,37,88,0.22)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] ${
+              className={`alb-btn-press inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px] font-semibold rounded-full shadow-[0_6px_18px_rgba(10,37,88,0.22)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${
                 currentView === 'login'
                   ? 'text-white bg-[#1677F2] hover:bg-[#1E88FF]'
                   : 'text-white bg-[#0A2558] hover:bg-[#0D3275] dark:bg-[#1677F2] dark:hover:bg-[#2585FF]'
@@ -368,28 +405,16 @@ export function PublicHeader({
             </button>
           </div>
 
-          {/* Mobile: Compact Theme Toggle + Hamburger */}
+          {/* Mobile: Compact Square Theme Toggle + Hamburger */}
           <div className="lg:hidden flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-pressed={isDark}
-              className="inline-flex items-center justify-center w-9.5 h-9.5 rounded-full border border-slate-200/90 dark:border-white/15 bg-slate-50 dark:bg-white/[0.08] text-[#334155] dark:text-[#FDE68A] hover:bg-slate-100 dark:hover:bg-white/[0.14] transition-colors cursor-pointer"
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4" strokeWidth={2.1} />
-              ) : (
-                <Moon className="w-4 h-4" strokeWidth={2.1} />
-              )}
-            </button>
+            <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="mobile" />
 
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] dark:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] dark:text-[#F3F6FC] hover:bg-slate-100 dark:hover:bg-[#1C2D45] transition-colors cursor-pointer shrink-0"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -398,7 +423,7 @@ export function PublicHeader({
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="alb-panel-enter lg:hidden mt-2 bg-white/98 dark:bg-[#0B1428]/98 backdrop-blur-xl border border-slate-200/90 dark:border-white/15 rounded-2xl shadow-[0_18px_42px_rgba(7,16,32,0.16)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.5)] p-3 space-y-1">
+          <div className="alb-panel-enter lg:hidden mt-2 bg-white/98 dark:bg-[#1C2D45]/98 backdrop-blur-xl border border-slate-200/90 dark:border-[#2B3B52] rounded-2xl shadow-[0_18px_42px_rgba(7,16,32,0.16)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.52)] p-3 space-y-1">
             {[
               { id: 'home' as AppView, label: 'Home' },
               { id: 'find-place' as AppView, label: 'Find Place' },

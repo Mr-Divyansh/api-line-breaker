@@ -116,12 +116,23 @@ export function ImpactHomeArrival() {
       return { x: p.x, y: p.y, forwardAngle: tangentDeg + 90 };
     };
 
+    let cachedMaxScrollY = Math.max(
+      0,
+      document.documentElement.scrollHeight - (window.innerHeight || 800),
+    );
+
+    const syncMaxScroll = () => {
+      cachedMaxScrollY = Math.max(
+        0,
+        document.documentElement.scrollHeight - (window.innerHeight || 800),
+      );
+    };
+
     const computeTargetDist = () => {
       if (prefersReduced) return parkedDist;
       const rect = wrapEl.getBoundingClientRect();
       const vh = window.innerHeight || 800;
-      const maxScrollY = Math.max(0, document.documentElement.scrollHeight - vh);
-      const topAtMaxScroll = rect.top - (maxScrollY - (window.scrollY || 0));
+      const topAtMaxScroll = rect.top - (cachedMaxScrollY - (window.scrollY || 0));
 
       // Starts visibly entering from the left side as soon as the band appears in view,
       // travels steadily across the road curve, and settles right at the glowing doorway.
@@ -146,6 +157,12 @@ export function ImpactHomeArrival() {
     };
 
     const step = (ts: number) => {
+      if (document.hidden) {
+        rafId = null;
+        lastTs = null;
+        return;
+      }
+
       if (prefersReduced) {
         currentDist = parkedDist;
         currentAngle = samplePose(parkedDist).forwardAngle;
@@ -186,6 +203,7 @@ export function ImpactHomeArrival() {
     };
 
     const kick = () => {
+      if (document.hidden) return;
       if (rafId === null) {
         lastTs = null;
         rafId = window.requestAnimationFrame(step);
@@ -208,18 +226,35 @@ export function ImpactHomeArrival() {
     };
 
     const onResize = () => {
+      syncMaxScroll();
       targetDist = computeTargetDist();
       kick();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+          lastTs = null;
+        }
+      } else {
+        syncMaxScroll();
+        targetDist = computeTargetDist();
+        kick();
+      }
     };
 
     applyTransform(currentDist, currentAngle);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [size]);
@@ -245,12 +280,12 @@ export function ImpactHomeArrival() {
     <div
       ref={wrapRef}
       aria-hidden="true"
-      className="alb-impact-stage relative mt-14 lg:mt-16 pt-5 bg-gradient-to-b from-[#F4F7FC] via-[#FAFCFE] to-[#F1F5FA] dark:from-[#0B1428] dark:via-[#E8EEF6] dark:to-[#DCE6F2] select-none pointer-events-none overflow-hidden transition-colors duration-300"
+      className="alb-impact-stage relative mt-14 lg:mt-16 pt-5 bg-gradient-to-b from-[#F4F7FC] via-[#FAFCFE] to-[#F1F5FA] select-none pointer-events-none overflow-hidden transition-colors duration-300"
     >
       {/* Subtle architectural top divider tying the Impact grid into the arrival journey */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/75 dark:border-slate-300/60 text-[12px] font-medium text-[#475569] dark:text-[#334155]">
-          <span className="inline-flex items-center gap-2 font-semibold text-[#0B1428] dark:text-[#0B1428] tracking-[0.01em]">
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/75 dark:border-[#2B3B52] text-[12px] font-medium text-[#475569]">
+          <span className="inline-flex items-center gap-2 font-semibold text-[#0B1428] tracking-[0.01em]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#1677F2]" />
             Hospital
             <span className="text-slate-400">→</span>
@@ -265,7 +300,7 @@ export function ImpactHomeArrival() {
       {/* Full-width distortion-free arrival stage mirroring HeroRoadAmbulance on the right edge */}
       <div
         ref={stageRef}
-        className="relative w-full h-[232px] sm:h-[280px] lg:h-[324px] overflow-hidden"
+        className="relative w-full h-[232px] sm:h-[280px] lg:h-[324px] overflow-hidden dark:bg-gradient-to-b dark:from-[#E5ECF5] dark:via-[#F4F7FC] dark:to-[#E2EBF6] dark:border-y dark:border-[#2B3B52]"
       >
         {/* Subtle horizon dot matrix texture fading smoothly upward */}
         <div
@@ -292,7 +327,7 @@ export function ImpactHomeArrival() {
           }}
         />
 
-        {/* Clean modern residence blended seamlessly (eliminates any faint rectangular edge) */}
+        {/* Clean modern residence blended seamlessly via mix-blend-multiply in both Light and Dark modes */}
         <img
           src={arrivalModernHome}
           alt="Modern family home with glowing amber entrance"
@@ -338,9 +373,6 @@ export function ImpactHomeArrival() {
               <stop offset="100%" stopColor="#FFE599" stopOpacity="0" />
             </radialGradient>
 
-            <filter id="homeAmbShadow" x="-45%" y="-45%" width="190%" height="190%">
-              <feDropShadow dx="0" dy="3" stdDeviation="3.4" floodColor="#040812" floodOpacity="0.46" />
-            </filter>
           </defs>
 
           {/* Soft ambient ground shadow beneath the curb */}

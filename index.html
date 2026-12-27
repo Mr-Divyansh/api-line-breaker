@@ -16,6 +16,8 @@
           var dark = t === 'dark';
           document.documentElement.classList.toggle('dark', dark);
           document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', dark ? '#0B1220' : '#0A2558');
         } catch (e) {}
       })();
     </script>
