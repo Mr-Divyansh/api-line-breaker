@@ -251,9 +251,9 @@ export function FeaturesCrossRoadAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Smooth frame-rate-independent damping synchronized with the gentle scroll speed
-      const posAlpha = 1 - Math.exp(-10.8 * dtSec);
-      const rotAlpha = 1 - Math.exp(-8.2 * dtSec);
+      // High-response frame-rate-independent tracking synchronized with smooth scroll
+      const posAlpha = 1 - Math.exp(-23 * dtSec);
+      const rotAlpha = 1 - Math.exp(-12 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -451,7 +451,8 @@ export function FeaturesCrossRoadAmbulance() {
         <path ref={routePathRef} d={pathD} fill="none" stroke="none" />
 
         {/* Ambulance stays inside z-[1] so it ALWAYS passes strictly BEHIND white text & cards */}
-        <g ref={ambGroupRef} opacity="1" filter="url(#featAmbShadow)">
+        <g ref={ambGroupRef} opacity="1">
+          <ellipse cx="0" cy="2" rx="15" ry="26" fill="#040812" opacity="0.38" />
           <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#featBeamGrad)" />
           <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#featBeamGrad)" />
           <circle cx="-6" cy="-5" r="8" fill="#F52235" className="alb-siren-red" />

@@ -159,9 +159,9 @@ export function ImpactHomeArrival() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Balanced, weighted inertia so motion glides seamlessly with smooth wheel scroll
-      const posAlpha = 1 - Math.exp(-9.2 * dtSec);
-      const rotAlpha = 1 - Math.exp(-7.8 * dtSec);
+      // High-response frame-rate-independent tracking synchronized with smooth scroll
+      const posAlpha = 1 - Math.exp(-22 * dtSec);
+      const rotAlpha = 1 - Math.exp(-11.5 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -245,12 +245,12 @@ export function ImpactHomeArrival() {
     <div
       ref={wrapRef}
       aria-hidden="true"
-      className="relative mt-14 lg:mt-16 pt-5 bg-gradient-to-b from-[#F4F7FC] via-[#FAFCFE] to-[#F1F5FA] select-none pointer-events-none overflow-hidden"
+      className="alb-impact-stage relative mt-14 lg:mt-16 pt-5 bg-gradient-to-b from-[#F4F7FC] via-[#FAFCFE] to-[#F1F5FA] dark:from-[#0B1428] dark:via-[#E8EEF6] dark:to-[#DCE6F2] select-none pointer-events-none overflow-hidden transition-colors duration-300"
     >
       {/* Subtle architectural top divider tying the Impact grid into the arrival journey */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/75 text-[12px] font-medium text-[#475569]">
-          <span className="inline-flex items-center gap-2 font-semibold text-[#0B1428] tracking-[0.01em]">
+        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/75 dark:border-slate-300/60 text-[12px] font-medium text-[#475569] dark:text-[#334155]">
+          <span className="inline-flex items-center gap-2 font-semibold text-[#0B1428] dark:text-[#0B1428] tracking-[0.01em]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#1677F2]" />
             Hospital
             <span className="text-slate-400">→</span>
@@ -430,8 +430,9 @@ export function ImpactHomeArrival() {
           <path ref={routeRef} d={roadPathD} fill="none" stroke="none" />
 
           {/* Ambulance entering visibly from far left and gliding smoothly to the glowing doorway */}
-          <g ref={ambRef} filter="url(#homeAmbShadow)">
+          <g ref={ambRef}>
             <g transform={`scale(${ambScale})`}>
+              <ellipse cx="0" cy="2" rx="15" ry="26" fill="#040812" opacity="0.34" />
               <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#homeBeamGrad)" />
               <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#homeBeamGrad)" />
               <circle cx="-6" cy="-5" r="8" fill="#F52235" className="alb-siren-red" />

@@ -30,10 +30,13 @@ import {
   type LoginFieldErrors,
 } from '../lib/authValidation';
 import type { AppView } from '../lib/format';
-import type { AuthUser } from '../types';
+import { formatWaitMins } from '../lib/format';
+import type { AuthUser, Department } from '../types';
 
 interface StaffLoginViewProps {
   user?: AuthUser | null;
+  departments?: Department[];
+  onSelectDeptForRegister?: (deptId: string) => void;
   redirectReason?: string | null;
   onLoginSuccess: (user: AuthUser) => void;
   onLogout?: () => Promise<void> | void;
@@ -58,6 +61,8 @@ type LoginTab = 'staff' | 'patient';
 
 export function StaffLoginView({
   user = null,
+  departments = [],
+  onSelectDeptForRegister,
   redirectReason = null,
   onLoginSuccess,
   onLogout,
@@ -65,6 +70,7 @@ export function StaffLoginView({
   onBackHome,
 }: StaffLoginViewProps) {
   const [activeTab, setActiveTab] = useState<LoginTab>('staff');
+  const [selectedDeptId, setSelectedDeptId] = useState<string>('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -76,6 +82,10 @@ export function StaffLoginView({
   const [demoInfo, setDemoInfo] = useState<DemoAccountsResponse | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoLoadingEmail, setDemoLoadingEmail] = useState<string | null>(null);
+
+  const activeDepartments = departments.filter((d) => d.is_active !== false);
+  const chosenDept =
+    activeDepartments.find((d) => d.id === selectedDeptId) ?? activeDepartments[0] ?? null;
 
   const staffTabRef = useRef<HTMLButtonElement | null>(null);
   const patientTabRef = useRef<HTMLButtonElement | null>(null);
@@ -275,8 +285,19 @@ export function StaffLoginView({
                 </div>
               </div>
 
-              {/* Emergency Guidance Link (Red reserved for emergency) */}
-              <div className="pt-2">
+              {/* Quick Patient Shortcut & Emergency Link */}
+              <div className="pt-2 flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('patient');
+                    patientTabRef.current?.focus();
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-white bg-[#1677F2]/20 hover:bg-[#1677F2]/35 border border-[#38BDF8]/35 transition-colors cursor-pointer"
+                >
+                  <Ticket className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  Login as Patient
+                </button>
                 <button
                   type="button"
                   onClick={() => safeNavigate('emergency')}
@@ -321,7 +342,7 @@ export function StaffLoginView({
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>Staff Sign In</span>
+                      <span>Login as Staff</span>
                     </button>
 
                     <button
@@ -340,7 +361,7 @@ export function StaffLoginView({
                       }`}
                     >
                       <Ticket className="w-4 h-4 shrink-0" />
-                      <span>Patient Access</span>
+                      <span>Login as Patient</span>
                     </button>
                   </div>
                 </div>
@@ -646,7 +667,7 @@ export function StaffLoginView({
                   </div>
                 )}
 
-                {/* Tab Panel 2: Patient Access (NO login required!) */}
+                {/* Tab Panel 2: Login as Patient (Direct department selection + Get Token) */}
                 {activeTab === 'patient' && (
                   <div
                     id="panel-patient"
@@ -663,31 +684,97 @@ export function StaffLoginView({
                         Patient Queue Access
                       </h2>
                       <p className="mt-1.5 text-sm text-white/65 leading-relaxed">
-                        API Line Breaker does not require patient accounts. Generate an OPD token or track your live queue directly with zero sign-up barriers.
+                        Select your department directly below to get a digital token right away, or track an existing queue slip.
                       </p>
                     </div>
 
-                    <div className="space-y-3">
-                      <button
-                        type="button"
-                        onClick={() => safeNavigate('register')}
-                        className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#1677F2]/12 hover:bg-[#1677F2]/20 border border-[#1677F2]/35 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
-                      >
-                        <div className="flex items-start gap-3.5 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#1677F2] text-white flex items-center justify-center shrink-0">
-                            <Ticket className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white">
-                              Get a Digital OPD Token
-                            </p>
-                            <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
-                              Choose your department and receive a private QR tracking slip automatically.
-                            </p>
-                          </div>
+                    {/* Direct Department Selector inside Patient Login */}
+                    {activeDepartments.length > 0 && (
+                      <div className="rounded-xl bg-[#060E1F] border border-white/10 p-4 space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p
+                            id="patient-dept-heading"
+                            className="text-xs font-semibold uppercase tracking-[0.1em] text-[#93C5FD]"
+                          >
+                            Select Department
+                          </p>
+                          {chosenDept && (
+                            <span className="text-[11px] font-mono text-white/60">
+                              Est. {formatWaitMins(chosenDept.estimated_wait_mins ?? 0)}
+                            </span>
+                          )}
                         </div>
-                        <ArrowRight className="w-4 h-4 text-[#93C5FD] shrink-0" />
-                      </button>
+
+                        <div
+                          role="group"
+                          aria-labelledby="patient-dept-heading"
+                          className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                        >
+                          {activeDepartments.slice(0, 6).map((dept) => {
+                            const selected = chosenDept?.id === dept.id;
+                            return (
+                              <button
+                                key={dept.id}
+                                type="button"
+                                onClick={() => setSelectedDeptId(dept.id)}
+                                className={`text-left px-3 py-2.5 rounded-lg border text-xs transition-all cursor-pointer ${
+                                  selected
+                                    ? 'bg-[#1677F2]/20 border-[#38BDF8] text-white'
+                                    : 'bg-white/[0.03] border-white/10 text-white/75 hover:bg-white/[0.07] hover:text-white'
+                                }`}
+                              >
+                                <span className="block font-semibold truncate">{dept.name}</span>
+                                <span className="block text-[11px] text-white/55 truncate mt-0.5">
+                                  {dept.floor_room}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (chosenDept && onSelectDeptForRegister) {
+                              onSelectDeptForRegister(chosenDept.id);
+                            } else {
+                              safeNavigate('register');
+                            }
+                          }}
+                          className="alb-btn-press w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 shadow-[0_8px_22px_rgba(255,138,31,0.34)] transition-all cursor-pointer"
+                        >
+                          <Ticket className="w-4 h-4 shrink-0" />
+                          <span>
+                            {chosenDept ? `Get Token for ${chosenDept.name}` : 'Get a Token'}
+                          </span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="space-y-3">
+                      {activeDepartments.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => safeNavigate('register')}
+                          className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#1677F2]/12 hover:bg-[#1677F2]/20 border border-[#1677F2]/35 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                        >
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[#1677F2] text-white flex items-center justify-center shrink-0">
+                              <Ticket className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-white">
+                                Get a Digital OPD Token
+                              </p>
+                              <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
+                                Choose your department and receive a private QR tracking slip automatically.
+                              </p>
+                            </div>
+                          </div>
+                          <ArrowRight className="w-4 h-4 text-[#93C5FD] shrink-0" />
+                        </button>
+                      )}
 
                       <button
                         type="button"

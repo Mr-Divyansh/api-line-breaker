@@ -198,9 +198,9 @@ export function HeroRoadAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Frame-rate-independent velvety easing for both position and smooth 180° turnaround
-      const posAlpha = 1 - Math.exp(-13 * dtSec);
-      const rotAlpha = 1 - Math.exp(-8.5 * dtSec);
+      // High-response frame-rate-independent tracking (no double-damping lag behind smooth scroll)
+      const posAlpha = 1 - Math.exp(-24 * dtSec);
+      const rotAlpha = 1 - Math.exp(-12 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -418,11 +418,12 @@ export function HeroRoadAmbulance() {
         <image href={heroHospitalBuilding} x="0" y="0" width="385" height="285" preserveAspectRatio="xMinYMin meet" />
 
         <g ref={ambGroupRef} opacity="1" transform="translate(130 280) rotate(180)">
+          <ellipse cx="0" cy="4" rx="22" ry="38" fill="#040812" opacity="0.42" />
           <ellipse cx="-9" cy="-48" rx="6.5" ry="20" fill="url(#albHeadlight)" />
           <ellipse cx="9" cy="-48" rx="6.5" ry="20" fill="url(#albHeadlight)" />
           <circle cx="-7" cy="-16" r="14" fill="url(#albSirenRed)" className="alb-siren-red" />
           <circle cx="7" cy="-16" r="14" fill="url(#albSirenBlue)" className="alb-siren-blue" />
-          <image href={uploadedOmniTopdown} x="-21" y="-39.375" width="42" height="78.75" filter="url(#albAmbShadow)" />
+          <image href={uploadedOmniTopdown} x="-21" y="-39.375" width="42" height="78.75" />
         </g>
 
         <rect x="0" y="0" width={SVG_VIEWBOX_W} height={SVG_VIEWBOX_H} fill="url(#albRightFade)" />

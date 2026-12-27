@@ -9,8 +9,14 @@ import {
 } from './lib/authValidation';
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
+import {
+  applyThemeToDocument,
+  getNextTheme,
+  persistTheme,
+  readStoredTheme,
+  type ThemeMode,
+} from './lib/theme';
 import { PublicHeader } from './components/PublicHeader';
-import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { BackToTopButton } from './components/BackToTopButton';
 import { HomeView } from './components/HomeView';
 import { RegisterTokenView } from './components/RegisterTokenView';
@@ -38,6 +44,7 @@ const SMOOTH_PUBLIC_VIEWS: AppView[] = [
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
+  const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme());
   const [departments, setDepartments] = useState<Department[]>([]);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -90,6 +97,15 @@ export default function App() {
     if (!SMOOTH_PUBLIC_VIEWS.includes(view)) return;
     return enableSmoothWheelScroll();
   }, [view]);
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    persistTheme(theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => getNextTheme(prev));
+  }, []);
 
   // Keep document title, meta description, and OpenGraph title/description synced per view
   useEffect(() => {
@@ -241,11 +257,12 @@ export default function App() {
   const showScrollUtilities = SMOOTH_PUBLIC_VIEWS.includes(view);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      {showScrollUtilities && <ScrollProgressBar />}
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#060D1B] transition-colors duration-300">
       <PublicHeader
         currentView={view}
         user={user}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigate={navigate}
         floating={view === 'home'}
       />
@@ -300,6 +317,11 @@ export default function App() {
         {(view === 'login' || (isWorkspaceView && !user)) && (
           <StaffLoginView
             user={user}
+            departments={departments}
+            onSelectDeptForRegister={(deptId) => {
+              setSelectedDeptForRegister(deptId);
+              navigate('register');
+            }}
             redirectReason={
               isWorkspaceView && !user
                 ? `Please sign in with an authorized staff account to open the ${getWorkspaceLabel(view)}.`

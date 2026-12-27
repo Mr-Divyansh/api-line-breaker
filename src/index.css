@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-navy: #0B1428;
@@ -528,3 +529,171 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================================
+   Working Dark Mode System (toggled via html.dark / data-theme="dark")
+   Cleanly transforms light public surfaces into deep navy while keeping
+   brand accents (#1677F2, #FF8A1F, #F52235) and contrast razor sharp.
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  color: #E2E8F0;
+  background-color: #060D1B;
+}
+
+html.dark body {
+  background-color: #060D1B;
+  color: #E2E8F0;
+}
+
+/* Public page backgrounds */
+html.dark .bg-\[\#F4F7FC\],
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F1F5F9\],
+html.dark .bg-\[\#F4F8FD\] {
+  background-color: #060D1B !important;
+}
+
+html.dark .bg-\[\#EAF3FF\],
+html.dark .bg-\[\#EAF3FF\]\/55,
+html.dark .bg-\[\#EAF3FF\]\/65,
+html.dark .bg-\[\#EAF3FF\]\/80,
+html.dark .bg-\[\#EBF4FF\] {
+  background-color: rgba(22, 119, 242, 0.14) !important;
+}
+
+html.dark .bg-\[\#FFF2E5\] {
+  background-color: rgba(255, 138, 31, 0.16) !important;
+}
+
+/* White cards, strips, and surfaces (scoped outside header pill and arrival home scene) */
+html.dark main .bg-white,
+html.dark main .bg-white\/95,
+html.dark main .bg-white\/96,
+html.dark main .bg-white\/98 {
+  background-color: #0E1A31 !important;
+  color: #E2E8F0;
+}
+
+html.dark main .hover\:bg-white:hover {
+  background-color: #162542 !important;
+}
+
+html.dark main .hover\:bg-\[\#F8FAFC\]:hover {
+  background-color: #13223D !important;
+}
+
+html.dark main .hover\:bg-slate-50:hover,
+html.dark main .hover\:bg-slate-100:hover {
+  background-color: #162542 !important;
+}
+
+/* Keep light cards inside Hero/Sections bordered crisply in dark mode */
+html.dark main .border-slate-100,
+html.dark main .border-slate-200,
+html.dark main .border-slate-200\/70,
+html.dark main .border-slate-200\/75,
+html.dark main .border-slate-200\/80,
+html.dark main .border-slate-200\/85,
+html.dark main .border-slate-200\/90,
+html.dark main .border-slate-300,
+html.dark main .divide-slate-100 > :not(:first-child),
+html.dark main .divide-slate-200\/75 > :not(:first-child),
+html.dark main .divide-slate-200\/85 > :not(:first-child),
+html.dark main .divide-slate-200\/90 > :not(:first-child) {
+  border-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+/* Crisp dark-mode headings & body copy */
+html.dark main .text-\[\#0B1428\],
+html.dark main .text-\[\#0A2558\],
+html.dark main .text-\[\#0E2A5C\],
+html.dark main .text-\[\#123B66\],
+html.dark main .text-\[\#172B4D\],
+html.dark main .text-\[\#1E293B\] {
+  color: #F1F5F9 !important;
+}
+
+html.dark main .text-\[\#334155\],
+html.dark main .text-\[\#475569\] {
+  color: #CBD5E1 !important;
+}
+
+html.dark main .text-\[\#64748B\] {
+  color: #94A3B8 !important;
+}
+
+html.dark main .text-\[\#1D4ED8\],
+html.dark main .text-\[\#1769E0\] {
+  color: #60A5FA !important;
+}
+
+/* Keep light-card labels readable inside the ImpactHomeArrival bright twilight card */
+html.dark .alb-impact-stage {
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+html.dark .alb-impact-stage .text-\[\#0B1428\] {
+  color: #0B1428 !important;
+}
+
+html.dark .alb-impact-stage .text-\[\#475569\],
+html.dark .alb-impact-stage .text-\[\#64748B\],
+html.dark .alb-impact-stage .text-\[\#334155\] {
+  color: #334155 !important;
+}
+
+/* Subtle inputs/selects/textareas readability in dark mode */
+html.dark main input:not([type="checkbox"]):not([type="radio"]),
+html.dark main select,
+html.dark main textarea {
+  background-color: #081226;
+  color: #F1F5F9;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+html.dark main input::placeholder,
+html.dark main textarea::placeholder {
+  color: rgba(148, 163, 184, 0.65);
+}
+
+/* Preserve bright text on white primary buttons on dark backgrounds */
+html.dark main button.bg-white.text-\[\#0A2558\] {
+  background-color: #F8FAFC !important;
+  color: #0A2558 !important;
+}
+
+/* Preserve Emergency button red text cleanly inside Hero Emergency card */
+html.dark main .text-\[\#DC2626\] {
+  color: #F87171 !important;
+}
+html.dark main button.bg-\[\#EF232E\] {
+  background-color: #EF232E !important;
+  color: #FFFFFF !important;
+}
+html.dark main .bg-\[\#F02632\] {
+  background-color: #F02632 !important;
+  color: #FFFFFF !important;
+}
+html.dark main .bg-\[\#1677F2\] {
+  background-color: #1677F2 !important;
+  color: #FFFFFF !important;
+}
+html.dark main .bg-\[\#1769E0\] {
+  background-color: #1769E0 !important;
+  color: #FFFFFF !important;
+}
+html.dark main .bg-\[\#FF8A1F\] {
+  background-color: #FF8A1F !important;
+  color: #FFFFFF !important;
+}
+html.dark main .bg-\[\#0A2558\] {
+  background-color: #0A2558 !important;
+  color: #FFFFFF !important;
+}
+/* Ensure Indoor Map SVG room text keeps clean dark-on-light contrast */
+html.dark main svg text[fill="#123B66"] {
+  fill: #123B66;
+}
+

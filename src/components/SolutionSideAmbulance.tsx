@@ -122,9 +122,9 @@ export function SolutionSideAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Frame-rate-independent velvety damping matching the smooth scroll feel
-      const posAlpha = 1 - Math.exp(-9.4 * dtSec);
-      const rotAlpha = 1 - Math.exp(-7.6 * dtSec);
+      // High-response frame-rate-independent tracking aligned with smooth scroll
+      const posAlpha = 1 - Math.exp(-23 * dtSec);
+      const rotAlpha = 1 - Math.exp(-11.5 * dtSec);
 
       const dd = targetDist - currentDist;
       currentDist += dd * posAlpha;
@@ -291,7 +291,8 @@ export function SolutionSideAmbulance() {
         <path ref={routePathRef} d={ROAD_PATH_ROUTE} fill="none" stroke="none" />
 
         {/* Scroll-driven top-down Maruti Omni ambulance (no interaction) */}
-        <g ref={ambGroupRef} opacity="1" filter="url(#solAmbShadow)">
+        <g ref={ambGroupRef} opacity="1">
+          <ellipse cx="0" cy="3" rx="20" ry="33" fill="#040812" opacity="0.38" />
           {/* Soft headlights pointing straight ahead */}
           <polygon points="-10,-24 -22,-60 0,-60 -2,-24" fill="url(#solBeamGrad)" />
           <polygon points="10,-24 22,-60 0,-60 2,-24" fill="url(#solBeamGrad)" />

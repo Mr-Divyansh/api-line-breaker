@@ -9,6 +9,16 @@
       content="Break the Queue. Not the Patient's Time. Get digital OPD tokens, track your hospital queue live, and navigate departments easily."
     />
     <meta name="theme-color" content="#0A2558" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('alb_theme');
+          var dark = t === 'dark';
+          document.documentElement.classList.toggle('dark', dark);
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        } catch (e) {}
+      })();
+    </script>
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content="API Devs" />
     <link rel="manifest" href="/manifest.webmanifest" />
