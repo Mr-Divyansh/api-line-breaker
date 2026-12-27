@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { LogIn, Menu, Siren, UserCheck, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LogIn, Siren, UserCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { MobileNavDrawer } from './MobileNavDrawer';
 import { ThemeToggle } from './ThemeToggle';
 import { getDashboardViewForRole } from '../lib/authValidation';
 import type { AppView } from '../lib/format';
@@ -28,6 +29,9 @@ export function PublicHeader({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const toggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const ambPosRef = useRef<HTMLDivElement | null>(null);
   const ambFlipRef = useRef<HTMLDivElement | null>(null);
@@ -226,6 +230,13 @@ export function PublicHeader({
     onNavigate(view, anchor);
   };
 
+  const handleCloseDrawer = useCallback((restoreFocus = false) => {
+    setMobileOpen(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => toggleBtnRef.current?.focus());
+    }
+  }, []);
+
   const navLinkClass = (active: boolean) =>
     `relative py-1.5 text-[14px] font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
       active
@@ -235,10 +246,11 @@ export function PublicHeader({
 
   return (
     <header
+      ref={headerRef}
       className={
         floating
-          ? 'fixed top-[31px] sm:top-[33px] left-0 right-0 z-40 px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-40 bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-300'
+          ? 'fixed top-[31px] sm:top-[33px] left-0 right-0 z-[80] px-3 sm:px-6 lg:px-8 pointer-events-none'
+          : 'sticky top-0 z-[80] bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-300'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
@@ -290,6 +302,7 @@ export function PublicHeader({
         )}
 
         <div
+          ref={barRef}
           className={`relative z-20 bg-white/96 dark:bg-[#111C2E]/96 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 ${
             scrolled
               ? 'border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_14px_36px_rgba(7,16,32,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.48)]'
@@ -405,68 +418,46 @@ export function PublicHeader({
             </button>
           </div>
 
-          {/* Mobile: Compact Square Theme Toggle + Hamburger */}
+          {/* Mobile: Compact Square Theme Toggle + Single Morphing Menu Toggle */}
           <div className="lg:hidden flex items-center gap-2 shrink-0">
             <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="mobile" />
 
             <button
+              ref={toggleBtnRef}
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] dark:text-[#F3F6FC] hover:bg-slate-100 dark:hover:bg-[#1C2D45] transition-colors cursor-pointer shrink-0"
+              aria-controls="mobile-nav-drawer"
+              className="alb-menu-toggle inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] dark:text-[#F3F6FC] hover:bg-slate-100 dark:hover:bg-[#1C2D45] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8]"
             >
-              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <span
+                aria-hidden="true"
+                className="alb-menu-icon"
+                data-open={mobileOpen ? 'true' : 'false'}
+              >
+                <span className="alb-menu-bar alb-menu-bar-top" />
+                <span className="alb-menu-bar alb-menu-bar-mid" />
+                <span className="alb-menu-bar alb-menu-bar-bot" />
+              </span>
             </button>
           </div>
         </div>
-
-        {/* Mobile Drawer */}
-        {mobileOpen && (
-          <div className="alb-panel-enter lg:hidden mt-2 bg-white/98 dark:bg-[#1C2D45]/98 backdrop-blur-xl border border-slate-200/90 dark:border-[#2B3B52] rounded-2xl shadow-[0_18px_42px_rgba(7,16,32,0.16)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.52)] p-3 space-y-1">
-            {[
-              { id: 'home' as AppView, label: 'Home' },
-              { id: 'find-place' as AppView, label: 'Find Place' },
-              { id: 'track' as AppView, label: 'Track Token' },
-              { id: 'about' as AppView, label: 'About' },
-              { id: 'developer' as AppView, label: 'Developer Profile' },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleLink(item.id)}
-                className={`flex items-center w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                  currentView === item.id
-                    ? 'bg-slate-100 dark:bg-white/10 text-[#0B1428] dark:text-white font-semibold'
-                    : 'text-[#334155] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.06]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => handleLink('emergency')}
-              className="flex items-center gap-2 w-full text-left px-3.5 py-3 min-h-[44px] rounded-xl text-sm font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-red-50 dark:hover:bg-red-950/35 transition-colors cursor-pointer"
-            >
-              <Siren className="w-4 h-4" />
-              Emergency
-            </button>
-
-            <div className="pt-2.5 mt-2 border-t border-slate-100 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => handleLink(loginTarget)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] text-sm font-semibold text-white bg-[#0A2558] hover:bg-[#0D3275] dark:bg-[#1677F2] dark:hover:bg-[#2585FF] rounded-full transition-colors cursor-pointer"
-              >
-                {user ? <UserCheck className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
-                {user ? 'Staff Portal' : 'Login'}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Right-side interruptible sliding navigation panel (icons only inside mobile panel) */}
+      <MobileNavDrawer
+        id="mobile-nav-drawer"
+        open={mobileOpen}
+        currentView={currentView}
+        user={user}
+        loginTarget={loginTarget}
+        floating={floating}
+        headerRef={headerRef}
+        anchorRef={floating ? barRef : headerRef}
+        onClose={handleCloseDrawer}
+        onSelect={(view) => handleLink(view)}
+      />
     </header>
   );
 }

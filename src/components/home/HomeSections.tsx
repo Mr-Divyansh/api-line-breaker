@@ -1159,7 +1159,7 @@ export function HomeSections({
           </div>
         </div>
 
-        {/* Final chapter of the ambulance story: smooth arrival right outside the patient's cozy 3D home */}
+        {/* Closing architectural view: modern hospital campus entrance leading into the final call to action */}
         <ImpactHomeArrival />
       </section>
 

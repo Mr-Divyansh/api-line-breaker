@@ -79,6 +79,7 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
   const [resetTrigger, setResetTrigger] = useState(0);
   const [fitRouteTrigger, setFitRouteTrigger] = useState(0);
   const [showCallModal, setShowCallModal] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
 
   const mapSectionRef = useRef<HTMLDivElement>(null);
 
@@ -189,11 +190,17 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
     <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F5F9FF] to-[#EEF4FC] text-slate-800">
       {/* ===================== COMPACT HEADER BANNER ===================== */}
       <section className="alb-findplace-banner relative overflow-hidden border-b border-sky-100/80 bg-[#E3F0FF] pb-14 pt-10 sm:pt-12 lg:pb-16">
-        <img
-          src={hospitalBannerImg}
-          alt="Modern hospital glass exterior"
-          className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-right opacity-85 lg:w-[68%]"
-        />
+        {!bannerFailed && (
+          <img
+            src={hospitalBannerImg}
+            alt="Modern hospital glass exterior"
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setBannerFailed(true)}
+            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-right opacity-85 lg:w-[68%]"
+          />
+        )}
         {/* Smooth gradient scrim so heading reads sharply in both Light and Dark modes */}
         <div
           className="alb-findplace-banner-scrim pointer-events-none absolute inset-0"

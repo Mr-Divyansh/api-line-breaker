@@ -2,6 +2,12 @@ import generalMedicineImg from '../assets/images/dept_general_medicine_179823156
 import orthopedicsImg from '../assets/images/dept_orthopedics_1798231566733.jpg';
 import pediatricsImg from '../assets/images/dept_pediatrics_1798231567767.jpg';
 import neurologyImg from '../assets/images/dept_neurology_1798231567446.jpg';
+import docPortraitM1 from '../assets/images/doctor_portrait_m1_1798367116217.jpg';
+import docPortraitF1 from '../assets/images/doctor_portrait_f1_1798367115617.jpg';
+import docPortraitM2 from '../assets/images/doctor_portrait_m2_1798367118493.jpg';
+import docPortraitF2 from '../assets/images/doctor_portrait_f2_1798367118102.jpg';
+import docPortraitM3 from '../assets/images/doctor_portrait_m3_1798367117965.jpg';
+import docPortraitF3 from '../assets/images/doctor_portrait_f3_1798367119509.jpg';
 
 export type BuildingId = 'block-a' | 'block-b';
 export type FloorNumber = 0 | 1 | 2;
@@ -104,6 +110,7 @@ export interface DoctorProfile {
   roomNumber: string;
   scheduleLabel: string;
   avatarTone: string;
+  photoUrl?: string;
 }
 
 export interface CorridorRect {
@@ -1184,6 +1191,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'G-02',
     scheduleLabel: 'Mon–Sat · 9:00 AM – 2:00 PM',
     avatarTone: 'from-sky-500 to-blue-700',
+    photoUrl: docPortraitM1,
   },
   {
     id: 'doc-mehta',
@@ -1198,6 +1206,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '101',
     scheduleLabel: 'Mon–Fri · 10:00 AM – 4:00 PM',
     avatarTone: 'from-rose-500 to-red-600',
+    photoUrl: docPortraitF1,
   },
   {
     id: 'doc-verma',
@@ -1212,6 +1221,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'B-101',
     scheduleLabel: 'Mon–Sat · 11:00 AM – 5:00 PM',
     avatarTone: 'from-cyan-600 to-sky-700',
+    photoUrl: docPortraitM2,
   },
   {
     id: 'doc-nair',
@@ -1226,6 +1236,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'B-01',
     scheduleLabel: 'Mon–Sat · 9:30 AM – 3:00 PM',
     avatarTone: 'from-emerald-500 to-teal-700',
+    photoUrl: docPortraitF2,
   },
   {
     id: 'doc-kapoor',
@@ -1240,6 +1251,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '201',
     scheduleLabel: 'Tue–Sat · 10:00 AM – 3:30 PM',
     avatarTone: 'from-indigo-500 to-blue-800',
+    photoUrl: docPortraitM3,
   },
   {
     id: 'doc-iyer',
@@ -1254,6 +1266,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'B-02',
     scheduleLabel: 'Mon–Fri · 11:00 AM – 4:00 PM',
     avatarTone: 'from-amber-500 to-orange-600',
+    photoUrl: docPortraitF3,
   },
   {
     id: 'doc-malhotra',
@@ -1268,6 +1281,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '104',
     scheduleLabel: 'Mon–Sat · 10:00 AM – 2:30 PM',
     avatarTone: 'from-blue-500 to-indigo-700',
+    photoUrl: docPortraitM1,
   },
   {
     id: 'doc-bhatia',
@@ -1282,6 +1296,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '106',
     scheduleLabel: 'Mon–Fri · 9:00 AM – 3:00 PM',
     avatarTone: 'from-sky-600 to-cyan-700',
+    photoUrl: docPortraitF1,
   },
   {
     id: 'doc-desai',
@@ -1296,6 +1311,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'B-102',
     scheduleLabel: 'Mon–Sat · 10:00 AM – 4:30 PM',
     avatarTone: 'from-pink-500 to-rose-600',
+    photoUrl: docPortraitF3,
   },
   {
     id: 'doc-rao',
@@ -1310,6 +1326,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '202',
     scheduleLabel: 'Mon–Fri · 9:00 AM – 2:00 PM',
     avatarTone: 'from-slate-600 to-blue-900',
+    photoUrl: docPortraitM3,
   },
   {
     id: 'doc-joshi',
@@ -1324,6 +1341,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: '204',
     scheduleLabel: 'Mon–Sat · 10:00 AM – 5:00 PM',
     avatarTone: 'from-teal-500 to-emerald-700',
+    photoUrl: docPortraitF2,
   },
   {
     id: 'doc-singh',
@@ -1338,6 +1356,7 @@ export const DOCTORS_DIRECTORY: DoctorProfile[] = [
     roomNumber: 'ER-01',
     scheduleLabel: '24/7 Duty Rotation',
     avatarTone: 'from-red-500 to-rose-700',
+    photoUrl: docPortraitM2,
   },
 ];
 

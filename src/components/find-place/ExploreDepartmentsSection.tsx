@@ -55,6 +55,28 @@ function getDeptIcon(kind: RoomVisualKind) {
   }
 }
 
+const DepartmentThumb: React.FC<{ dept: MapLocation }> = ({ dept }) => {
+  const [failed, setFailed] = useState(false);
+  if (!dept.deptImageUrl || failed) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        {getDeptIcon(dept.kind)}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={dept.deptImageUrl}
+      alt={`${dept.shortName} department interior`}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+    />
+  );
+};
+
 export const ExploreDepartmentsSection: React.FC<ExploreDepartmentsSectionProps> = ({
   onViewLocation,
 }) => {
@@ -67,25 +89,25 @@ export const ExploreDepartmentsSection: React.FC<ExploreDepartmentsSectionProps>
       id="find-place-departments"
       className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-8"
     >
-      <div className="rounded-3xl border border-sky-100/90 bg-gradient-to-br from-[#F4F8FF] via-white to-[#EEF5FF] p-5 shadow-[0_12px_36px_rgba(15,43,91,0.06)] sm:p-7">
+      <div className="rounded-3xl border border-sky-100/90 bg-gradient-to-br from-[#F4F8FF] via-white to-[#EEF5FF] p-5 shadow-[0_12px_36px_rgba(15,43,91,0.06)] dark:border-[#2B3B52] sm:p-7">
         {/* Top Row closely matching reference image */}
         <div className="flex flex-col gap-6 xl:flex-row xl:items-center">
           {/* Left Header Column */}
           <div className="shrink-0 xl:w-[225px]">
-            <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">
-              <span className="inline-block h-0.5 w-5 rounded-full bg-blue-600" />
+            <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600 dark:text-[#6EA8FF]">
+              <span className="inline-block h-0.5 w-5 rounded-full bg-blue-600 dark:bg-[#55D6E8]" />
               Explore Departments
             </p>
-            <h2 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight text-[#0F2B5B]">
+            <h2 className="mt-2 text-[26px] font-extrabold leading-tight tracking-tight text-[#0F2B5B] dark:text-[#F3F6FC]">
               Our Departments
             </h2>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-slate-600">
+            <p className="mt-2 text-[13.5px] leading-relaxed text-slate-600 dark:text-[#B7C4D8]">
               Find the right department for your medical needs.
             </p>
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-blue-700 shadow-sm transition-all hover:border-blue-400 hover:bg-sky-50"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-blue-700 shadow-sm transition-all hover:border-blue-400 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 cursor-pointer"
             >
               {showAll ? 'Show Featured Only' : 'View All Departments'}
               <ArrowRight className={`h-3.5 w-3.5 transition-transform ${showAll ? 'rotate-90' : ''}`} />
@@ -97,21 +119,11 @@ export const ExploreDepartmentsSection: React.FC<ExploreDepartmentsSectionProps>
             {featured.map((dept: MapLocation) => (
               <article
                 key={dept.id}
-                className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-sky-100 bg-white p-3 shadow-[0_4px_16px_rgba(15,43,91,0.04)] transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_10px_26px_rgba(22,119,242,0.1)]"
+                className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-sky-100 bg-white p-3 shadow-[0_4px_16px_rgba(15,43,91,0.04)] transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_10px_26px_rgba(22,119,242,0.1)] dark:border-[#2B3B52] dark:bg-[#111C2E]"
               >
                 <div className="flex items-start gap-3">
-                  <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl bg-sky-50">
-                    {dept.deptImageUrl ? (
-                      <img
-                        src={dept.deptImageUrl}
-                        alt={dept.shortName}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        {getDeptIcon(dept.kind)}
-                      </div>
-                    )}
+                  <div className="h-[74px] w-[74px] shrink-0 overflow-hidden rounded-xl bg-sky-50 dark:bg-[#16243A]">
+                    <DepartmentThumb dept={dept} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <h3 className="truncate text-[14.5px] font-bold text-[#0F2B5B]">

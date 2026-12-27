@@ -447,6 +447,12 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
             </g>
           ))}
 
+          {/* Subtle Corridor Center Guide Lines */}
+          <line x1="76" y1="220" x2="884" y2="220" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="76" y1="382" x2="884" y2="382" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="282" y1="62" x2="282" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+          <line x1="590" y1="62" x2="590" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
+
           {/* Bridge Portal Labels (Click to cross to other building) */}
           {floorBridges.map((bridge) => (
             <g
@@ -455,32 +461,25 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
               onClick={() => onJumpFloor(bridge.targetBuildingId, bridge.targetFloor)}
             >
               <rect
-                x={bridge.side === 'right' ? 842 : 4}
-                y={162}
-                width={114}
+                x={bridge.side === 'right' ? 792 : 44}
+                y={208}
+                width={116}
                 height={24}
                 rx={12}
                 fill="#1D4ED8"
-                opacity="0.94"
               />
               <text
-                x={bridge.side === 'right' ? 899 : 61}
-                y={178}
+                x={bridge.side === 'right' ? 850 : 102}
+                y={223.5}
                 textAnchor="middle"
                 fill="#FFFFFF"
-                fontSize="10.5"
+                fontSize="10.2"
                 fontWeight="700"
               >
                 {bridge.label}
               </text>
             </g>
           ))}
-
-          {/* Subtle Corridor Center Guide Lines */}
-          <line x1="76" y1="220" x2="884" y2="220" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
-          <line x1="76" y1="382" x2="884" y2="382" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
-          <line x1="282" y1="62" x2="282" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
-          <line x1="590" y1="62" x2="590" y2="496" style={{ stroke: 'var(--map-guide-line)' }} strokeWidth="2" />
 
           {/* Room Cards & Interactive Hit Areas */}
           {floorLocations.map((loc) => {
@@ -788,61 +787,66 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
             </g>
           )}
 
-          {/* Red Destination Teardrop Pin + Floating White Callout Card */}
-          {destLocOnFloor && destLocOnFloor.id !== selectedStartId && (
-            <g
-              transform={`translate(${destLocOnFloor.rect.doorX}, ${destLocOnFloor.rect.labelY - 22})`}
-              className="pointer-events-none"
-            >
-              <path
-                d="M0,0 C-10,-12 -15,-20 -15,-27 A15,15 0 1,1 15,-27 C15,-20 10,-12 0,0 Z"
-                fill="#F43F5E"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-              />
-              <circle cx="0" cy="-27" r="5.5" fill="#FFFFFF" />
+          {/* Red Destination Teardrop Pin + Floating Callout Card */}
+          {destLocOnFloor && destLocOnFloor.id !== selectedStartId && (() => {
+            const isTopRow = destLocOnFloor.rect.y < 100;
+            const pinX = isTopRow
+              ? destLocOnFloor.rect.x + destLocOnFloor.rect.w / 2
+              : destLocOnFloor.rect.doorX;
+            const pinY = isTopRow
+              ? Math.max(44, destLocOnFloor.rect.y + 8)
+              : destLocOnFloor.rect.labelY - 22;
+            const placeLeft = pinX > 660;
+            const cardW = 148;
+            const cardX = placeLeft ? -cardW - 18 : 18;
+            const cardY = isTopRow ? -39 : -42;
 
-              {/* Smart callout positioning so card stays inside SVG frame */}
-              {(() => {
-                const placeLeft = destLocOnFloor.rect.doorX > 660;
-                const cardW = 152;
-                const cardX = placeLeft ? -cardW - 20 : 20;
-                return (
-                  <g>
-                    <rect
-                      x={cardX}
-                      y="-44"
-                      width={cardW}
-                      height="42"
-                      rx="11"
-                      style={{ fill: 'var(--map-callout-bg)', stroke: 'var(--map-callout-stroke)' }}
-                      strokeWidth="1.2"
-                    />
-                    <text
-                      x={cardX + cardW / 2}
-                      y="-26"
-                      textAnchor="middle"
-                      style={{ fill: 'var(--map-callout-title)' }}
-                      fontSize="12"
-                      fontWeight="700"
-                    >
-                      {destLocOnFloor.shortName}
-                    </text>
-                    <text
-                      x={cardX + cardW / 2}
-                      y="-11"
-                      textAnchor="middle"
-                      style={{ fill: 'var(--map-callout-sub)' }}
-                      fontSize="10.5"
-                      fontWeight="600"
-                    >
-                      Room {destLocOnFloor.roomNumber}
-                    </text>
-                  </g>
-                );
-              })()}
-            </g>
-          )}
+            return (
+              <g
+                transform={`translate(${pinX}, ${pinY})`}
+                className="pointer-events-none"
+              >
+                <g transform={isTopRow ? 'scale(0.86)' : undefined}>
+                  <path
+                    d="M0,0 C-10,-12 -15,-20 -15,-27 A15,15 0 1,1 15,-27 C15,-20 10,-12 0,0 Z"
+                    fill="#F43F5E"
+                    stroke="#FFFFFF"
+                    strokeWidth="2.5"
+                  />
+                  <circle cx="0" cy="-27" r="5.5" fill="#FFFFFF" />
+                </g>
+                <rect
+                  x={cardX}
+                  y={cardY}
+                  width={cardW}
+                  height="40"
+                  rx="11"
+                  style={{ fill: 'var(--map-callout-bg)', stroke: 'var(--map-callout-stroke)' }}
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={cardX + cardW / 2}
+                  y={cardY + 17}
+                  textAnchor="middle"
+                  style={{ fill: 'var(--map-callout-title)' }}
+                  fontSize="11.5"
+                  fontWeight="700"
+                >
+                  {destLocOnFloor.shortName}
+                </text>
+                <text
+                  x={cardX + cardW / 2}
+                  y={cardY + 31}
+                  textAnchor="middle"
+                  style={{ fill: 'var(--map-callout-sub)' }}
+                  fontSize="10"
+                  fontWeight="600"
+                >
+                  Room {destLocOnFloor.roomNumber}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       </div>
 
@@ -872,7 +876,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
       {/* Floating Right-Side Zoom & Focus Controls (matching reference image) */}
       <div
         data-map-control
-        className="absolute right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1.5"
+        className="absolute bottom-3 right-3 z-20 flex flex-col gap-1.5 sm:bottom-4 sm:right-3"
       >
         <div className="flex flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white/95 shadow-[0_6px_18px_rgba(15,43,92,0.1)] backdrop-blur-sm">
           <button

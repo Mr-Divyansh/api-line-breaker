@@ -85,10 +85,10 @@ export const HospitalFacilitiesSection: React.FC<HospitalFacilitiesSectionProps>
           return (
             <article
               key={fac.id}
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgba(15,43,91,0.08)] ${
+              className={`group flex flex-col justify-between rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgba(15,43,91,0.08)] ${
                 isEmergency
-                  ? 'border-rose-200 bg-rose-50/45'
-                  : 'border-sky-100 bg-white hover:border-blue-200'
+                  ? 'border-rose-200 bg-rose-50/45 dark:border-[#FF7777]/35 dark:bg-[#2A1622]'
+                  : 'border-sky-100 bg-white hover:border-blue-200 dark:border-[#2B3B52] dark:bg-[#111C2E] dark:hover:border-[#6EA8FF]/45'
               }`}
             >
               <div>
@@ -100,31 +100,31 @@ export const HospitalFacilitiesSection: React.FC<HospitalFacilitiesSectionProps>
                   >
                     {getFacilityIcon(fac.kind)}
                   </div>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600 tabular-nums dark:bg-[#16243A] dark:text-[#B7C4D8]">
                     {fac.roomNumber}
                   </span>
                 </div>
-                <h3 className="mt-3 text-[14.5px] font-bold text-[#0F2B5B]">
+                <h3 className="mt-3 text-[14.5px] font-bold text-[#0F2B5B] dark:text-[#F3F6FC]">
                   {fac.name}
                 </h3>
-                <p className="mt-0.5 text-[11.5px] font-semibold text-blue-600">
+                <p className="mt-0.5 text-[11.5px] font-semibold text-blue-600 dark:text-[#55D6E8]">
                   {getBuildingShort(fac.buildingId)} · {getFloorLabel(fac.floor)}
                 </p>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-[12px] leading-relaxed text-slate-600 dark:text-[#B7C4D8]">
                   {fac.summary}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onViewLocation(fac.id)}
-                className={`mt-3.5 inline-flex items-center gap-1 self-start text-[12px] font-semibold transition-colors ${
+                className={`mt-3.5 inline-flex items-center gap-1 self-start text-[12px] font-semibold transition-colors cursor-pointer ${
                   isEmergency
-                    ? 'text-rose-700 hover:text-rose-800'
-                    : 'text-blue-700 hover:text-[#0F2B5B]'
+                    ? 'text-rose-700 hover:text-rose-800 dark:text-[#FF7777]'
+                    : 'text-blue-700 hover:text-[#0F2B5B] dark:text-[#6EA8FF] dark:hover:text-[#F3F6FC]'
                 }`}
               >
                 Find Location
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </article>
           );
