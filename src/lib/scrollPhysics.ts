@@ -10,14 +10,33 @@ export interface SmoothScrollConfig {
 }
 
 export const DEFAULT_SMOOTH_SCROLL_CONFIG: SmoothScrollConfig = {
-  damping: 6.4,
-  maxSpeedPxPerSec: 1120,
-  maxBacklogPx: 640,
-  snapEpsilonPx: 0.35,
+  damping: 7.8,
+  maxSpeedPxPerSec: 2400,
+  maxBacklogPx: 1400,
+  snapEpsilonPx: 0.25,
 };
 
 /**
- * Normalizes a WheelEvent delta into a gentle, consistent pixel impulse.
+ * Heuristic that detects high-resolution trackpad gestures vs notched mouse wheels.
+ * Trackpads emit frequent small fractional pixel deltas (deltaMode === 0) and should
+ * keep native 120Hz browser scrolling for zero latency.
+ */
+export function isLikelyTrackpadWheel(
+  deltaY: number,
+  deltaX: number,
+  deltaMode: number,
+): boolean {
+  if (deltaMode !== 0) return false;
+  if (Math.abs(deltaX) > 0 && Math.abs(deltaX) >= Math.abs(deltaY) * 0.35) return true;
+  const absY = Math.abs(deltaY);
+  // Fractional sub-pixel deltas or small smooth bursts (< 28px) strongly indicate precision trackpads
+  if (!Number.isInteger(deltaY)) return true;
+  return absY > 0 && absY < 28;
+}
+
+/**
+ * Normalizes a WheelEvent delta into a natural, responsive pixel impulse while
+ * capping extreme hardware spikes so scrolling always stays calm and controlled.
  */
 export function normalizeWheelDelta(
   deltaY: number,
@@ -25,8 +44,8 @@ export function normalizeWheelDelta(
   viewportHeight: number,
 ): number {
   const safeVh = Math.max(320, viewportHeight || 800);
-  const multiplier = deltaMode === 1 ? 20 : deltaMode === 2 ? safeVh * 0.55 : 0.62;
-  return Math.max(-130, Math.min(130, deltaY * multiplier));
+  const multiplier = deltaMode === 1 ? 32 : deltaMode === 2 ? safeVh * 0.85 : 0.96;
+  return Math.max(-420, Math.min(420, deltaY * multiplier));
 }
 
 /**

@@ -4,7 +4,7 @@ interface RevealProps {
   children: ReactNode;
   className?: string;
   delayMs?: number;
-  variant?: 'up' | 'scale' | 'fade' | 'image';
+  variant?: 'up' | 'left' | 'right' | 'scale' | 'fade' | 'image';
 }
 
 export function Reveal({
@@ -60,7 +60,11 @@ export function Reveal({
         ? 'alb-reveal-fade'
         : variant === 'image'
           ? 'alb-reveal-image'
-          : 'alb-reveal';
+          : variant === 'left'
+            ? 'alb-reveal-left'
+            : variant === 'right'
+              ? 'alb-reveal-right'
+              : 'alb-reveal';
 
   return (
     <div

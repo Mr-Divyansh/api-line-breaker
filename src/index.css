@@ -137,7 +137,27 @@
     transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.alb-reveal-left {
+  opacity: 0;
+  transform: translate3d(-18px, 0, 0);
+  backface-visibility: hidden;
+  transition:
+    opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.alb-reveal-right {
+  opacity: 0;
+  transform: translate3d(18px, 0, 0);
+  backface-visibility: hidden;
+  transition:
+    opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .alb-reveal.alb-reveal-visible,
+.alb-reveal-left.alb-reveal-visible,
+.alb-reveal-right.alb-reveal-visible,
 .alb-reveal-fade.alb-reveal-visible,
 .alb-reveal-scale.alb-reveal-visible,
 .alb-reveal-image.alb-reveal-visible {
@@ -334,6 +354,123 @@
   animation: alb-dest-float 2.6s ease-in-out infinite;
 }
 
+/* Healthcare-tech ambient motion & refined micro-interactions */
+@keyframes alb-ecg-trace {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.45;
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.6;
+  }
+}
+
+@keyframes alb-ambient-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(26px, -16px, 0) scale(1.06);
+  }
+}
+
+@keyframes alb-ambient-drift-reverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 14px, 0) scale(1.05);
+  }
+}
+
+@keyframes alb-circuit-travel {
+  from {
+    stroke-dashoffset: 1340;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes alb-live-dot-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  75% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.alb-ecg-draw {
+  stroke-dasharray: 180;
+  animation: alb-ecg-trace 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.alb-ambient-drift {
+  animation: alb-ambient-drift 14s ease-in-out infinite;
+}
+
+.alb-ambient-drift-reverse {
+  animation: alb-ambient-drift-reverse 18s ease-in-out infinite;
+}
+
+.alb-circuit-flow {
+  animation: alb-circuit-travel 10s linear infinite;
+}
+
+.alb-circuit-flow-slow {
+  animation: alb-circuit-travel 15s linear infinite reverse;
+}
+
+.alb-live-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alb-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  animation: alb-live-dot-ring 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+.alb-card-lift {
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease;
+}
+
+.alb-card-lift:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+@media (max-width: 767px) {
+  .alb-ambient-drift,
+  .alb-ambient-drift-reverse {
+    animation: none;
+  }
+}
+
 @media (max-width: 1023px) {
   .alb-timeline-progress {
     transform-origin: top center;
@@ -358,15 +495,24 @@
   .alb-dest-float,
   .alb-hero-rise,
   .alb-hero-pop,
-  .alb-lamp-glow {
+  .alb-lamp-glow,
+  .alb-ecg-draw,
+  .alb-ambient-drift,
+  .alb-ambient-drift-reverse,
+  .alb-circuit-flow,
+  .alb-circuit-flow-slow,
+  .alb-live-dot::after {
     animation: none !important;
   }
   .alb-btn-press:hover,
   .alb-btn-press:active,
-  .alb-feature-tile:hover {
+  .alb-feature-tile:hover,
+  .alb-card-lift:hover {
     transform: none !important;
   }
   .alb-reveal,
+  .alb-reveal-left,
+  .alb-reveal-right,
   .alb-reveal-fade,
   .alb-reveal-scale,
   .alb-reveal-image {

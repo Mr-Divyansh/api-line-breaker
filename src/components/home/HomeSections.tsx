@@ -21,6 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Reveal } from '../Reveal';
+import { AnimatedTechBackdrop } from '../AnimatedTechBackdrop';
 import { SolutionSideAmbulance } from '../SolutionSideAmbulance';
 import { FeaturesCrossRoadAmbulance } from '../FeaturesCrossRoadAmbulance';
 import { ImpactHomeArrival } from '../ImpactHomeArrival';
@@ -251,7 +252,7 @@ export function HomeSections({
               const Icon = item.icon;
               return (
                 <Reveal key={item.num} delayMs={idx * 55} className="h-full">
-                  <article className="group h-full bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col transition-all duration-300 ease-out hover:border-slate-300 hover:shadow-[0_14px_30px_rgba(7,16,32,0.07)] hover:-translate-y-0.5">
+                  <article className="alb-card-lift group h-full bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col hover:border-slate-300 hover:shadow-[0_14px_30px_rgba(7,16,32,0.07)]">
                     <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
                       <SafePhoto
                         src={item.image}
@@ -314,7 +315,7 @@ export function HomeSections({
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             {/* Left Copy & 3 Key Benefits */}
-            <Reveal className="lg:col-span-6 space-y-6">
+            <Reveal variant="left" className="lg:col-span-6 space-y-6">
               <div>
                 <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
                   Our Solution
@@ -380,7 +381,7 @@ export function HomeSections({
             </Reveal>
 
             {/* Right Product Showcase: Realistic Smartphone Mockup + Queue Preview */}
-            <Reveal variant="scale" delayMs={120} className="lg:col-span-6">
+            <Reveal variant="right" delayMs={100} className="lg:col-span-6">
               <div className="relative mx-auto max-w-[460px] flex flex-col sm:flex-row items-center justify-center gap-6">
                 {/* Smartphone Mockup (grounded, no endless floating bob) */}
                 <div className="w-[276px] sm:w-[288px] rounded-[36px] bg-[#0A2558] p-2.5 shadow-[0_26px_60px_rgba(10,37,88,0.26)] ring-1 ring-white/20 shrink-0">
@@ -588,7 +589,7 @@ export function HomeSections({
           <div data-features-grid className="mt-12 lg:mt-20 grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* 01. QR-Based Registration — Wide Photographic Card */}
             <Reveal className="lg:col-span-7">
-              <div className="h-full bg-white border border-slate-200 rounded-2xl overflow-hidden grid sm:grid-cols-12 transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
+              <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl overflow-hidden grid sm:grid-cols-12 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
                 <div className="sm:col-span-6 p-7 flex flex-col justify-between gap-6">
                   <div>
                     <span className="font-mono text-xs font-semibold text-[#1769E0]">01</span>
@@ -621,7 +622,7 @@ export function HomeSections({
 
             {/* 02. Digital Token Generation — Token Slip Composition */}
             <Reveal delayMs={60} className="lg:col-span-5">
-              <div className="h-full bg-gradient-to-br from-[#071020] to-[#0E203E] text-white rounded-2xl border border-white/10 p-7 flex flex-col justify-between gap-6 relative overflow-hidden">
+              <div className="alb-card-lift h-full bg-gradient-to-br from-[#071020] to-[#0E203E] text-white rounded-2xl border border-white/10 p-7 flex flex-col justify-between gap-6 relative overflow-hidden hover:border-white/20 hover:shadow-[0_16px_38px_rgba(7,16,32,0.22)]">
                 <div className="relative">
                   <span className="font-mono text-xs font-medium text-[#93C5FD]">02</span>
                   <h3 className="mt-2 font-display text-xl font-semibold text-white">
@@ -655,7 +656,7 @@ export function HomeSections({
 
             {/* 03. Real-Time Queue Tracking — Interactive Department Selector */}
             <Reveal delayMs={40} className="lg:col-span-6">
-              <div className="h-full bg-white border border-slate-200 rounded-2xl p-7 flex flex-col justify-between gap-6 transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
+              <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl p-7 flex flex-col justify-between gap-6 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
                 <div>
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">03</span>
                   <h3 className="mt-2 font-display text-xl font-bold text-[#0A2558]">
@@ -730,7 +731,7 @@ export function HomeSections({
 
             {/* 04. Estimated Waiting Time — Visual Time Scale */}
             <Reveal delayMs={100} className="lg:col-span-6">
-              <div className="h-full bg-white border border-slate-200 rounded-2xl p-7 flex flex-col justify-between gap-6 transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
+              <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl p-7 flex flex-col justify-between gap-6 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
                 <div>
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">04</span>
                   <h3 className="mt-2 font-display text-xl font-bold text-[#0A2558]">
@@ -779,7 +780,7 @@ export function HomeSections({
 
             {/* 05. Staff Dashboard — Desk Management Preview */}
             <Reveal delayMs={40} className="lg:col-span-6">
-              <div className="h-full bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
+              <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
                 <div className="p-7 space-y-2">
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">05</span>
                   <h3 className="font-display text-xl font-bold text-[#0A2558]">
@@ -816,7 +817,7 @@ export function HomeSections({
 
             {/* 06. Department Navigation — Architectural Indoor Route SVG Preview */}
             <Reveal delayMs={100} className="lg:col-span-6">
-              <div className="h-full bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
+              <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
                 <div className="p-7 space-y-2">
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">06</span>
                   <h3 className="font-display text-xl font-bold text-[#0A2558]">
@@ -959,7 +960,13 @@ export function HomeSections({
                         </div>
                         <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200/70">
                           <p className="text-[#64748B]">Status</p>
-                          <p className="font-semibold text-[#16A36A] mt-0.5">Waiting</p>
+                          <p className="font-semibold text-[#16A36A] mt-0.5 inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="alb-live-dot inline-block w-2 h-2 rounded-full bg-[#16A36A] shrink-0"
+                            />
+                            Waiting
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-[#475569] pt-1">
@@ -1092,7 +1099,7 @@ export function HomeSections({
               </div>
             </Reveal>
 
-            <Reveal delayMs={100} className="lg:col-span-6 space-y-6">
+            <Reveal variant="right" delayMs={100} className="lg:col-span-6 space-y-6">
               <div>
                 <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
                   Our Impact
@@ -1160,25 +1167,13 @@ export function HomeSections({
           SECTION 8 — FINAL CALL TO ACTION
           ================================================================ */}
       <section className="relative overflow-hidden bg-gradient-to-b from-[#0A1830] via-[#071020] to-[#060C18] text-white py-20 lg:py-24 border-t border-[#1E3A5F]/65">
-        {/* Soft horizon glow echoing the amber doorway above without clutter */}
+        {/* Soft horizon glow */}
         <div
           aria-hidden="true"
           className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#3B82F6]/45 to-transparent pointer-events-none"
         />
-        <div
-          aria-hidden="true"
-          className="absolute -top-28 left-1/2 -translate-x-1/2 w-[720px] h-[240px] rounded-full bg-[#1677F2]/[0.12] blur-3xl pointer-events-none"
-        />
-        {/* Clean architectural hairline texture */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-[0.035]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
-            backgroundSize: '56px 56px',
-          }}
-        />
+        {/* Lightweight animated healthcare-tech backdrop (ambient washes + subtle flowing circuits) */}
+        <AnimatedTechBackdrop intensity="medium" />
 
         <Reveal className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.025em] leading-[1.1] text-balance">
@@ -1192,11 +1187,11 @@ export function HomeSections({
             <button
               type="button"
               onClick={() => onNavigate('register')}
-              className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 rounded-full shadow-[0_12px_30px_rgba(255,138,31,0.34)] transition-all cursor-pointer"
+              className="group alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 hover:shadow-[0_14px_34px_rgba(255,138,31,0.44)] rounded-full shadow-[0_12px_30px_rgba(255,138,31,0.34)] transition-all cursor-pointer"
             >
-              <Ticket className="w-4.5 h-4.5" />
+              <Ticket className="w-4.5 h-4.5 transition-transform duration-200 group-hover:-rotate-6" />
               Get a Token
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
             </button>
             <button
               type="button"

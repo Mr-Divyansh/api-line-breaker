@@ -7,12 +7,14 @@
 import {
   clampTargetBacklog,
   DEFAULT_SMOOTH_SCROLL_CONFIG,
+  isLikelyTrackpadWheel,
   normalizeWheelDelta,
   stepSmoothScroll,
 } from './scrollPhysics';
 
 let activeRafId: number | null = null;
 let cancelListenersAttached = false;
+let cancelActiveWheelFn: (() => void) | null = null;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return true;
@@ -43,14 +45,15 @@ function attachCancelListeners() {
   cancelListenersAttached = true;
 }
 
-function easeInOutQuart(t: number): number {
-  return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-export function smoothScrollToY(targetY: number, durationMs = 960) {
+export function smoothScrollToY(targetY: number, durationMs = 820) {
   if (typeof window === 'undefined') return;
 
   stopActiveScroll();
+  cancelActiveWheelFn?.();
 
   const maxY = Math.max(
     0,
@@ -69,7 +72,7 @@ export function smoothScrollToY(targetY: number, durationMs = 960) {
 
   const scaledDuration = Math.min(
     durationMs,
-    Math.max(480, Math.round(Math.abs(distance) * 0.65)),
+    Math.max(400, Math.round(Math.abs(distance) * 0.52)),
   );
   const startTime = performance.now();
   attachCancelListeners();
@@ -77,7 +80,7 @@ export function smoothScrollToY(targetY: number, durationMs = 960) {
   const tick = (now: number) => {
     const elapsed = now - startTime;
     const progress = Math.min(1, elapsed / scaledDuration);
-    const eased = easeInOutQuart(progress);
+    const eased = easeInOutCubic(progress);
     window.scrollTo({ top: startY + distance * eased, behavior: 'instant' as ScrollBehavior });
 
     if (progress < 1) {
@@ -111,7 +114,9 @@ function hasScrollableAncestor(target: EventTarget | null, deltaY: number): bool
       if (deltaY < 0 && node.scrollTop > 0) return true;
       if (deltaY > 0 && node.scrollTop + node.clientHeight < node.scrollHeight - 1) return true;
     }
-    if (node.getAttribute('role') === 'dialog') return true;
+    if (node.getAttribute('role') === 'dialog' || node.getAttribute('role') === 'listbox') {
+      return true;
+    }
     node = node.parentElement;
   }
   return false;
@@ -119,8 +124,8 @@ function hasScrollableAncestor(target: EventTarget | null, deltaY: number): bool
 
 /**
  * Enables silky, speed-limited inertial mouse-wheel scrolling on desktop browsers.
- * Returns a cleanup function. Safely skips touch devices, reduced-motion,
- * zoom gestures (ctrl/meta), and inner scrollable containers.
+ * Returns a cleanup function. Safely skips touch devices, precision trackpads,
+ * reduced-motion, zoom gestures (ctrl/meta), and inner scrollable containers.
  */
 export function enableSmoothWheelScroll(): () => void {
   if (typeof window === 'undefined') return () => {};
@@ -144,6 +149,8 @@ export function enableSmoothWheelScroll(): () => void {
     active = false;
     lastTs = null;
   };
+
+  cancelActiveWheelFn = stop;
 
   const tick = (ts: number) => {
     const dtSec =
@@ -173,11 +180,13 @@ export function enableSmoothWheelScroll(): () => void {
     if (e.ctrlKey || e.metaKey || e.defaultPrevented) return;
     if (Math.abs(e.deltaY) < 1) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (isLikelyTrackpadWheel(e.deltaY, e.deltaX, e.deltaMode)) return;
     if (hasScrollableAncestor(e.target, e.deltaY)) return;
 
     const maxScroll = getMaxScroll();
     if (maxScroll <= 0) return;
 
+    stopActiveScroll();
     e.preventDefault();
 
     if (!active) {
@@ -218,6 +227,7 @@ export function enableSmoothWheelScroll(): () => void {
 
   return () => {
     stop();
+    if (cancelActiveWheelFn === stop) cancelActiveWheelFn = null;
     window.removeEventListener('wheel', onWheel);
     window.removeEventListener('scroll', syncFromExternal);
     window.removeEventListener('touchstart', stop);

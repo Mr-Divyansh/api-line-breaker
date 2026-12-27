@@ -283,7 +283,7 @@ export function HomeView({
         {/* Quiet ambient light wash behind copy for depth */}
         <div
           aria-hidden="true"
-          className="absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#1677F2]/12 blur-3xl pointer-events-none z-[3]"
+          className="alb-ambient-drift absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#1677F2]/14 blur-3xl pointer-events-none z-[3]"
         />
 
         {/* Subtle left-edge miniature hospital + scroll-linked ambulance (desktop ambient accent) */}
@@ -308,10 +308,21 @@ export function HomeView({
                   d="M0 16 H26 L34 16 L40 9 L47 24 L54 4 L61 27 L67 13 L73 16 H112"
                   fill="none"
                   stroke="#38BDF8"
-                  strokeWidth="2.1"
+                  strokeOpacity="0.22"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
+                <path
+                  d="M0 16 H26 L34 16 L40 9 L47 24 L54 4 L61 27 L67 13 L73 16 H112"
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="alb-ecg-draw"
+                />
+                <circle cx="112" cy="16" r="2.2" fill="#22D3EE" opacity="0.85" />
               </svg>
             </div>
 
@@ -343,19 +354,19 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate('register')}
-                className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[48px] text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] rounded-full shadow-[0_10px_28px_rgba(255,138,31,0.38)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
+                className="group alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[48px] text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] rounded-full shadow-[0_10px_28px_rgba(255,138,31,0.38)] hover:brightness-105 hover:shadow-[0_14px_34px_rgba(255,138,31,0.46)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
               >
-                <Ticket className="w-4.5 h-4.5 shrink-0" strokeWidth={2.2} />
+                <Ticket className="w-4.5 h-4.5 shrink-0 transition-transform duration-200 group-hover:-rotate-6" strokeWidth={2.2} />
                 Get a Token
-                <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" strokeWidth={2.2} />
               </button>
 
               <button
                 type="button"
                 onClick={() => onNavigate('find-place')}
-                className="alb-btn-press inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] text-[15px] font-medium text-white bg-[#0B162C]/55 border border-white/25 rounded-full hover:bg-white/[0.12] hover:border-white/40 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="group alb-btn-press inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] text-[15px] font-medium text-white bg-[#0B162C]/55 border border-white/25 rounded-full hover:bg-white/[0.12] hover:border-white/40 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <MapPin className="w-4 h-4 shrink-0 text-white/90" strokeWidth={2} />
+                <MapPin className="w-4 h-4 shrink-0 text-white/90 transition-transform duration-200 group-hover:scale-110" strokeWidth={2} />
                 Find a Place
               </button>
             </div>

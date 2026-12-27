@@ -4,16 +4,25 @@ import {
   clampTargetBacklog,
   computeArrivalProgress,
   DEFAULT_SMOOTH_SCROLL_CONFIG,
+  isLikelyTrackpadWheel,
   normalizeWheelDelta,
   stepSmoothScroll,
 } from './scrollPhysics';
 
+test('isLikelyTrackpadWheel preserves native scrolling on precision trackpads', () => {
+  assert.equal(isLikelyTrackpadWheel(12, 0, 0), true);
+  assert.equal(isLikelyTrackpadWheel(40.5, 0, 0), true);
+  assert.equal(isLikelyTrackpadWheel(50, 22, 0), true);
+  assert.equal(isLikelyTrackpadWheel(100, 0, 0), false);
+  assert.equal(isLikelyTrackpadWheel(3, 0, 1), false);
+});
+
 test('normalizeWheelDelta scales pixel, line, and page modes and caps spikes', () => {
-  assert.equal(normalizeWheelDelta(100, 0, 900), 62);
-  assert.equal(normalizeWheelDelta(1000, 0, 900), 130);
-  assert.equal(normalizeWheelDelta(-1000, 0, 900), -130);
-  assert.equal(normalizeWheelDelta(3, 1, 900), 60);
-  assert.equal(normalizeWheelDelta(1, 2, 900), 130);
+  assert.equal(normalizeWheelDelta(100, 0, 900), 96);
+  assert.equal(normalizeWheelDelta(1000, 0, 900), 420);
+  assert.equal(normalizeWheelDelta(-1000, 0, 900), -420);
+  assert.equal(normalizeWheelDelta(3, 1, 900), 96);
+  assert.equal(normalizeWheelDelta(1, 2, 900), 420);
 });
 
 test('clampTargetBacklog bounds scroll target to document and backlog limits', () => {

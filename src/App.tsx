@@ -10,6 +10,8 @@ import {
 import type { AppView } from './lib/format';
 import type { AuthUser, Department } from './types';
 import { PublicHeader } from './components/PublicHeader';
+import { ScrollProgressBar } from './components/ScrollProgressBar';
+import { BackToTopButton } from './components/BackToTopButton';
 import { HomeView } from './components/HomeView';
 import { RegisterTokenView } from './components/RegisterTokenView';
 import { TrackTokenView } from './components/TrackTokenView';
@@ -23,6 +25,16 @@ import { WorkspaceShell } from './components/WorkspaceShell';
 import { ReceptionDashboard } from './components/ReceptionDashboard';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
+
+const SMOOTH_PUBLIC_VIEWS: AppView[] = [
+  'home',
+  'about',
+  'developer',
+  'emergency',
+  'register',
+  'track',
+  'login',
+];
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
@@ -75,8 +87,7 @@ export default function App() {
   }, [loadDepartments]);
 
   useEffect(() => {
-    const smoothViews: AppView[] = ['home', 'about', 'developer', 'emergency', 'register', 'track'];
-    if (!smoothViews.includes(view)) return;
+    if (!SMOOTH_PUBLIC_VIEWS.includes(view)) return;
     return enableSmoothWheelScroll();
   }, [view]);
 
@@ -227,8 +238,11 @@ export default function App() {
     );
   }
 
+  const showScrollUtilities = SMOOTH_PUBLIC_VIEWS.includes(view);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+      {showScrollUtilities && <ScrollProgressBar />}
       <PublicHeader
         currentView={view}
         user={user}
@@ -307,6 +321,7 @@ export default function App() {
           />
         )}
       </main>
+      {showScrollUtilities && <BackToTopButton />}
     </div>
   );
 }
