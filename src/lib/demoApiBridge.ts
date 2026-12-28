@@ -1,0 +1,576 @@
+import {
+  commitLocalDemoMutation,
+  DemoDbError,
+  getCurrentDemoUser,
+  getLocalDemoEngine,
+  loginDemoAccount,
+  readDemoSessionPointer,
+  writeDemoSessionPointer,
+} from './localDemoDb';
+import type { AuthUser, AvailabilityStatus, LocationCategory, TokenStatus, UserRole, AccessRole, AppointmentStatus } from '../types';
+
+export interface DemoBridgeResult {
+  handled: boolean;
+  data?: unknown;
+}
+
+function parseJsonBody(body: BodyInit | null | undefined): Record<string, unknown> {
+  if (typeof body !== 'string' || !body.trim()) return {};
+  try {
+    return JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+async function requireActiveDemoUser(): Promise<AuthUser> {
+  const user = await getCurrentDemoUser();
+  if (!user) {
+    throw new DemoDbError(401, 'UNAUTHORIZED', 'Please sign in to continue.');
+  }
+  return user;
+}
+
+/**
+ * Handles API requests against the shared browser-local IndexedDB store when running in Demo Mode.
+ * Returns `{ handled: false }` for endpoints that should always hit the Express backend
+ * (such as indoor route pathfinding, health checks, or real PostgreSQL mode).
+ */
+export async function handleDemoApiRequest(
+  path: string,
+  options: RequestInit = {},
+): Promise<DemoBridgeResult> {
+  const method = (options.method || 'GET').toUpperCase();
+  const [rawPathname, rawQuery = ''] = path.split('?');
+  const pathname = rawPathname.replace(/\/+$/, '') || '/';
+  const query = new URLSearchParams(rawQuery);
+  const body = parseJsonBody(options.body);
+
+  // Public demo accounts & slips (keep server auth password display intact for staff)
+  if (pathname === '/public/demo-slips' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getPublicDemoSlips() };
+  }
+
+  // Auth lifecycle — logout ONLY clears the session pointer, NEVER IndexedDB data
+  if (pathname === '/auth/me' && method === 'GET') {
+    const pointer = readDemoSessionPointer();
+    if (!pointer) return { handled: false };
+    const user = await getCurrentDemoUser();
+    if (!user) return { handled: false };
+    return { handled: true, data: user };
+  }
+
+  if (pathname === '/auth/logout' && method === 'POST') {
+    // Only clear lightweight login session pointer — keep ALL IndexedDB demo data intact!
+    writeDemoSessionPointer(null);
+    return { handled: false }; // also let Express clear its HttpOnly cookie
+  }
+
+  // Departments & display screen
+  if (pathname === '/departments' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.listDepartments(false) };
+  }
+  if (pathname === '/display' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return {
+      handled: true,
+      data: {
+        hospital_name: engine.getSnapshot().settings.hospital_name,
+        departments: engine.getDisplayBoard(),
+        updated_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  // Public self-service token registration
+  if (pathname === '/public/tokens/register' && method === 'POST') {
+    const res = await commitLocalDemoMutation('token:created', (engine) => {
+      const current = engine.getSnapshot();
+      const pointer = readDemoSessionPointer();
+      const activeAcc = pointer ? current.accounts.find((a) => a.id === pointer.accountId) : null;
+      return engine.registerToken({
+        full_name: String(body.full_name ?? ''),
+        age: Number(body.age ?? 30),
+        phone: String(body.phone ?? ''),
+        department_id: String(body.department_id ?? ''),
+        visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
+        priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
+        priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
+        registration_source: 'Self-Service',
+        account_id: activeAcc?.role === 'Patient' ? activeAcc.id : null,
+      });
+    });
+    return {
+      handled: true,
+      data: {
+        token: res.token,
+        tracking_token: res.tracking_token,
+        patient_reference: res.patient_reference,
+      },
+    };
+  }
+
+  // Public status lookup (privacy-safe minimal fields)
+  const publicStatusMatch = pathname.match(/^\/public\/status\/([^/]+)$/);
+  if (publicStatusMatch && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return {
+      handled: true,
+      data: engine.lookupPublicStatus(decodeURIComponent(publicStatusMatch[1])),
+    };
+  }
+
+  // Private tracking link read & messaging
+  const trackMsgsMatch = pathname.match(/^\/public\/track\/([^/]+)\/messages$/);
+  if (trackMsgsMatch) {
+    const cred = decodeURIComponent(trackMsgsMatch[1]);
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.trackByCredential(cred).messages };
+    }
+    if (method === 'POST') {
+      const saved = await commitLocalDemoMutation('message:sent', (engine) =>
+        engine.postPatientMessageByTracking(cred, String(body.body ?? '')),
+      );
+      return { handled: true, data: saved };
+    }
+  }
+
+  const trackMatch = pathname.match(/^\/public\/track\/([^/]+)$/);
+  if (trackMatch && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return {
+      handled: true,
+      data: engine.trackByCredential(decodeURIComponent(trackMatch[1])),
+    };
+  }
+
+  // Public demo patient accounts list
+  if (pathname === '/public/demo-patients' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    const snap = engine.getSnapshot();
+    const list = engine.listDemoAccountsByRole('Patient').map((acc) => {
+      const tok = snap.tokens
+        .filter((t) => t.patient_id === acc.patient_id)
+        .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime())[0];
+      const dept = tok ? snap.departments.find((d) => d.id === tok.department_id) : undefined;
+      const doc = tok ? snap.accounts.find((a) => a.id === tok.doctor_id) : undefined;
+      return {
+        id: acc.id,
+        name: acc.name,
+        email: acc.email,
+        token_number: tok?.token_number ?? null,
+        queue_status: tok?.queue_status ?? null,
+        department_name: dept?.name ?? null,
+        doctor_name: doc?.name ?? null,
+      };
+    });
+    return { handled: true, data: list };
+  }
+
+  // Patient login (demo-local, no server cookie needed)
+  if (pathname === '/patient/demo-login' && method === 'POST') {
+    const user = await loginDemoAccount(String(body.email ?? ''));
+    if (user.role !== 'Patient') {
+      writeDemoSessionPointer(null);
+      throw new DemoDbError(400, 'INVALID_ROLE', 'Please select a patient demo account.');
+    }
+    return { handled: true, data: { user } };
+  }
+
+  // Patient Portal endpoints (strictly own data only)
+  if (pathname === '/patient/portal' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getPatientPortalData(user) };
+  }
+
+  const patientMsgMatch = pathname.match(/^\/patient\/tokens\/([^/]+)\/messages$/);
+  if (patientMsgMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const saved = await commitLocalDemoMutation('message:sent', (engine) =>
+      engine.sendPatientPortalMessage(user, decodeURIComponent(patientMsgMatch[1]), String(body.body ?? '')),
+    );
+    return { handled: true, data: saved };
+  }
+
+  const patientReadMatch = pathname.match(/^\/patient\/tokens\/([^/]+)\/read$/);
+  if (patientReadMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    await commitLocalDemoMutation('message:read', (engine) =>
+      engine.markPatientMessagesRead(user, decodeURIComponent(patientReadMatch[1])),
+    );
+    return { handled: true, data: { ok: true } };
+  }
+
+  // Demo notifications endpoint
+  if (pathname === '/notifications' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.listNotifications(user) };
+  }
+
+  // Staff / Doctor queue management
+  if (pathname === '/staff/queues' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getStaffQueues(user, query.get('department_id')) };
+  }
+
+  if (pathname === '/staff/me/availability' && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    await commitLocalDemoMutation('staff:updated', (engine) =>
+      engine.updateMyAvailability(user, body.availability_status as AvailabilityStatus),
+    );
+    return { handled: true, data: { ok: true } };
+  }
+
+  if (pathname === '/staff/tokens' && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    if (user.role === 'Patient') {
+      throw new DemoDbError(403, 'FORBIDDEN', 'Only reception or admin staff can register walk-ins.');
+    }
+    const res = await commitLocalDemoMutation('token:created', (engine) =>
+      engine.registerToken({
+        full_name: String(body.full_name ?? ''),
+        age: Number(body.age ?? 30),
+        phone: String(body.phone ?? ''),
+        department_id: String(body.department_id ?? ''),
+        visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
+        priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
+        priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
+        registration_source: 'Reception',
+      }),
+    );
+    return {
+      handled: true,
+      data: {
+        ...res.token,
+        patient_name: String(body.full_name ?? ''),
+        patient_reference: res.patient_reference,
+        tracking_token: res.tracking_token,
+      },
+    };
+  }
+
+  // Token messages (Doctor / Receptionist / Admin)
+  const tokMsgMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/messages$/);
+  if (tokMsgMatch) {
+    const user = await requireActiveDemoUser();
+    const tokenKey = decodeURIComponent(tokMsgMatch[1]);
+    if (method === 'GET') {
+      const list = await commitLocalDemoMutation('message:read', (engine) =>
+        engine.getTokenMessagesForStaff(user, tokenKey),
+      );
+      return { handled: true, data: list };
+    }
+    if (method === 'POST') {
+      const saved = await commitLocalDemoMutation('message:sent', (engine) =>
+        engine.postTokenMessageForStaff(user, tokenKey, String(body.body ?? '')),
+      );
+      return { handled: true, data: saved };
+    }
+  }
+
+  // Token status / priority update
+  const tokStatusMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/status$/);
+  if (tokStatusMatch && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.updateTokenStatus(user, decodeURIComponent(tokStatusMatch[1]), {
+        queue_status: body.queue_status as TokenStatus | undefined,
+        priority: body.priority as 'Standard' | 'Emergency' | undefined,
+        priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
+        note: typeof body.note === 'string' ? body.note : undefined,
+      }),
+    );
+    return { handled: true, data: updated };
+  }
+
+  // Extend wait allowance
+  const tokExtendMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/extend$/);
+  if (tokExtendMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.extendToken(
+        user,
+        decodeURIComponent(tokExtendMatch[1]),
+        Number(body.minutes ?? 5),
+        String(body.reason ?? 'Patient on the way'),
+      ),
+    );
+    return { handled: true, data: updated };
+  }
+
+  // Re-queue skipped / no-show token
+  const tokRequeueMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/requeue$/);
+  if (tokRequeueMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.requeueToken(
+        user,
+        decodeURIComponent(tokRequeueMatch[1]),
+        typeof body.reason === 'string' ? body.reason : typeof body.note === 'string' ? body.note : undefined,
+      ),
+    );
+    return { handled: true, data: updated };
+  }
+
+  // Call next token in department
+  const callNextMatch = pathname.match(/^\/queues\/departments\/([^/]+)\/call-next$/);
+  if (callNextMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const called = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.callNext(user, decodeURIComponent(callNextMatch[1])),
+    );
+    return { handled: true, data: called };
+  }
+
+  // Settings (doctor grace preset / admin full settings)
+  if (pathname === '/settings/queue' && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
+      engine.updateSettings(user, body),
+    );
+    return { handled: true, data: updated };
+  }
+
+  // Demo arrivals toggle (handled locally)
+  if (pathname === '/demo/arrivals/toggle' && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
+      engine.updateSettings(user, { auto_demo_arrivals_enabled: Boolean(body.enabled) }),
+    );
+    return {
+      handled: true,
+      data: {
+        demo_mode: true,
+        auto_demo_arrivals_enabled: Boolean(updated.auto_demo_arrivals_enabled),
+        demo_arrival_interval_seconds: updated.demo_arrival_interval_seconds ?? 45,
+      },
+    };
+  }
+
+  // Appointments
+  if (pathname === '/appointments') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.listAppointments(user, query.get('status')) };
+    }
+    if (method === 'POST') {
+      const created = await commitLocalDemoMutation('appointment:created', (engine) =>
+        engine.createAppointment(user, {
+          patient_name: String(body.patient_name ?? ''),
+          patient_phone: typeof body.patient_phone === 'string' ? body.patient_phone : undefined,
+          age: Number(body.age ?? 30),
+          department_id: String(body.department_id ?? ''),
+          doctor_id: typeof body.doctor_id === 'string' ? body.doctor_id : null,
+          scheduled_at: String(body.scheduled_at ?? new Date().toISOString()),
+          reason: String(body.reason ?? ''),
+        }),
+      );
+      return { handled: true, data: created };
+    }
+  }
+
+  const aptMatch = pathname.match(/^\/appointments\/([^/]+)$/);
+  if (aptMatch && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('appointment:updated', (engine) =>
+      engine.updateAppointment(user, decodeURIComponent(aptMatch[1]), {
+        status: body.status as AppointmentStatus,
+        check_in_token: Boolean(body.check_in_token),
+      }),
+    );
+    return { handled: true, data: updated };
+  }
+
+  // Patients
+  if (pathname === '/patients' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.listPatients(user) };
+  }
+  if (pathname === '/patients/search' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.listPatients(user, query.get('q') ?? '') };
+  }
+  const patMatch = pathname.match(/^\/patients\/([^/]+)$/);
+  if (patMatch) {
+    const user = await requireActiveDemoUser();
+    const patId = decodeURIComponent(patMatch[1]);
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.getPatientDetail(user, patId) };
+    }
+    if (method === 'PATCH') {
+      const updated = await commitLocalDemoMutation('patient:updated', (engine) =>
+        engine.updatePatient(user, patId, {
+          full_name: typeof body.full_name === 'string' ? body.full_name : undefined,
+          age: body.age !== undefined ? Number(body.age) : undefined,
+          phone: typeof body.phone === 'string' ? body.phone : undefined,
+          visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
+        }),
+      );
+      return { handled: true, data: updated };
+    }
+  }
+
+  // Admin Console & Analytics
+  if (pathname === '/admin/overview' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getAdminOverview(user) };
+  }
+  if (pathname === '/analytics/departments' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getDepartmentAnalytics(user) };
+  }
+  if (pathname === '/analytics/patient-flow' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getPatientFlowAnalytics(user) };
+  }
+  if (pathname === '/admin/queues' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    if (user.role !== 'Admin') throw new DemoDbError(403, 'FORBIDDEN', 'Admin access required.');
+    const engine = await getLocalDemoEngine();
+    const q = engine.getStaffQueues(user, null);
+    return {
+      handled: true,
+      data: [...q.in_consultation, ...q.called, ...q.waiting, ...q.completed],
+    };
+  }
+  if (pathname === '/admin/departments') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.listDepartments(true) };
+    }
+    if (method === 'POST') {
+      const created = await commitLocalDemoMutation('dept:updated', (engine) =>
+        engine.addDepartment(user, {
+          name: String(body.name ?? ''),
+          code: String(body.code ?? ''),
+          floor_room: String(body.floor_room ?? ''),
+          description: String(body.description ?? ''),
+          avg_consultation_mins: Number(body.avg_consultation_mins ?? 10),
+        }),
+      );
+      return { handled: true, data: created };
+    }
+  }
+  const adminDeptMatch = pathname.match(/^\/admin\/departments\/([^/]+)$/);
+  if (adminDeptMatch && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('dept:updated', (engine) =>
+      engine.updateDepartment(user, decodeURIComponent(adminDeptMatch[1]), body),
+    );
+    return { handled: true, data: updated };
+  }
+
+  if (pathname === '/admin/doctors') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.listDoctors(user) };
+    }
+    if (method === 'POST') {
+      const created = await commitLocalDemoMutation('staff:updated', (engine) =>
+        engine.addStaffAccount(user, {
+          name: String(body.name ?? ''),
+          email: String(body.email ?? ''),
+          role: 'Doctor',
+          access_role: 'Doctor',
+          designation: String(body.designation ?? 'Consultant'),
+          specialization: typeof body.specialization === 'string' ? body.specialization : undefined,
+          schedule_summary: typeof body.schedule_summary === 'string' ? body.schedule_summary : undefined,
+          room_label: typeof body.room_label === 'string' ? body.room_label : undefined,
+          department_id: String(body.department_id ?? 'dept-gm'),
+        }),
+      );
+      return { handled: true, data: created };
+    }
+  }
+
+  if (pathname === '/admin/staff') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.listStaff(user) };
+    }
+    if (method === 'POST') {
+      const role = (body.role as UserRole) || 'Receptionist';
+      const created = await commitLocalDemoMutation('staff:updated', (engine) =>
+        engine.addStaffAccount(user, {
+          name: String(body.name ?? ''),
+          email: String(body.email ?? ''),
+          role,
+          access_role: body.access_role as AccessRole | undefined,
+          designation: String(body.designation ?? role),
+          department_id: role === 'Doctor' ? String(body.department_id ?? 'dept-gm') : null,
+        }),
+      );
+      return { handled: true, data: created };
+    }
+  }
+  const adminStaffMatch = pathname.match(/^\/admin\/staff\/([^/]+)$/);
+  if (adminStaffMatch && method === 'PATCH') {
+    const user = await requireActiveDemoUser();
+    await commitLocalDemoMutation('staff:updated', (engine) =>
+      engine.updateStaffAccount(user, decodeURIComponent(adminStaffMatch[1]), {
+        availability_status: body.availability_status as AvailabilityStatus | undefined,
+        is_active: typeof body.is_active === 'boolean' ? body.is_active : undefined,
+      }),
+    );
+    return { handled: true, data: { ok: true } };
+  }
+
+  if (pathname === '/admin/locations') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.getSnapshot().locations };
+    }
+    if (method === 'POST') {
+      const created = await commitLocalDemoMutation('location:updated', (engine) =>
+        engine.addLocation(user, {
+          code: String(body.code ?? ''),
+          name: String(body.name ?? ''),
+          category: (body.category as LocationCategory) || 'Amenity',
+          floor_number: Number(body.floor_number ?? 0),
+          description: String(body.description ?? ''),
+        }),
+      );
+      return { handled: true, data: created };
+    }
+  }
+
+  if (pathname === '/admin/settings') {
+    const user = await requireActiveDemoUser();
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.getSettings() };
+    }
+    if (method === 'PATCH') {
+      const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
+        engine.updateSettings(user, body),
+      );
+      return { handled: true, data: updated };
+    }
+  }
+
+  if (pathname === '/admin/audit-logs' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    if (user.role !== 'Admin') throw new DemoDbError(403, 'FORBIDDEN', 'Admin access required.');
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getSnapshot().audit_logs };
+  }
+
+  return { handled: false };
+}

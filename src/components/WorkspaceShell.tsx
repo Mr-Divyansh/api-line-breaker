@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './ThemeToggle';
+import { DemoDataResetButton } from './DemoDataResetButton';
 import type { AuthUser } from '../types';
 import type { AppView } from '../lib/format';
 import type { ThemeMode } from '../lib/theme';
@@ -21,6 +22,7 @@ interface WorkspaceShellProps {
   onToggleTheme: (next?: ThemeMode) => void;
   onNavigate: (view: AppView) => void;
   onLogout: () => void;
+  onResetDemoData?: () => Promise<void> | void;
   children: ReactNode;
 }
 
@@ -31,6 +33,7 @@ export function WorkspaceShell({
   onToggleTheme,
   onNavigate,
   onLogout,
+  onResetDemoData,
   children,
 }: WorkspaceShellProps) {
   const navItems: { view: AppView; label: string; icon: typeof ClipboardList; visible: boolean }[] = [
@@ -119,6 +122,9 @@ export function WorkspaceShell({
               {user.department_name ? ` · ${user.department_name}` : ''}
             </p>
           </div>
+          {onResetDemoData && (
+            <DemoDataResetButton onReset={onResetDemoData} variant="sidebar" />
+          )}
           <button
             type="button"
             onClick={onLogout}

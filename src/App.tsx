@@ -31,6 +31,8 @@ import { WorkspaceShell } from './components/WorkspaceShell';
 import { ReceptionDashboard } from './components/ReceptionDashboard';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
+import { PatientPortalView } from './components/PatientPortalView';
+import { resetDemoDatabase } from './lib/localDemoDb';
 
 const SMOOTH_PUBLIC_VIEWS: AppView[] = [
   'home',
@@ -177,6 +179,11 @@ export default function App() {
     smoothScrollToY(0, 420);
   };
 
+  const handleResetDemoData = async () => {
+    await resetDemoDatabase();
+    await loadDepartments();
+  };
+
   if (view === 'display') {
     return (
       <DisplayScreenView
@@ -196,14 +203,15 @@ export default function App() {
   }
 
   const isWorkspaceView = view === 'reception' || view === 'doctor' || view === 'admin';
+  const isProtectedView = isWorkspaceView || view === 'patient';
 
   // Wait for the initial session check on protected routes to prevent flashing the login form
-  if (isWorkspaceView && authLoading) {
+  if (isProtectedView && authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#0B1220] text-[#123B66] dark:text-[#F3F6FC]">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 rounded-full border-2 border-[#123B66]/20 dark:border-white/20 border-t-[#1677F2] dark:border-t-[#55D6E8] animate-spin" />
-          <p className="text-sm text-[#475569] dark:text-white/75">Checking staff session…</p>
+          <p className="text-sm text-[#475569] dark:text-white/75">Checking session…</p>
         </div>
       </div>
     );
@@ -220,6 +228,7 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onNavigate={(v) => navigate(v)}
         onLogout={handleLogout}
+        onResetDemoData={handleResetDemoData}
       >
         {!allowed && (
           <div className="max-w-lg mx-auto mt-10 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
@@ -240,6 +249,7 @@ export default function App() {
         )}
         {allowed && view === 'reception' && (
           <ReceptionDashboard
+            key={user.id}
             user={user}
             departments={departments}
             onRefreshDepartments={loadDepartments}
@@ -247,13 +257,19 @@ export default function App() {
         )}
         {allowed && view === 'doctor' && (
           <DoctorDashboard
+            key={user.id}
             user={user}
             departments={departments}
             onRefreshDepartments={loadDepartments}
           />
         )}
         {allowed && view === 'admin' && (
-          <AdminDashboard theme={theme} onRefreshDepartments={loadDepartments} />
+          <AdminDashboard
+            key={user.id}
+            theme={theme}
+            onRefreshDepartments={loadDepartments}
+            onResetDemoData={handleResetDemoData}
+          />
         )}
       </WorkspaceShell>
     );
@@ -319,7 +335,20 @@ export default function App() {
         )}
         {view === 'about' && <AboutView onNavigate={navigate} />}
         {view === 'developer' && <DeveloperProfileView onNavigate={navigate} />}
-        {(view === 'login' || (isWorkspaceView && !user)) && (
+        {view === 'patient' && user && user.role === 'Patient' && (
+          <PatientPortalView
+            key={user.id}
+            user={user}
+            onLogout={handleLogout}
+            onResetDemoData={handleResetDemoData}
+            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+            onGoRegister={() => {
+              setSelectedDeptForRegister(null);
+              navigate('register');
+            }}
+          />
+        )}
+        {(view === 'login' || (isProtectedView && !user)) && (
           <StaffLoginView
             user={user}
             departments={departments}
@@ -328,12 +357,12 @@ export default function App() {
               navigate('register');
             }}
             redirectReason={
-              isWorkspaceView && !user
-                ? `Please sign in with an authorized staff account to open the ${getWorkspaceLabel(view)}.`
+              isProtectedView && !user
+                ? `Please sign in to open the ${getWorkspaceLabel(view)}.`
                 : null
             }
             onLoginSuccess={(authedUser) => {
-              if (isWorkspaceView && canAccessWorkspaceView(authedUser.role, view)) {
+              if (isProtectedView && canAccessWorkspaceView(authedUser.role, view)) {
                 setUser(authedUser);
                 setView(view);
                 syncUrl(view);

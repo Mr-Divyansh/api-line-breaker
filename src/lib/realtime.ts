@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { subscribeDemoDbChanges } from './localDemoDb';
 
 export interface RealtimeQueueEvent {
   type: string;
@@ -103,6 +104,20 @@ export function useQueueRealtime({
 
     connect();
 
+    const unsubscribeDemoDb = subscribeDemoDbChanges((reason) => {
+      if (closed) return;
+      onEventRef.current({
+        type: reason === 'token:created' ? 'token:created' : 'queue:updated',
+        version: Date.now(),
+        timestamp: new Date().toISOString(),
+        department_id: departmentId,
+        token_number: null,
+        status: null,
+        entity_id: null,
+        reason,
+      });
+    });
+
     const pollTimer =
       fallbackPollMs > 0
         ? window.setInterval(() => {
@@ -123,6 +138,7 @@ export function useQueueRealtime({
     return () => {
       closed = true;
       setConnected(false);
+      unsubscribeDemoDb();
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (pollTimer !== null) window.clearInterval(pollTimer);
       source?.close();

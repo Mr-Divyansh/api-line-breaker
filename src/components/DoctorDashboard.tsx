@@ -278,6 +278,20 @@ export function DoctorDashboard({
         `/queues/tokens/${encodeURIComponent(token.id)}/messages`,
       );
       setMessages(rows);
+      setQueueData((prev) => {
+        if (!prev) return prev;
+        const clearUnread = (arr: QueueToken[]) =>
+          arr.map((t) =>
+            t.id === token.id ? { ...t, unread_for_doctor_count: 0, message_count: rows.length } : t,
+          );
+        return {
+          ...prev,
+          in_consultation: clearUnread(prev.in_consultation),
+          called: clearUnread(prev.called),
+          waiting: clearUnread(prev.waiting),
+          completed: clearUnread(prev.completed),
+        };
+      });
     } catch (err) {
       setMsgError(err instanceof ApiError ? err.message : 'Could not load messages for this token.');
     } finally {
@@ -301,13 +315,22 @@ export function DoctorDashboard({
       );
       setReplyText('');
       setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
-      setMsgSuccess('Message saved in the in-app patient log.');
-      // Increment message_count badge immediately in local queue lists
+      setMsgSuccess('Reply saved in the shared patient conversation.');
+      // Increment message_count and update latest message metadata immediately
       setQueueData((prev) => {
         if (!prev) return prev;
         const bump = (arr: QueueToken[]) =>
           arr.map((t) =>
-            t.id === msgToken.id ? { ...t, message_count: (t.message_count ?? 0) + 1 } : t,
+            t.id === msgToken.id
+              ? {
+                  ...t,
+                  message_count: (t.message_count ?? 0) + 1,
+                  unread_for_doctor_count: 0,
+                  latest_message_sender_role: saved.sender_role,
+                  latest_message_preview: saved.body,
+                  latest_message_at: saved.created_at,
+                }
+              : t,
           );
         return {
           ...prev,
@@ -841,6 +864,89 @@ export function DoctorDashboard({
           </button>
         </div>
       )}
+
+      {/* Patient Messages Inbox Strip — surfaces unread & recent patient messages for this department */}
+      {(() => {
+        const allDeptTokens = [
+          ...inConsultTokens,
+          ...calledTokens,
+          ...(queueData?.waiting ?? []),
+          ...(queueData?.completed ?? []),
+        ];
+        const tokensWithMsgs = allDeptTokens
+          .filter((t) => (t.message_count ?? 0) > 0)
+          .sort((a, b) => {
+            const uDiff = (b.unread_for_doctor_count ?? 0) - (a.unread_for_doctor_count ?? 0);
+            if (uDiff !== 0) return uDiff;
+            return (
+              new Date(b.latest_message_at ?? b.issued_at).getTime() -
+              new Date(a.latest_message_at ?? a.issued_at).getTime()
+            );
+          });
+        if (tokensWithMsgs.length === 0) return null;
+        const unreadTotal = tokensWithMsgs.reduce(
+          (sum, t) => sum + (t.unread_for_doctor_count ?? 0),
+          0,
+        );
+        return (
+          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-[#1769E0]" />
+                <h2 className="font-display text-sm font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                  Patient Messages ({tokensWithMsgs.length})
+                </h2>
+                {unreadTotal > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#16A36A] text-white">
+                    {unreadTotal} unread
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
+                Scoped to {queueData?.department?.name || 'your department'}
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {tokensWithMsgs.slice(0, 6).map((t) => {
+                const unread = t.unread_for_doctor_count ?? 0;
+                const needsReply = unread > 0 || t.latest_message_sender_role === 'Patient';
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => openMessages(t)}
+                    className={`text-left rounded-lg border p-3 transition-colors cursor-pointer ${
+                      unread > 0
+                        ? 'border-[#16A36A]/50 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/45'
+                        : 'border-slate-200 dark:border-[#2B3B52] bg-[#F8FAFC] dark:bg-[#0E192A] hover:bg-[#EAF3FF]/60 dark:hover:bg-[#1B2B45]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                        {t.token_number} · {t.patient_name || t.patient_reference}
+                      </span>
+                      {needsReply && (
+                        <span className="text-[10px] font-bold text-[#0F6E47] dark:text-[#6EE7B7]">
+                          {unread > 0 ? 'New' : 'Reply'}
+                        </span>
+                      )}
+                    </div>
+                    {t.latest_message_preview && (
+                      <p className="text-[11px] text-[#475569] dark:text-[#CBD5E1] line-clamp-1 mt-1">
+                        {t.latest_message_sender_role === 'Patient' ? 'Patient: ' : 'You: '}
+                        {t.latest_message_preview}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-[#64748B] dark:text-[#9FB0C7] mt-1 font-medium">
+                      {t.queue_status} · {t.message_count ?? 0} message(s) — Open &amp; Reply
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Current Active Patient Cards */}
       <div className="grid md:grid-cols-2 gap-6">

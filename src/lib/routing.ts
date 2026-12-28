@@ -16,6 +16,7 @@ const VIEW_PATHS: Record<AppView, string> = {
   developer: '/developer',
   display: '/display',
   login: '/login',
+  patient: '/patient',
   reception: '/reception',
   doctor: '/doctor',
   admin: '/admin',
@@ -70,9 +71,14 @@ const ROUTE_META: Record<AppView, RouteMeta> = {
     path: '/display',
   },
   login: {
-    title: 'Staff Sign In — API Line Breaker',
-    description: 'Authorized sign-in portal for reception, doctors, and administrators.',
+    title: 'Sign In — API Line Breaker',
+    description: 'Sign in portal for patients, reception, doctors, and administrators.',
     path: '/login',
+  },
+  patient: {
+    title: 'Patient Portal — API Line Breaker',
+    description: 'View your live OPD tokens, appointments, notifications, and message your assigned doctor.',
+    path: '/patient',
   },
   reception: {
     title: 'Reception Workspace — API Line Breaker',
@@ -146,6 +152,8 @@ export function resolveViewFromLocation(pathname: string, search = ''): {
       return { view: 'emergency', trackingToken: null, deptId: null };
     case '/login':
       return { view: 'login', trackingToken: null, deptId: null };
+    case '/patient':
+      return { view: 'patient', trackingToken: null, deptId: null };
     case '/reception':
       return { view: 'reception', trackingToken: null, deptId: null };
     case '/doctor':

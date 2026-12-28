@@ -77,6 +77,7 @@ export type AppView =
   | 'developer'
   | 'display'
   | 'login'
+  | 'patient'
   | 'reception'
   | 'doctor'
   | 'admin';

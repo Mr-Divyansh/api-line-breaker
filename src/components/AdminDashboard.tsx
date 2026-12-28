@@ -25,6 +25,7 @@ import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
 import { useQueueRealtime } from '../lib/realtime';
 import type { ThemeMode } from '../lib/theme';
+import { DemoDataResetButton } from './DemoDataResetButton';
 import type {
   AccessRole,
   AdminOverviewStats,
@@ -64,6 +65,7 @@ type AdminTab =
 interface AdminDashboardProps {
   theme: ThemeMode;
   onRefreshDepartments: () => void;
+  onResetDemoData?: () => Promise<void> | void;
 }
 
 const AVAILABILITY_OPTIONS: AvailabilityStatus[] = ['Available', 'In Clinic', 'On Break', 'Off Duty'];
@@ -100,7 +102,11 @@ function DemoBadge({ isDemo }: { isDemo?: boolean }) {
   );
 }
 
-export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardProps) {
+export function AdminDashboard({
+  theme,
+  onRefreshDepartments,
+  onResetDemoData,
+}: AdminDashboardProps) {
   const isDark = theme === 'dark';
   const inputCls =
     'w-full px-3 py-2 text-sm border border-slate-300 dark:border-[#2B3B52] rounded-lg bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1769E0]';
@@ -683,10 +689,12 @@ export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardPr
           <p className="text-xs font-semibold text-[#1769E0] dark:text-[#60A5FA] mb-1">
             {storageStatus?.mode === 'postgres'
               ? 'POSTGRESQL CONNECTED · PERSISTENT STORAGE'
-              : 'DEMO MODE — HYBRID IN-MEMORY STORE (SAMPLE DATA + REAL ENTRIES)'}
+              : storageStatus?.provider?.includes('IndexedDB')
+                ? 'LOCAL DEMO MODE — BROWSER INDEXEDDB (SHARED ACROSS ALL PORTALS)'
+                : 'DEMO MODE — HYBRID IN-MEMORY STORE (SAMPLE DATA + REAL ENTRIES)'}
             {' · '}
             <span className={liveConnected ? 'text-[#16A36A] dark:text-[#4ADE80]' : 'text-[#64748B] dark:text-[#9FB0C7]'}>
-              {liveConnected ? 'LIVE SSE' : 'POLLING'}
+              {liveConnected ? 'LIVE SSE' : 'LOCAL SYNC'}
             </span>
           </p>
           <h1 className="font-display text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC]">
@@ -696,14 +704,26 @@ export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardPr
             {storageStatus?.message || 'Monitor live queues, patients, doctors, staff, appointments, facilities, and hospital settings.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Data
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onResetDemoData && (
+            <DemoDataResetButton
+              onReset={async () => {
+                await onResetDemoData();
+                await loadAll();
+                setNotice({ type: 'ok', text: 'Demo data reset to fresh default seed dataset.' });
+              }}
+              variant="subtle"
+            />
+          )}
+          <button
+            type="button"
+            onClick={loadAll}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh Data
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -1282,7 +1302,21 @@ export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardPr
             <input type="email" required placeholder="Email address" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className={inputCls} />
             <input type="text" required placeholder="Designation" value={staffDesig} onChange={(e) => setStaffDesig(e.target.value)} className={inputCls} />
             <div className="grid grid-cols-2 gap-3">
-              <select value={staffRole} onChange={(e) => setStaffRole(e.target.value as UserRole)} className={inputCls}>
+              <select
+                value={staffRole}
+                onChange={(e) => {
+                  const nextRole = e.target.value as UserRole;
+                  setStaffRole(nextRole);
+                  setStaffAccessRole(
+                    nextRole === 'Doctor'
+                      ? 'Doctor'
+                      : nextRole === 'Admin'
+                        ? 'Hospital Admin'
+                        : 'Receptionist',
+                  );
+                }}
+                className={inputCls}
+              >
                 <option value="Receptionist">Receptionist</option>
                 <option value="Doctor">Doctor</option>
                 <option value="Admin">Admin</option>
@@ -1453,7 +1487,14 @@ export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardPr
               <input type="number" min={0} max={120} required placeholder="Age" value={aptAge} onChange={(e) => setAptAge(e.target.value)} className={inputCls} />
               <input type="tel" placeholder="Phone" value={aptPhone} onChange={(e) => setAptPhone(e.target.value)} className={inputCls} />
             </div>
-            <select value={aptDeptId} onChange={(e) => setAptDeptId(e.target.value)} className={inputCls}>
+            <select
+              value={aptDeptId}
+              onChange={(e) => {
+                setAptDeptId(e.target.value);
+                setAptDoctorId('');
+              }}
+              className={inputCls}
+            >
               {departments.filter((d) => d.is_active).map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
@@ -1741,9 +1782,20 @@ export function AdminDashboard({ theme, onRefreshDepartments }: AdminDashboardPr
             )}
           </div>
 
-          <button type="submit" className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer">
-            Save Settings
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <button type="submit" className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer">
+              Save Settings
+            </button>
+            {onResetDemoData && (
+              <DemoDataResetButton
+                onReset={async () => {
+                  await onResetDemoData();
+                  await loadAll();
+                  setNotice({ type: 'ok', text: 'Local demo IndexedDB database reset to default seed.' });
+                }}
+              />
+            )}
+          </div>
         </form>
       )}
 

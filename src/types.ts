@@ -214,6 +214,11 @@ export interface QueueToken {
   avg_consultation_mins?: number;
   queue_updated_at?: string;
   message_count?: number;
+  unread_for_doctor_count?: number;
+  unread_for_patient_count?: number;
+  latest_message_sender_role?: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System' | null;
+  latest_message_preview?: string | null;
+  latest_message_at?: string | null;
   is_demo_data?: boolean;
   is_demo?: boolean;
   registration_source: 'Self-Service' | 'Reception';
@@ -232,11 +237,31 @@ export interface QueueStatusHistoryEntry {
 export interface QueueMessage {
   id: string;
   token_id: string;
+  patient_id?: string | null;
+  doctor_id?: string | null;
+  department_id?: string | null;
+  sender_id?: string | null;
   sender_role: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
   sender_name: string;
   body: string;
   simulated: boolean;
   delivery_status?: 'saved_in_app';
+  read_by_doctor?: boolean;
+  read_by_patient?: boolean;
+  created_at: string;
+}
+
+export interface DemoNotification {
+  id: string;
+  recipient_role: UserRole;
+  recipient_id: string | null;
+  department_id?: string | null;
+  token_id?: string | null;
+  token_number?: string | null;
+  title: string;
+  body: string;
+  kind: 'message' | 'status' | 'appointment' | 'system';
+  is_read: boolean;
   created_at: string;
 }
 

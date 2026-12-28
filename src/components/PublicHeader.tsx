@@ -414,7 +414,7 @@ export function PublicHeader({
               ) : (
                 <LogIn className="w-4 h-4 shrink-0" strokeWidth={2.1} />
               )}
-              {user ? 'Staff Portal' : 'Login'}
+              {user ? (user.role === 'Patient' ? 'Patient Portal' : 'Staff Portal') : 'Login'}
             </button>
           </div>
 

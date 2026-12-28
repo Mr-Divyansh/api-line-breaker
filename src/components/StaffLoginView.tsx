@@ -58,6 +58,16 @@ interface DemoAccountsResponse {
   accounts: DemoAccountItem[];
 }
 
+interface DemoPatientAccountItem {
+  id: string;
+  name: string;
+  email: string;
+  token_number: string | null;
+  queue_status: string | null;
+  department_name: string | null;
+  doctor_name: string | null;
+}
+
 type LoginTab = 'staff' | 'patient';
 
 export function StaffLoginView({
@@ -81,6 +91,8 @@ export function StaffLoginView({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [demoInfo, setDemoInfo] = useState<DemoAccountsResponse | null>(null);
+  const [demoPatients, setDemoPatients] = useState<DemoPatientAccountItem[]>([]);
+  const [demoPatientLoading, setDemoPatientLoading] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoLoadingEmail, setDemoLoadingEmail] = useState<string | null>(null);
 
@@ -99,6 +111,11 @@ export function StaffLoginView({
       .then((res) => {
         if (active && res.demo_mode && Array.isArray(res.accounts) && res.accounts.length > 0) {
           setDemoInfo(res);
+          apiRequest<DemoPatientAccountItem[]>('/public/demo-patients')
+            .then((pats) => {
+              if (active && Array.isArray(pats)) setDemoPatients(pats);
+            })
+            .catch(() => undefined);
         }
       })
       .catch(() => {
@@ -108,6 +125,22 @@ export function StaffLoginView({
       active = false;
     };
   }, []);
+
+  const handlePatientDemoLogin = async (patientEmail: string) => {
+    setError(null);
+    setDemoPatientLoading(patientEmail);
+    try {
+      const res = await apiRequest<{ user: AuthUser }>('/patient/demo-login', {
+        method: 'POST',
+        body: JSON.stringify({ email: patientEmail }),
+      });
+      onLoginSuccess(res.user);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not sign into demo patient account.');
+    } finally {
+      setDemoPatientLoading(null);
+    }
+  };
 
   const safeNavigate = (target: AppView) => {
     if (onNavigate) {
@@ -692,15 +725,70 @@ export function StaffLoginView({
                     <div>
                       <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F7D52] dark:text-[#34D399] mb-2">
                         <CheckCircle2 className="w-4 h-4" />
-                        No Account or Password Required
+                        No Account Required — Or Sign In to a Demo Patient Portal
                       </div>
                       <h2 className="font-display text-2xl font-bold text-[#0B1B36] dark:text-white">
-                        Patient Queue Access
+                        Patient Portal &amp; Queue Access
                       </h2>
                       <p className="mt-1.5 text-sm text-[#475569] dark:text-white/65 leading-relaxed">
-                        Select your department directly below to get a digital token right away, or track an existing queue slip.
+                        Sign in to a demo patient account to message your assigned doctor (persists in browser IndexedDB), or take a quick walk-in token without logging in.
                       </p>
                     </div>
+
+                    {demoPatients.length > 0 && (
+                      <div className="rounded-xl bg-[#EAF3FF]/65 dark:bg-[#0D2144]/70 border border-[#1677F2]/25 dark:border-[#38BDF8]/25 p-4 space-y-3">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#123B66] dark:text-[#93C5FD]">
+                            Demo Patient Accounts (IndexedDB Shared DB)
+                          </p>
+                          <p className="text-[11px] text-[#475569] dark:text-white/60 mt-0.5">
+                            Each patient only sees their own tokens, appointments, and conversation with their assigned doctor.
+                          </p>
+                        </div>
+                        <div className="divide-y divide-slate-200/80 dark:divide-white/10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#060E1F]/80 overflow-hidden">
+                          {demoPatients.map((pat) => {
+                            const busy = demoPatientLoading === pat.email;
+                            return (
+                              <div
+                                key={pat.id}
+                                className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-semibold text-[#0F1E36] dark:text-white truncate">
+                                    {pat.name}{' '}
+                                    {pat.token_number && (
+                                      <span className="font-mono text-[11px] font-bold text-[#1677F2] dark:text-[#60A5FA]">
+                                        · {pat.token_number}
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-[#64748B] dark:text-white/55 truncate">
+                                    {pat.department_name || 'OPD'}
+                                    {pat.doctor_name ? ` · ${pat.doctor_name}` : ''}
+                                    {pat.queue_status ? ` · ${pat.queue_status}` : ''}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={demoPatientLoading !== null}
+                                  onClick={() => void handlePatientDemoLogin(pat.email)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#1677F2] hover:bg-[#123B66] disabled:opacity-55 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                                >
+                                  {busy && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  {busy ? 'Opening...' : 'Patient Login'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {error && (
+                      <div className="p-3 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 text-xs font-medium text-[#DC4545] dark:text-[#FCA5A5]">
+                        {error}
+                      </div>
+                    )}
 
                     {activeDepartments.length > 0 && (
                       <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border border-slate-200 dark:border-white/10 p-4 space-y-3.5">

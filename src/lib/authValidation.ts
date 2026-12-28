@@ -55,13 +55,15 @@ export function getDashboardViewForRole(role: UserRole): AppView {
       return 'doctor';
     case 'Receptionist':
       return 'reception';
+    case 'Patient':
+      return 'patient';
     default:
       return 'home';
   }
 }
 
 /**
- * Returns a plain-language label for a staff workspace view.
+ * Returns a plain-language label for a staff or patient workspace view.
  */
 export function getWorkspaceLabel(view: AppView): string {
   switch (view) {
@@ -71,18 +73,21 @@ export function getWorkspaceLabel(view: AppView): string {
       return 'Doctor Queue';
     case 'reception':
       return 'Reception Desk';
+    case 'patient':
+      return 'Patient Portal';
     default:
-      return 'Staff Portal';
+      return 'Portal';
   }
 }
 
 /**
- * Mirrors server-side RBAC rules for protected staff workspace routes.
+ * Mirrors server-side RBAC rules for protected workspace routes.
  */
 export function canAccessWorkspaceView(role: UserRole, view: AppView): boolean {
   if (view === 'admin') return role === 'Admin';
   if (view === 'doctor') return role === 'Doctor' || role === 'Admin';
   if (view === 'reception') return role === 'Receptionist' || role === 'Admin';
+  if (view === 'patient') return role === 'Patient';
   return true;
 }
 
