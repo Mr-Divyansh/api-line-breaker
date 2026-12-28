@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Eye,
   EyeOff,
   Loader2,
@@ -16,6 +17,7 @@ import {
   PhoneCall,
   QrCode,
   ShieldCheck,
+  Stethoscope,
   Ticket,
   UserCheck,
 } from 'lucide-react';
@@ -95,6 +97,7 @@ export function StaffLoginView({
   const [demoPatientLoading, setDemoPatientLoading] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoLoadingEmail, setDemoLoadingEmail] = useState<string | null>(null);
+  const [demoQuickRole, setDemoQuickRole] = useState<'patient' | 'doctor' | 'reception' | 'admin' | null>(null);
 
   const activeDepartments = departments.filter((d) => d.is_active !== false);
   const chosenDept =
@@ -126,9 +129,10 @@ export function StaffLoginView({
     };
   }, []);
 
-  const handlePatientDemoLogin = async (patientEmail: string) => {
+  const handlePatientDemoLogin = async (patientEmail: string, fromQuickCard = false) => {
     setError(null);
     setDemoPatientLoading(patientEmail);
+    if (fromQuickCard) setDemoQuickRole('patient');
     try {
       const res = await apiRequest<{ user: AuthUser }>('/patient/demo-login', {
         method: 'POST',
@@ -139,6 +143,52 @@ export function StaffLoginView({
       setError(err instanceof ApiError ? err.message : 'Could not sign into demo patient account.');
     } finally {
       setDemoPatientLoading(null);
+      if (fromQuickCard) setDemoQuickRole(null);
+    }
+  };
+
+  const handleQuickRoleEntry = async (roleKey: 'patient' | 'doctor' | 'reception' | 'admin') => {
+    if (!demoInfo?.demo_mode) return;
+    setError(null);
+
+    if (roleKey === 'patient') {
+      if (demoPatients.length > 0) {
+        await handlePatientDemoLogin(demoPatients[0].email, true);
+      } else {
+        setActiveTab('patient');
+        safeNavigate('register');
+      }
+      return;
+    }
+
+    const preferredEmail =
+      roleKey === 'doctor'
+        ? 'dr.mehta@hospital.demo'
+        : roleKey === 'reception'
+          ? 'reception@hospital.demo'
+          : 'admin@hospital.demo';
+
+    const matchedAccount =
+      demoInfo.accounts.find((a) => a.email.toLowerCase() === preferredEmail) ??
+      demoInfo.accounts.find((a) => {
+        const r = a.role.toLowerCase();
+        if (roleKey === 'doctor') return r.includes('doctor');
+        if (roleKey === 'reception') return r.includes('reception');
+        return r.includes('admin');
+      });
+
+    if (!matchedAccount) {
+      setError(`No demo ${roleKey} account is currently configured.`);
+      return;
+    }
+
+    setEmail(matchedAccount.email);
+    setFieldErrors({});
+    setDemoQuickRole(roleKey);
+    try {
+      await performLogin(matchedAccount.email, demoInfo.password, true);
+    } finally {
+      setDemoQuickRole(null);
     }
   };
 
@@ -367,6 +417,86 @@ export function StaffLoginView({
             {/* Right Authentication Card */}
             <div className="order-1 lg:order-2 lg:col-span-7 alb-hero-pop">
               <div className="relative rounded-2xl bg-white/95 dark:bg-[#0B172E]/94 border border-slate-200/90 dark:border-white/[0.12] shadow-[0_20px_60px_rgba(11,27,54,0.12)] dark:shadow-[0_24px_70px_rgba(0,0,0,0.52)] overflow-hidden backdrop-blur-xl transition-colors duration-200">
+                {/* Server-Gated Demo Mode 4-Role Quick Entry */}
+                {demoInfo?.demo_mode && !user && (
+                  <div className="p-4 sm:p-5 pb-3 border-b border-slate-200/80 dark:border-white/[0.09] bg-gradient-to-br from-[#F0F7FF] via-[#F8FBFF] to-[#EEF4FF] dark:from-[#0E203F] dark:via-[#0B172E] dark:to-[#0A1428]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#1677F2] dark:text-[#38BDF8]">
+                          Demo Mode · Choose a Portal
+                        </p>
+                        <p className="text-xs text-[#475569] dark:text-white/65 mt-0.5">
+                          Sample data only — disabled automatically in production or when PostgreSQL is connected.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {(
+                        [
+                          {
+                            key: 'patient',
+                            label: 'Patient',
+                            hint: 'Queue & Messages',
+                            icon: Ticket,
+                            accent: 'text-[#0F7D52] dark:text-[#34D399] bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/80 dark:border-emerald-700/40',
+                          },
+                          {
+                            key: 'doctor',
+                            label: 'Doctor',
+                            hint: 'Call & Consult',
+                            icon: Stethoscope,
+                            accent: 'text-[#1677F2] dark:text-[#60A5FA] bg-sky-50 dark:bg-sky-950/50 border-sky-200/80 dark:border-sky-700/40',
+                          },
+                          {
+                            key: 'reception',
+                            label: 'Reception',
+                            hint: 'Walk-in & Slip',
+                            icon: ClipboardList,
+                            accent: 'text-[#C2410C] dark:text-[#FDBA74] bg-orange-50 dark:bg-orange-950/50 border-orange-200/80 dark:border-orange-700/40',
+                          },
+                          {
+                            key: 'admin',
+                            label: 'Admin',
+                            hint: 'Analytics & Logs',
+                            icon: ShieldCheck,
+                            accent: 'text-[#123B66] dark:text-[#93C5FD] bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200/80 dark:border-indigo-700/40',
+                          },
+                        ] as const
+                      ).map((item) => {
+                        const Icon = item.icon;
+                        const isBusy = demoQuickRole === item.key;
+                        const anyBusy = loading || demoPatientLoading !== null;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            disabled={anyBusy}
+                            onClick={() => void handleQuickRoleEntry(item.key)}
+                            className="alb-btn-press min-h-[44px] flex flex-col items-start gap-1.5 rounded-xl bg-white dark:bg-[#081226] border border-slate-200/90 dark:border-white/12 p-3 text-left hover:border-[#1677F2] dark:hover:border-[#38BDF8] hover:shadow-[0_6px_18px_rgba(22,119,242,0.12)] disabled:opacity-60 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
+                          >
+                            <span
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${item.accent}`}
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Icon className="w-4 h-4" />
+                              )}
+                            </span>
+                            <span className="text-xs font-bold text-[#0B1B36] dark:text-white leading-tight">
+                              Enter as {item.label}
+                            </span>
+                            <span className="text-[10.5px] text-[#64748B] dark:text-white/55 leading-tight">
+                              {isBusy ? 'Signing in...' : item.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Segmented Mode Switcher: Staff Sign In vs Patient Access */}
                 <div className="p-4 sm:p-5 pb-0">
                   <div

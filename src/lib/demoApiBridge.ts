@@ -84,8 +84,14 @@ export async function handleDemoApiRequest(
     };
   }
 
-  // Public self-service token registration
-  if (pathname === '/public/tokens/register' && method === 'POST') {
+  // Public doctors list (non-PII, optionally filtered by department)
+  if (pathname === '/doctors' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.listPublicDoctors(query.get('department_id')) };
+  }
+
+  // Public self-service token registration (supports both /public/register-token and /public/tokens/register)
+  if ((pathname === '/public/register-token' || pathname === '/public/tokens/register') && method === 'POST') {
     const res = await commitLocalDemoMutation('token:created', (engine) => {
       const current = engine.getSnapshot();
       const pointer = readDemoSessionPointer();
@@ -95,6 +101,7 @@ export async function handleDemoApiRequest(
         age: Number(body.age ?? 30),
         phone: String(body.phone ?? ''),
         department_id: String(body.department_id ?? ''),
+        doctor_id: typeof body.doctor_id === 'string' && body.doctor_id.trim() ? body.doctor_id.trim() : undefined,
         visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
         priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
         priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
@@ -107,6 +114,7 @@ export async function handleDemoApiRequest(
       data: {
         token: res.token,
         tracking_token: res.tracking_token,
+        tracking_path: `/track/${encodeURIComponent(res.tracking_token)}`,
         patient_reference: res.patient_reference,
       },
     };
@@ -251,8 +259,24 @@ export async function handleDemoApiRequest(
         patient_name: String(body.full_name ?? ''),
         patient_reference: res.patient_reference,
         tracking_token: res.tracking_token,
+        tracking_path: `/track/${encodeURIComponent(res.tracking_token)}`,
       },
     };
+  }
+
+  // Reception / Staff token issuance for an existing or just-created patient record
+  if (pathname === '/queues/tokens' && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const issued = await commitLocalDemoMutation('token:created', (engine) =>
+      engine.issueTokenForPatient(user, {
+        patient_id: String(body.patient_id ?? ''),
+        department_id: String(body.department_id ?? ''),
+        doctor_id: typeof body.doctor_id === 'string' && body.doctor_id.trim() ? body.doctor_id.trim() : undefined,
+        priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
+        priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
+      }),
+    );
+    return { handled: true, data: issued };
   }
 
   // Token messages (Doctor / Receptionist / Admin)
@@ -389,10 +413,23 @@ export async function handleDemoApiRequest(
   }
 
   // Patients
-  if (pathname === '/patients' && method === 'GET') {
+  if (pathname === '/patients') {
     const user = await requireActiveDemoUser();
-    const engine = await getLocalDemoEngine();
-    return { handled: true, data: engine.listPatients(user) };
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.listPatients(user) };
+    }
+    if (method === 'POST') {
+      const created = await commitLocalDemoMutation('patient:created', (engine) =>
+        engine.createWalkInPatient(user, {
+          full_name: String(body.full_name ?? ''),
+          age: Number(body.age ?? 30),
+          phone: String(body.phone ?? ''),
+          visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
+        }),
+      );
+      return { handled: true, data: created };
+    }
   }
   if (pathname === '/patients/search' && method === 'GET') {
     const user = await requireActiveDemoUser();

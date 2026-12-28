@@ -78,6 +78,9 @@ import {
   pruneExcessClosedDemoRecords,
 } from './server/demoArrivals.ts';
 import {
+  pgCreateSession,
+  pgDeleteSession,
+  pgGetSession,
   pgPersistAppointmentStatus,
   pgPersistAudit,
   pgPersistDepartment,
@@ -123,10 +126,37 @@ function getAuthToken(req: Request): { token: string | null; fromCookie: boolean
   return { token: null, fromCookie: false };
 }
 
-function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
+// Defense-in-depth: refuse non-health API requests when production database is unavailable
+app.use('/api/v1', (req, res, next) => {
+  if (req.path === '/health') return next();
+  if (getDatabaseStatus().mode === 'unavailable') {
+    return res.status(503).json({
+      success: false,
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database service is unavailable. Production requests cannot use temporary in-memory storage.',
+      },
+    });
+  }
+  next();
+});
+
+async function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
   const { token, fromCookie } = getAuthToken(req);
   if (token) {
-    const sess = sessions.get(token);
+    let sess = sessions.get(token);
+    if (!sess && getDatabaseStatus().mode === 'postgres') {
+      const dbSess = await pgGetSession(token);
+      if (dbSess.ok && dbSess.data) {
+        sess = {
+          token,
+          user_id: dbSess.data.user_id,
+          created_at: new Date().toISOString(),
+          expires_at: dbSess.data.expires_at,
+        };
+        sessions.set(token, sess);
+      }
+    }
     if (sess) {
       if (sess.expires_at > Date.now()) {
         const user = users.find((u) => u.id === sess.user_id && u.is_active);
@@ -137,6 +167,9 @@ function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
         }
       } else {
         sessions.delete(token);
+        if (getDatabaseStatus().mode === 'postgres') {
+          void pgDeleteSession(token);
+        }
       }
     }
   }
@@ -531,7 +564,11 @@ function issueTokenInternal(params: {
 }
 
 function isRuntimeDemoMode(): boolean {
-  return DEMO_MODE_ENABLED && getDatabaseStatus().mode !== 'postgres';
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    DEMO_MODE_ENABLED &&
+    getDatabaseStatus().mode !== 'postgres'
+  );
 }
 
 const recentPublicSubmissions = new Map<string, number>();
@@ -555,12 +592,14 @@ function cleanupExpiredDedupeKeys(nowMs: number) {
 // HEALTH, REAL-TIME SSE & SETTINGS
 // =====================================================================
 app.get('/api/v1/health', (_req, res) => {
-  res.json({
-    success: true,
+  const storage = getDatabaseStatus();
+  const unhealthy = storage.mode === 'unavailable';
+  res.status(unhealthy ? 503 : 200).json({
+    success: !unhealthy,
     data: {
-      status: 'ok',
-      demo_mode: DEMO_MODE_ENABLED && getDatabaseStatus().mode !== 'postgres',
-      storage: getDatabaseStatus(),
+      status: unhealthy ? 'unavailable' : 'ok',
+      demo_mode: isRuntimeDemoMode(),
+      storage,
       realtime_clients: getRealtimeClientCount(),
       hospital: {
         ...HOSPITAL,
@@ -693,7 +732,7 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-app.post('/api/v1/auth/login', (req, res) => {
+app.post('/api/v1/auth/login', async (req, res) => {
   const ip = getClientIp(req);
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -717,11 +756,18 @@ app.post('/api/v1/auth/login', (req, res) => {
   }
 
   const sessionToken = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  if (getDatabaseStatus().mode === 'postgres') {
+    const saved = await pgCreateSession(sessionToken, user.id, expiresAt);
+    if (!saved.ok) {
+      return apiError(res, 503, 'SESSION_STORE_ERROR', 'Unable to persist staff session. Please try again.');
+    }
+  }
   sessions.set(sessionToken, {
     token: sessionToken,
     user_id: user.id,
     created_at: new Date().toISOString(),
-    expires_at: Date.now() + SESSION_TTL_MS,
+    expires_at: expiresAt,
   });
 
   setSessionCookie(req, res, sessionToken, SESSION_TTL_MS);
@@ -739,7 +785,12 @@ app.post('/api/v1/auth/login', (req, res) => {
 });
 
 app.post('/api/v1/auth/logout', (req: AuthedRequest, res) => {
-  if (req.sessionToken) sessions.delete(req.sessionToken);
+  if (req.sessionToken) {
+    sessions.delete(req.sessionToken);
+    if (getDatabaseStatus().mode === 'postgres') {
+      void pgDeleteSession(req.sessionToken);
+    }
+  }
   clearSessionCookie(req, res);
   res.json({ success: true, data: { logged_out: true } });
 });
@@ -2749,6 +2800,13 @@ function isHtmlPageRequest(req: Request): boolean {
 async function startServer() {
   const dbStatus = await initDatabase();
   console.log(`[Database] ${dbStatus.message}`);
+
+  if (process.env.NODE_ENV === 'production' && dbStatus.mode !== 'postgres') {
+    console.error(
+      '[Database] Refusing to start in production without an active PostgreSQL connection.',
+    );
+    process.exit(1);
+  }
 
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist/index.html'));
 

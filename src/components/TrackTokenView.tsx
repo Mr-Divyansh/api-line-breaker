@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Download,
   Hash,
   Info,
   Lock,
@@ -17,6 +18,8 @@ import {
   MessageSquare,
   Navigation,
   PhoneCall,
+  Printer,
+  QrCode,
   RefreshCw,
   Search,
   Send,
@@ -28,6 +31,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   apiRequest,
   ApiError,
@@ -57,6 +61,12 @@ import {
   isTerminalStatus,
 } from './track/TrackTokenUtils';
 import { useQueueRealtime } from '../lib/realtime';
+import {
+  buildTrackingUrl,
+  downloadTicketPng,
+  type ParsedQrTicket,
+} from '../lib/qrTicket';
+import { QrScannerModal } from './QrScannerModal';
 import smartHospitalHero from '../assets/images/smart_hospital_hero_1798365599373.jpg';
 
 interface TrackTokenViewProps {
@@ -124,6 +134,8 @@ export function TrackTokenView({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<TransitionToast | null>(null);
   const [showCallModal, setShowCallModal] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [downloadingTicket, setDownloadingTicket] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   // Refs to guarantee single non-overlapping polling & prevent stale responses overwriting fresh state
@@ -135,6 +147,7 @@ export function TrackTokenView({
     approachingNotified: boolean;
   } | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
+  const qrPlateRef = useRef<HTMLDivElement | null>(null);
 
   // Load demo quick-preview slips (prototype convenience)
   useEffect(() => {
@@ -449,6 +462,48 @@ export function TrackTokenView({
     }
   };
 
+  const handleQrDetected = useCallback(
+    (parsed: ParsedQrTicket) => {
+      if (parsed.kind === 'credential') {
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(
+            { view: 'track' },
+            '',
+            `/track/${encodeURIComponent(parsed.value)}`,
+          );
+        }
+        void loadPrivateSlip(parsed.value, 'initial');
+      } else {
+        setPublicQuery(parsed.value);
+        void loadPublicStatus(parsed.value, 'initial');
+      }
+    },
+    [loadPrivateSlip, loadPublicStatus],
+  );
+
+  const handleDownloadTicket = async () => {
+    const token = privateResult?.token;
+    if (!token) return;
+    setDownloadingTicket(true);
+    try {
+      await downloadTicketPng({
+        tokenNumber: token.token_number,
+        departmentName: token.department_name,
+        floorRoom: token.room_label || token.floor_room || 'OPD Counter',
+        doctorName: token.doctor_name,
+        status: token.queue_status,
+        issuedLabel: formatDateOnly(token.issued_at),
+        queueHint:
+          typeof token.patients_ahead === 'number'
+            ? `${token.patients_ahead} ahead`
+            : undefined,
+        qrContainerEl: qrPlateRef.current,
+      });
+    } finally {
+      setDownloadingTicket(false);
+    }
+  };
+
   const sendMessage = async (text: string) => {
     if (!privateResult || !trackingToken || !text.trim()) return;
     setSendingMsg(true);
@@ -599,9 +654,9 @@ export function TrackTokenView({
                 e.preventDefault();
                 void loadPublicStatus(publicQuery, 'initial');
               }}
-              className="flex w-full flex-col gap-2.5 sm:flex-row lg:max-w-[660px]"
+              className="flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap lg:flex-nowrap lg:max-w-[740px]"
             >
-              <div className="relative flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
                 <label htmlFor="track-token-input" className="sr-only">
                   Enter Your Token Number
                 </label>
@@ -622,32 +677,43 @@ export function TrackTokenView({
                   }}
                   placeholder="Enter Token No. (e.g. A-015 or OPD-2026-001)"
                   autoComplete="off"
-                  className="w-full rounded-xl border border-sky-200 bg-sky-50/40 py-3 pl-10 pr-4 font-mono text-[14px] font-semibold uppercase text-[#0F2B5B] placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full min-h-[44px] rounded-xl border border-sky-200 bg-sky-50/40 py-3 pl-10 pr-4 font-mono text-[14px] font-semibold uppercase text-[#0F2B5B] placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0F2B5B] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_18px_rgba(15,43,91,0.2)] transition-colors hover:bg-[#173d80] disabled:opacity-55"
-              >
-                {loading ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                    Checking…
-                  </>
-                ) : (
-                  'Track My Token'
-                )}
-              </button>
+              <div className="grid grid-cols-2 sm:flex sm:shrink-0 gap-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0F2B5B] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_18px_rgba(15,43,91,0.2)] transition-colors hover:bg-[#173d80] disabled:opacity-55 cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Checking…
+                    </>
+                  ) : (
+                    'Track My Token'
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={handleClear}
-                className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-sky-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#F3F6FC] dark:hover:bg-[#1C2D45]"
-              >
-                Clear
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="min-h-[44px] inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-200 bg-sky-50 px-4 py-3 text-[13.5px] font-bold text-[#0F2B5B] transition-colors hover:border-blue-400 hover:bg-sky-100 dark:border-[#38BDF8]/40 dark:bg-[#0D2144] dark:text-[#7DD3FC] dark:hover:bg-[#14305F] cursor-pointer"
+                >
+                  <QrCode className="h-4 w-4 text-blue-600 dark:text-[#38BDF8]" />
+                  Scan QR
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="min-h-[44px] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-sky-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#F3F6FC] dark:hover:bg-[#1C2D45] cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
             </form>
           </div>
 
@@ -933,6 +999,69 @@ export function TrackTokenView({
                     </div>
                   </div>
                 </div>
+
+                {/* Digital Ticket QR Plate */}
+                {privateResult && trackingToken ? (
+                  <div className="mt-5 flex flex-col sm:flex-row items-center gap-4 rounded-2xl border border-sky-100 bg-sky-50/60 p-4">
+                    <div
+                      ref={qrPlateRef}
+                      className="alb-qr-plate shrink-0 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-xs"
+                    >
+                      <QRCodeSVG
+                        value={buildTrackingUrl(trackingToken)}
+                        size={96}
+                        fgColor="#0B1428"
+                        bgColor="#FFFFFF"
+                        level="M"
+                      />
+                      <p className="mt-1 font-mono text-[11px] font-bold text-[#0F2B5B] tracking-tight">
+                        {activeToken.token_number}
+                      </p>
+                    </div>
+                    <div className="min-w-0 flex-1 text-center sm:text-left">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">
+                        Digital Queue Ticket QR
+                      </p>
+                      <p className="mt-1 text-[13px] text-slate-600 leading-relaxed">
+                        Save or show this QR at the desk. It contains only a secure tracking link — never personal patient details.
+                      </p>
+                      <div className="mt-3 flex flex-wrap justify-center sm:justify-start gap-2">
+                        <button
+                          type="button"
+                          disabled={downloadingTicket}
+                          onClick={() => void handleDownloadTicket()}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#0F2B5B] px-3.5 py-2 text-[12px] font-bold text-white hover:bg-[#173d80] disabled:opacity-60 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {downloadingTicket ? 'Saving…' : 'Download Ticket'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-[12px] font-bold text-[#0F2B5B] hover:bg-sky-50 cursor-pointer"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print Slip
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-[12px] text-slate-600">
+                    <span className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 shrink-0 text-blue-600" />
+                      Public lookup hides personal details &amp; private QR links. Scan your issued slip QR to view full ticket options.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setScannerOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[11.5px] font-bold text-[#0F2B5B] hover:bg-sky-50 cursor-pointer"
+                    >
+                      <QrCode className="h-3.5 w-3.5 text-blue-600" />
+                      Scan Private QR
+                    </button>
+                  </div>
+                )}
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-[11.5px] text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
@@ -1633,6 +1762,12 @@ export function TrackTokenView({
           </div>
         </div>
       )}
+
+      <QrScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={handleQrDetected}
+      />
     </div>
   );
 }

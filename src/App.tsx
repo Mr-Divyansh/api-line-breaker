@@ -125,9 +125,9 @@ export default function App() {
     setMeta('meta[name="twitter:description"]', meta.description);
   }, [view]);
 
-  const syncUrl = (nextView: AppView) => {
+  const syncUrl = (nextView: AppView, explicitPath?: string) => {
     if (typeof window === 'undefined') return;
-    const nextPath = getPathForView(nextView);
+    const nextPath = explicitPath ?? getPathForView(nextView);
     if (window.location.pathname !== nextPath || window.location.search) {
       window.history.pushState({ view: nextView }, '', nextPath);
     }
@@ -304,7 +304,9 @@ export default function App() {
             initialDepartmentId={selectedDeptForRegister}
             onTrackWithCredential={(cred) => {
               setTrackingTokenParam(cred);
-              navigate('track');
+              setView('track');
+              syncUrl('track', `/track/${encodeURIComponent(cred)}`);
+              smoothScrollToY(0, 620);
             }}
             onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
             onOpenEmergency={() => navigate('emergency')}
@@ -347,6 +349,34 @@ export default function App() {
               navigate('register');
             }}
           />
+        )}
+        {view === 'patient' && user && user.role !== 'Patient' && (
+          <div className="max-w-lg mx-auto mt-16 px-4">
+            <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+              <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                Signed in as {user.role}
+              </h1>
+              <p className="text-sm text-[#64748B] dark:text-[#9FB0C7]">
+                You are currently signed in to a staff session ({user.email}). Open your {getWorkspaceLabel(getDashboardViewForRole(user.role))} or sign out to enter the Patient Portal.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate(getDashboardViewForRole(user.role))}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg cursor-pointer"
+                >
+                  Open {getWorkspaceLabel(getDashboardViewForRole(user.role))}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="px-5 py-2.5 text-sm font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] rounded-lg cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
         )}
         {(view === 'login' || (isProtectedView && !user)) && (
           <StaffLoginView

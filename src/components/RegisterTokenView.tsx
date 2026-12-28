@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   Bone,
   Brain,
   CheckCircle2,
+  Download,
   Ear,
   Eye,
   HeartPulse,
@@ -22,6 +23,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError, savePatientSlip } from '../lib/api';
 import { formatTime, formatWaitMins } from '../lib/format';
+import { buildTrackingUrl, downloadTicketPng } from '../lib/qrTicket';
 import type { Department, DoctorInfo, QueueToken } from '../types';
 
 interface ProblemCategory {
@@ -90,7 +92,9 @@ export function RegisterTokenView({
 
   const [issuedResult, setIssuedResult] = useState<RegisterTokenResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const qrPlateRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (initialDepartmentId) {
@@ -173,10 +177,26 @@ export function RegisterTokenView({
     }
   };
 
-  const trackUrl =
-    issuedResult && typeof window !== 'undefined'
-      ? `${window.location.origin}/?track=${encodeURIComponent(issuedResult.tracking_token)}`
-      : '';
+  const trackUrl = issuedResult ? buildTrackingUrl(issuedResult.tracking_token) : '';
+
+  const handleDownloadTicket = async () => {
+    if (!issuedResult || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadTicketPng({
+        tokenNumber: issuedResult.token.token_number,
+        departmentName: issuedResult.token.department_name,
+        floorRoom: issuedResult.token.floor_room,
+        doctorName: issuedResult.token.doctor_name,
+        status: issuedResult.token.queue_status,
+        issuedLabel: `Issued ${formatTime(issuedResult.token.issued_at)}`,
+        queueHint: `Est. ${formatWaitMins(issuedResult.token.estimated_wait_mins)}`,
+        qrContainerEl: qrPlateRef.current,
+      });
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
@@ -536,9 +556,15 @@ export function RegisterTokenView({
               </p>
             </div>
 
-            <div className="md:col-span-4 flex flex-col items-center p-5 rounded-xl bg-white border border-slate-200 alb-qr-plate">
-              <QRCodeSVG value={trackUrl} size={148} fgColor="#0B1428" bgColor="#FFFFFF" />
-              <p className="mt-3 text-xs text-slate-600 text-center">
+            <div
+              ref={qrPlateRef}
+              className="md:col-span-4 flex flex-col items-center p-5 rounded-xl bg-white border border-slate-200 alb-qr-plate"
+            >
+              <QRCodeSVG value={trackUrl} size={156} fgColor="#0B1428" bgColor="#FFFFFF" />
+              <p className="mt-2 font-mono text-sm font-bold text-[#0B1428] tabular-nums">
+                {issuedResult.token.token_number}
+              </p>
+              <p className="mt-1 text-xs text-slate-600 text-center">
                 Scan anytime with your phone camera for private live tracking
               </p>
             </div>
@@ -548,8 +574,17 @@ export function RegisterTokenView({
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
+                onClick={() => void handleDownloadTicket()}
+                disabled={downloading}
+                className="inline-flex min-h-[44px] items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0F2B5B] rounded-lg hover:bg-[#173d80] disabled:opacity-60 cursor-pointer"
+              >
+                <Download className="w-4 h-4" strokeWidth={1.75} />
+                {downloading ? 'Saving...' : 'Download Ticket'}
+              </button>
+              <button
+                type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#123B66] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#123B66] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 <Printer className="w-4 h-4" strokeWidth={1.75} />
                 Print Slip

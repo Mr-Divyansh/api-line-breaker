@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
-import { CalendarClock, Check, Copy, RefreshCw, Search, UserPlus } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { CalendarClock, Check, Copy, Download, RefreshCw, Search, UserPlus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
+import { buildTrackingUrl, downloadTicketPng } from '../lib/qrTicket';
 import { useQueueRealtime } from '../lib/realtime';
 import type {
   AppointmentRecord,
@@ -63,7 +64,9 @@ export function ReceptionDashboard({
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [issuedSlip, setIssuedSlip] = useState<IssuedWalkInSlip | null>(null);
   const [copiedSlip, setCopiedSlip] = useState(false);
+  const [downloadingSlip, setDownloadingSlip] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const slipQrRef = useRef<HTMLDivElement | null>(null);
 
   const loadQueue = useCallback(async () => {
     try {
@@ -332,16 +335,16 @@ export function ReceptionDashboard({
       {issuedSlip && (
         <div className="bg-[#EAF3FF]/70 dark:bg-[#13294B]/70 border border-[#1769E0]/25 dark:border-[#38BDF8]/30 rounded-xl p-5 flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0 alb-qr-plate">
+            <div
+              ref={slipQrRef}
+              className="p-2 bg-white border border-slate-200 rounded-lg shrink-0 alb-qr-plate"
+            >
               <QRCodeSVG
-                value={
-                  typeof window !== 'undefined'
-                    ? `${window.location.origin}${issuedSlip.tracking_path}`
-                    : issuedSlip.tracking_path
-                }
+                value={buildTrackingUrl(issuedSlip.tracking_token)}
                 size={76}
                 fgColor="#0B1428"
                 bgColor="#FFFFFF"
+                level="M"
               />
             </div>
             <div>
@@ -360,10 +363,7 @@ export function ReceptionDashboard({
             <button
               type="button"
               onClick={async () => {
-                const url =
-                  typeof window !== 'undefined'
-                    ? `${window.location.origin}${issuedSlip.tracking_path}`
-                    : issuedSlip.tracking_path;
+                const url = buildTrackingUrl(issuedSlip.tracking_token);
                 try {
                   await navigator.clipboard.writeText(url);
                   setCopiedSlip(true);
@@ -372,7 +372,7 @@ export function ReceptionDashboard({
                   // ignore clipboard restriction
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
             >
               {copiedSlip ? (
                 <Check className="w-3.5 h-3.5 text-[#16A36A]" />
@@ -383,8 +383,30 @@ export function ReceptionDashboard({
             </button>
             <button
               type="button"
+              disabled={downloadingSlip}
+              onClick={async () => {
+                setDownloadingSlip(true);
+                try {
+                  await downloadTicketPng({
+                    tokenNumber: issuedSlip.token_number,
+                    departmentName: issuedSlip.department_name,
+                    floorRoom: issuedSlip.floor_room,
+                    status: 'Issued',
+                    qrContainerEl: slipQrRef.current,
+                  });
+                } finally {
+                  setDownloadingSlip(false);
+                }
+              }}
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] disabled:opacity-60 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloadingSlip ? 'Saving...' : 'Download Slip'}
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#123B66] dark:bg-[#1769E0] rounded-lg hover:bg-[#1769E0] cursor-pointer"
+              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#123B66] dark:bg-[#1769E0] rounded-lg hover:bg-[#1769E0] cursor-pointer"
             >
               Print Slip
             </button>

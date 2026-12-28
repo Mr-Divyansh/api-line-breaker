@@ -715,7 +715,7 @@ export class LocalDemoEngine {
       throw new DemoDbError(404, 'INVALID_TRACKING_TOKEN', 'Tracking link not found.');
     }
     const patient = this.getPatient(token.patient_id);
-    const senderName = patient ? `${patient.full_name} (${token.token_number})` : `Patient (${token.token_number})`;
+    const senderName = `Patient (${token.token_number})`;
     return this.createMessageRecord(token, 'Patient', patient?.account_id ?? null, senderName, body);
   }
 
@@ -1608,6 +1608,168 @@ export class LocalDemoEngine {
         { day: 'Wed', registrations: 39, completed: 36, avg_wait_mins: 10 },
         { day: 'Today', registrations: total, completed: comp, avg_wait_mins: 11 },
       ],
+    };
+  }
+
+  listPublicDoctors(departmentId?: string | null): DoctorInfo[] {
+    return this.snap.accounts
+      .filter((a) => a.role === 'Doctor' && a.is_active)
+      .filter((a) => !departmentId || a.department_id === departmentId)
+      .map((d) => {
+        const dept = this.getDept(d.department_id);
+        return {
+          id: d.id,
+          name: d.name,
+          email: '',
+          designation: d.designation,
+          specialization: d.specialization ?? null,
+          schedule_summary: d.schedule_summary ?? null,
+          availability_status: d.availability_status ?? 'Available',
+          phone: null,
+          department_id: d.department_id || 'dept-gm',
+          department_name: dept?.name ?? 'OPD Department',
+          room_label: d.room_label || 'OPD Room',
+          is_active: d.is_active,
+          is_demo: d.is_demo,
+        };
+      });
+  }
+
+  createWalkInPatient(
+    user: AuthUser,
+    params: { full_name: string; age: number; phone: string; visit_reason?: string },
+  ): PatientRecord {
+    this.assertStaffRole(user, ['Admin', 'Receptionist', 'Doctor']);
+    const name = params.full_name.trim();
+    const phone = params.phone.trim();
+    if (name.length < 2) {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Please enter a valid patient name.');
+    }
+    if (phone.length < 5) {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Please enter a valid phone number.');
+    }
+    const existing = this.snap.patients.find(
+      (p) =>
+        p.phone.replace(/\D/g, '') === phone.replace(/\D/g, '') &&
+        p.full_name.trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (existing) {
+      existing.age = Math.max(0, Math.min(120, Math.round(params.age || existing.age)));
+      if (params.visit_reason?.trim()) existing.visit_reason = params.visit_reason.trim();
+      return { ...existing };
+    }
+    const refNum = 2100 + this.snap.patients.length + 1;
+    const patient: DemoPatientRecord = {
+      id: randomId('pat'),
+      patient_reference: `PT-${refNum}`,
+      full_name: name,
+      age: Math.max(0, Math.min(120, Math.round(params.age || 30))),
+      phone,
+      visit_reason: params.visit_reason?.trim() || 'Walk-in OPD consultation',
+      account_id: null,
+      is_demo: true,
+      created_at: new Date().toISOString(),
+    };
+    this.snap.patients.push(patient);
+    return { ...patient };
+  }
+
+  issueTokenForPatient(
+    user: AuthUser,
+    params: {
+      patient_id: string;
+      department_id: string;
+      doctor_id?: string | null;
+      priority?: 'Standard' | 'Emergency';
+      priority_note?: string;
+    },
+  ): QueueToken & { tracking_token: string; tracking_path: string } {
+    this.assertStaffRole(user, ['Admin', 'Receptionist', 'Doctor']);
+    this.applyGraceSweep();
+    const patient = this.getPatient(params.patient_id);
+    if (!patient) {
+      throw new DemoDbError(404, 'PATIENT_NOT_FOUND', 'Patient record not found.');
+    }
+    const dept = this.getDept(params.department_id);
+    if (!dept || !dept.is_active) {
+      throw new DemoDbError(404, 'DEPARTMENT_NOT_FOUND', 'Selected department is not active.');
+    }
+
+    const dup = this.snap.tokens.find(
+      (t) =>
+        t.patient_id === patient.id &&
+        t.department_id === dept.id &&
+        ACTIVE_STATUSES.has(t.queue_status),
+    );
+    if (dup) {
+      throw new DemoDbError(
+        409,
+        'DUPLICATE_ACTIVE_TOKEN',
+        `${patient.full_name} already has active token ${dup.token_number} in ${dept.name}.`,
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const seq = (dept.last_token_seq || 0) + 1;
+    dept.last_token_seq = seq;
+    const tokenNumber =
+      this.snap.settings.token_prefix_mode === 'Sequential'
+        ? `OPD-${String(seq).padStart(3, '0')}`
+        : `${dept.code}-${String(seq).padStart(3, '0')}`;
+
+    const assignedDocId =
+      params.doctor_id !== undefined
+        ? params.doctor_id
+        : (this.snap.accounts.find(
+            (a) => a.role === 'Doctor' && a.department_id === dept.id && a.is_active,
+          )?.id ?? null);
+
+    const newToken: DemoTokenRecord = {
+      id: randomId('tok'),
+      hospital_id: DEMO_HOSPITAL.id,
+      department_id: dept.id,
+      doctor_id: assignedDocId,
+      patient_id: patient.id,
+      token_number: tokenNumber,
+      tracking_token: randomTrackingToken(),
+      queue_status: 'Waiting',
+      priority: params.priority === 'Emergency' ? 'Emergency' : 'Standard',
+      priority_note: params.priority_note?.trim() || undefined,
+      status_reason: null,
+      issued_at: nowIso,
+      called_at: null,
+      grace_expires_at: null,
+      extension_minutes: 0,
+      extension_reason: null,
+      extended_by_name: null,
+      consultation_started_at: null,
+      completed_at: null,
+      registration_source: 'Reception',
+      is_demo: true,
+    };
+    this.snap.tokens.push(newToken);
+    this.snap.status_history.push({
+      id: randomId('hist'),
+      token_id: newToken.id,
+      previous_status: null,
+      new_status: 'Waiting',
+      changed_by_name: user.name,
+      changed_at: nowIso,
+    });
+    this.snap.audit_logs.unshift({
+      id: randomId('aud'),
+      actor_id: user.id,
+      actor_name: user.name,
+      actor_role: user.role,
+      action: `Issued walk-in token ${tokenNumber} for ${patient.patient_reference} in ${dept.name}`,
+      entity_type: 'QueueToken',
+      entity_id: newToken.id,
+      created_at: nowIso,
+    });
+    return {
+      ...this.formatToken(newToken, true, true),
+      tracking_token: newToken.tracking_token,
+      tracking_path: `/track/${encodeURIComponent(newToken.tracking_token)}`,
     };
   }
 

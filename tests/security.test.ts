@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import {
   MIN_STAFF_PASSWORD_LENGTH,
   RateLimiter,
@@ -11,6 +11,7 @@ import {
   isValidTrackingCredentialFormat,
   parseCookies,
   safeEqualHex,
+  securityHeadersMiddleware,
   verifyCsrfForCookieAuth,
   verifyPassword,
 } from '../server/security';
@@ -88,4 +89,20 @@ test('verifyCsrfForCookieAuth blocks cross-origin state-changing cookie requests
     verifyCsrfForCookieAuth(makeReq('GET', { host: 'localhost:3000', origin: 'https://evil.example' }), true),
     true,
   );
+});
+
+test('securityHeadersMiddleware allows same-origin camera access for QR scanning', () => {
+  const headers: Record<string, string> = {};
+  const mockRes = {
+    setHeader(name: string, value: string) {
+      headers[name] = value;
+    },
+  } as unknown as Response;
+  let nextCalled = false;
+  securityHeadersMiddleware({} as Request, mockRes, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, true);
+  assert.match(headers['Permissions-Policy'] || '', /\bcamera=\(self\)/);
+  assert.equal(headers['X-Content-Type-Options'], 'nosniff');
 });

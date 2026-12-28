@@ -1,4 +1,6 @@
-import { getPgPool } from './db.ts';
+import crypto from 'crypto';
+import type { PoolClient } from 'pg';
+import { getPgPool, withTransaction } from './db.ts';
 import type {
   StoredAppointment,
   StoredAuditLog,
@@ -8,19 +10,458 @@ import type {
   StoredUser,
 } from './store.ts';
 
-/**
- * Optional parameterized PostgreSQL persistence layer.
- * When DATABASE_URL is connected, operational writes mirror into PostgreSQL using
- * safe parameterized queries without crashing demo-memory fallback flows.
- * Note: For full production schema bootstrapping, apply supabase/migrations/001..003.
- */
-function logSyncError(op: string, err: unknown): void {
-  const message = err instanceof Error ? err.message : String(err);
-  console.warn(`[PG Sync] Skipped ${op}: ${message}`);
+export interface QueryablePool {
+  query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+  connect: () => Promise<PoolClient>;
 }
 
-export async function pgPersistPatient(patient: StoredPatient): Promise<boolean> {
-  const pool = getPgPool();
+export interface PgResult<T = void> {
+  ok: boolean;
+  data?: T;
+  code?: string;
+  error?: string;
+}
+
+function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken.trim(), 'utf8').digest('hex');
+}
+
+function logSyncError(op: string, err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  console.warn(`[PG Sync] Failed ${op}: ${message}`);
+  return message;
+}
+
+function getPool(override?: QueryablePool | null): QueryablePool | null {
+  return (override ?? getPgPool()) as QueryablePool | null;
+}
+
+// =====================================================================
+// SERVER-SIDE SESSIONS (staff_sessions — stores SHA-256 token hash only)
+// =====================================================================
+export async function pgCreateSession(
+  rawToken: string,
+  userId: string,
+  expiresAtMs: number,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    await pool.query(
+      `INSERT INTO staff_sessions (token_hash, user_id, expires_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (token_hash) DO UPDATE
+       SET user_id = EXCLUDED.user_id,
+           expires_at = EXCLUDED.expires_at`,
+      [tokenHash, userId, new Date(expiresAtMs).toISOString()],
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('session insert', err) };
+  }
+}
+
+export async function pgGetSession(
+  rawToken: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<{ user_id: string; expires_at: number } | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    const res = await pool.query(
+      `SELECT user_id, expires_at
+       FROM staff_sessions
+       WHERE token_hash = $1
+       LIMIT 1`,
+      [tokenHash],
+    );
+    const row = res.rows[0];
+    if (!row) return { ok: true, data: null };
+    const expiresAtMs = new Date(String(row.expires_at)).getTime();
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+      await pool.query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [tokenHash]);
+      return { ok: true, data: null };
+    }
+    return { ok: true, data: { user_id: String(row.user_id), expires_at: expiresAtMs } };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('session lookup', err) };
+  }
+}
+
+export async function pgDeleteSession(
+  rawToken: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    await pool.query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [hashSessionToken(rawToken)]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('session delete', err) };
+  }
+}
+
+// =====================================================================
+// TRANSACTIONAL TOKEN ISSUANCE (duplicate-safe, counter-locked)
+// =====================================================================
+export async function pgIssueTokenTransactional(
+  params: {
+    hospitalId: string;
+    departmentId: string;
+    patientId: string;
+    doctorId: string | null;
+    trackingTokenHash: string;
+    priority?: 'Standard' | 'Emergency';
+    priorityNote?: string | null;
+    registrationSource?: 'Self-Service' | 'Reception';
+    isDemo?: boolean;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<{ id: string; token_number: string; queue_status: string; issued_at: string }>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const row = await withTransaction(async (client) => {
+      // 1. Prevent duplicate active token for the same patient + department on the same day
+      const dup = await client.query(
+        `SELECT token_number
+         FROM queue_tokens
+         WHERE hospital_id = $1::uuid
+           AND department_id = $2::uuid
+           AND patient_id = $3::uuid
+           AND service_date = current_date
+           AND queue_status IN ('Waiting', 'Called', 'In Consultation')
+         LIMIT 1`,
+        [params.hospitalId, params.departmentId, params.patientId],
+      );
+      if (dup.rows.length > 0) {
+        const err = new Error(
+          `Patient already has active token ${String(dup.rows[0].token_number)} in this department.`,
+        ) as Error & { code?: string };
+        err.code = 'DUPLICATE_ACTIVE_TOKEN';
+        throw err;
+      }
+
+      // 2. Lock active department row and fetch prefix code
+      const deptRes = await client.query(
+        `SELECT code FROM departments WHERE id = $1::uuid AND is_active = true FOR UPDATE`,
+        [params.departmentId],
+      );
+      const deptCode = deptRes.rows[0]?.code;
+      if (!deptCode) {
+        const err = new Error('Department not active or not found.') as Error & { code?: string };
+        err.code = 'DEPARTMENT_NOT_FOUND';
+        throw err;
+      }
+
+      // 3. Atomic counter increment scoped to hospital + department + service_date
+      const ctr = await client.query(
+        `INSERT INTO queue_counters (hospital_id, department_id, service_date, last_number)
+         VALUES ($1::uuid, $2::uuid, current_date, 1)
+         ON CONFLICT (hospital_id, department_id, service_date)
+         DO UPDATE SET last_number = queue_counters.last_number + 1
+         RETURNING last_number`,
+        [params.hospitalId, params.departmentId],
+      );
+      const seq = Number(ctr.rows[0].last_number);
+      const tokenNumber = `${String(deptCode)}-${String(seq).padStart(3, '0')}`;
+
+      // 4. Insert token row storing SHA-256 hash only (never raw tracking credential)
+      const ins = await client.query(
+        `INSERT INTO queue_tokens (
+           hospital_id, department_id, doctor_id, patient_id, service_date,
+           token_number, tracking_token_hash, queue_status, priority, priority_note,
+           registration_source, is_demo
+         )
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date, $5, $6, 'Waiting', $7, $8, $9, $10)
+         RETURNING id, token_number, queue_status, issued_at`,
+        [
+          params.hospitalId,
+          params.departmentId,
+          params.doctorId,
+          params.patientId,
+          tokenNumber,
+          params.trackingTokenHash,
+          params.priority ?? 'Standard',
+          params.priorityNote ?? null,
+          params.registrationSource ?? 'Self-Service',
+          Boolean(params.isDemo),
+        ],
+      );
+      const created = ins.rows[0];
+
+      // 5. Append initial status event in the same transaction
+      await client.query(
+        `INSERT INTO queue_events (token_id, previous_status, new_status, changed_by_label, note)
+         VALUES ($1::uuid, NULL, 'Waiting', $2, $3)`,
+        [
+          created.id,
+          params.registrationSource === 'Reception' ? 'Reception Desk' : 'Self-Service Registration',
+          `Issued token ${tokenNumber}`,
+        ],
+      );
+
+      return {
+        id: String(created.id),
+        token_number: String(created.token_number),
+        queue_status: String(created.queue_status),
+        issued_at: String(created.issued_at),
+      };
+    }, pool as Parameters<typeof withTransaction>[1]);
+
+    return { ok: true, data: row };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'DUPLICATE_ACTIVE_TOKEN' || code === 'DEPARTMENT_NOT_FOUND') {
+      return { ok: false, code, error: err instanceof Error ? err.message : code };
+    }
+    if (code === '23505') {
+      return { ok: false, code: 'DUPLICATE_TOKEN', error: 'A conflicting token already exists. Please retry.' };
+    }
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('transactional token issue', err) };
+  }
+}
+
+// =====================================================================
+// NON-PII PUBLIC & PRIVATE TRACKING READS
+// =====================================================================
+export async function pgLookupTokenByTrackingHash(
+  trackingTokenHash: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<Record<string, unknown> | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    // Strictly omit patient full_name, age, phone, visit_reason, and priority_note
+    const res = await pool.query(
+      `SELECT qt.id, qt.hospital_id, qt.department_id, qt.doctor_id, qt.token_number,
+              qt.queue_status, qt.priority, qt.status_reason, qt.issued_at, qt.called_at,
+              qt.grace_expires_at, qt.extension_minutes, qt.extension_reason,
+              qt.consultation_started_at, qt.completed_at, qt.registration_source, qt.is_demo,
+              d.name AS department_name, d.code AS department_code, d.floor_room, d.location_code,
+              p.patient_reference
+       FROM queue_tokens qt
+       JOIN departments d ON d.id = qt.department_id
+       JOIN patients p ON p.id = qt.patient_id
+       WHERE qt.tracking_token_hash = $1
+       LIMIT 1`,
+      [trackingTokenHash],
+    );
+    return { ok: true, data: res.rows[0] ?? null };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('tracking hash lookup', err) };
+  }
+}
+
+export async function pgLookupPublicTokenStatus(
+  tokenNumber: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<Record<string, unknown> | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    // Minimal board-only fields: no patient_reference, no phone, no name, no notes
+    const res = await pool.query(
+      `SELECT qt.department_id, qt.token_number, qt.queue_status, qt.priority,
+              qt.issued_at, qt.called_at, qt.grace_expires_at, qt.completed_at,
+              d.name AS department_name, d.code AS department_code, d.floor_room, d.location_code
+       FROM queue_tokens qt
+       JOIN departments d ON d.id = qt.department_id
+       WHERE UPPER(qt.token_number) = UPPER($1)
+         AND qt.service_date = current_date
+       ORDER BY qt.issued_at DESC
+       LIMIT 1`,
+      [tokenNumber.trim()],
+    );
+    return { ok: true, data: res.rows[0] ?? null };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('public status lookup', err) };
+  }
+}
+
+// =====================================================================
+// QUEUE SETTINGS & ADMIN AGGREGATES
+// =====================================================================
+export async function pgPersistQueueSettings(
+  hospitalId: string,
+  settings: {
+    grace_period_seconds: number;
+    default_extension_minutes: number;
+    auto_no_show_enabled: boolean;
+    auto_advance_enabled: boolean;
+    hospital_name?: string;
+    hospital_address?: string;
+    hospital_contact?: string;
+    token_prefix_mode?: string;
+    allow_walk_in_self_service?: boolean;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    await pool.query(
+      `INSERT INTO queue_settings (
+         hospital_id, grace_period_seconds, default_extension_minutes,
+         auto_no_show_enabled, auto_advance_enabled,
+         hospital_name, hospital_address, hospital_contact,
+         token_prefix_mode, allow_walk_in_self_service, updated_at
+       )
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+       ON CONFLICT (hospital_id) DO UPDATE
+       SET grace_period_seconds = EXCLUDED.grace_period_seconds,
+           default_extension_minutes = EXCLUDED.default_extension_minutes,
+           auto_no_show_enabled = EXCLUDED.auto_no_show_enabled,
+           auto_advance_enabled = EXCLUDED.auto_advance_enabled,
+           hospital_name = COALESCE(EXCLUDED.hospital_name, queue_settings.hospital_name),
+           hospital_address = COALESCE(EXCLUDED.hospital_address, queue_settings.hospital_address),
+           hospital_contact = COALESCE(EXCLUDED.hospital_contact, queue_settings.hospital_contact),
+           token_prefix_mode = COALESCE(EXCLUDED.token_prefix_mode, queue_settings.token_prefix_mode),
+           allow_walk_in_self_service = COALESCE(EXCLUDED.allow_walk_in_self_service, queue_settings.allow_walk_in_self_service),
+           updated_at = now()`,
+      [
+        hospitalId,
+        settings.grace_period_seconds,
+        settings.default_extension_minutes,
+        settings.auto_no_show_enabled,
+        settings.auto_advance_enabled,
+        settings.hospital_name ?? null,
+        settings.hospital_address ?? null,
+        settings.hospital_contact ?? null,
+        settings.token_prefix_mode ?? 'department-code',
+        settings.allow_walk_in_self_service ?? true,
+      ],
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings upsert', err) };
+  }
+}
+
+export async function pgLoadQueueSettings(
+  hospitalId: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<Record<string, unknown> | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT grace_period_seconds, default_extension_minutes, auto_no_show_enabled,
+              auto_advance_enabled, hospital_name, hospital_address, hospital_contact,
+              token_prefix_mode, allow_walk_in_self_service
+       FROM queue_settings
+       WHERE hospital_id = $1::uuid
+       LIMIT 1`,
+      [hospitalId],
+    );
+    return { ok: true, data: res.rows[0] ?? null };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings read', err) };
+  }
+}
+
+export async function pgGetAdminOverviewCounts(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<{
+  total_patients: number;
+  active_departments: number;
+  total_departments: number;
+  active_staff: number;
+  total_staff: number;
+  active_tokens: number;
+  completed_tokens: number;
+}>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM patients) AS total_patients,
+         (SELECT COUNT(*)::int FROM departments WHERE is_active = true) AS active_departments,
+         (SELECT COUNT(*)::int FROM departments) AS total_departments,
+         (SELECT COUNT(*)::int FROM staff_profiles WHERE is_active = true) AS active_staff,
+         (SELECT COUNT(*)::int FROM staff_profiles) AS total_staff,
+         (SELECT COUNT(*)::int FROM queue_tokens WHERE queue_status IN ('Waiting', 'Called', 'In Consultation')) AS active_tokens,
+         (SELECT COUNT(*)::int FROM queue_tokens WHERE queue_status = 'Completed') AS completed_tokens`,
+    );
+    const row = res.rows[0] ?? {};
+    return {
+      ok: true,
+      data: {
+        total_patients: Number(row.total_patients ?? 0),
+        active_departments: Number(row.active_departments ?? 0),
+        total_departments: Number(row.total_departments ?? 0),
+        active_staff: Number(row.active_staff ?? 0),
+        total_staff: Number(row.total_staff ?? 0),
+        active_tokens: Number(row.active_tokens ?? 0),
+        completed_tokens: Number(row.completed_tokens ?? 0),
+      },
+    };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('admin overview counts', err) };
+  }
+}
+
+// =====================================================================
+// EVENTS, MESSAGES & MIRROR PERSISTENCE (backward compatible signatures)
+// =====================================================================
+export async function pgPersistQueueEvent(
+  event: {
+    tokenId: string;
+    previousStatus: string | null;
+    newStatus: string;
+    changedByLabel: string;
+    note?: string | null;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    await pool.query(
+      `INSERT INTO queue_events (token_id, previous_status, new_status, changed_by_label, note)
+       VALUES ($1::uuid, $2, $3, $4, $5)`,
+      [event.tokenId, event.previousStatus, event.newStatus, event.changedByLabel, event.note ?? null],
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue event insert', err) };
+  }
+}
+
+export async function pgPersistQueueMessage(
+  msg: {
+    tokenId: string;
+    senderRole: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
+    senderName: string;
+    body: string;
+    simulated?: boolean;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    await pool.query(
+      `INSERT INTO queue_messages (token_id, sender_role, sender_name, body, simulated)
+       VALUES ($1::uuid, $2, $3, $4, $5)`,
+      [msg.tokenId, msg.senderRole, msg.senderName, msg.body, Boolean(msg.simulated)],
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue message insert', err) };
+  }
+}
+
+export async function pgPersistPatient(
+  patient: StoredPatient,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
     await pool.query(
@@ -48,11 +489,14 @@ export async function pgPersistPatient(patient: StoredPatient): Promise<boolean>
   }
 }
 
-export async function pgPersistTokenStatus(token: StoredToken): Promise<boolean> {
-  const pool = getPgPool();
+export async function pgPersistTokenStatus(
+  token: StoredToken,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
-    await pool.query(
+    const res = await pool.query(
       `UPDATE queue_tokens
        SET queue_status = $1,
            priority = $2,
@@ -79,15 +523,18 @@ export async function pgPersistTokenStatus(token: StoredToken): Promise<boolean>
         token.tracking_token_hash,
       ],
     );
-    return true;
+    return (res.rowCount ?? 0) > 0;
   } catch (err) {
     logSyncError('token status update', err);
     return false;
   }
 }
 
-export async function pgPersistAudit(log: StoredAuditLog): Promise<boolean> {
-  const pool = getPgPool();
+export async function pgPersistAudit(
+  log: StoredAuditLog,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
     await pool.query(
@@ -110,8 +557,11 @@ export async function pgPersistAudit(log: StoredAuditLog): Promise<boolean> {
   }
 }
 
-export async function pgPersistDepartment(dept: StoredDepartment): Promise<boolean> {
-  const pool = getPgPool();
+export async function pgPersistDepartment(
+  dept: StoredDepartment,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
     await pool.query(
@@ -138,8 +588,11 @@ export async function pgPersistDepartment(dept: StoredDepartment): Promise<boole
   }
 }
 
-export async function pgPersistStaffAvailability(user: StoredUser): Promise<boolean> {
-  const pool = getPgPool();
+export async function pgPersistStaffAvailability(
+  user: StoredUser,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
     await pool.query(
@@ -170,8 +623,11 @@ export async function pgPersistStaffAvailability(user: StoredUser): Promise<bool
   }
 }
 
-export async function pgPersistAppointmentStatus(appt: StoredAppointment): Promise<boolean> {
-  const pool = getPgPool();
+export async function pgPersistAppointmentStatus(
+  appt: StoredAppointment,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
     await pool.query(

@@ -136,6 +136,17 @@ export function resolveViewFromLocation(pathname: string, search = ''): {
   }
 
   const normalized = normalizePathname(pathname);
+  const trackSegmentMatch = pathname.trim().match(/^\/track\/([^/?#]+)\/?$/i);
+  if (trackSegmentMatch) {
+    let decoded = '';
+    try {
+      decoded = decodeURIComponent(trackSegmentMatch[1]).trim();
+    } catch {
+      decoded = trackSegmentMatch[1].trim();
+    }
+    return { view: 'track', trackingToken: decoded || null, deptId: null };
+  }
+
   switch (normalized) {
     case '/about':
       return { view: 'about', trackingToken: null, deptId: null };
@@ -165,6 +176,10 @@ export function resolveViewFromLocation(pathname: string, search = ''): {
     default:
       return { view: 'home', trackingToken: null, deptId: null };
   }
+}
+
+export function getTrackingPath(trackingToken: string): string {
+  return `/track/${encodeURIComponent(trackingToken.trim())}`;
 }
 
 export function getPathForView(view: AppView): string {

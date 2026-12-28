@@ -58,15 +58,16 @@ export async function isLocalDemoModeActive(): Promise<boolean> {
       credentials: 'include',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     })
-      .then((res) => res.json().catch(() => null))
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((payload) => {
         const active = Boolean(payload?.success && payload?.data?.demo_mode === true);
         cachedDemoMode = active;
         return active;
       })
       .catch(() => {
-        cachedDemoMode = true;
-        return true;
+        // Fail closed: never activate local demo mode or bypass server auth when the API is unreachable.
+        cachedDemoMode = false;
+        return false;
       });
   }
   return modeCheckPromise;

@@ -446,9 +446,31 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
 
         {/* Dynamic Numbered Navigation Steps */}
         <div>
-          <div className="mb-2 flex items-center gap-1.5 text-[12.5px] font-bold text-[#0F2B5B]">
-            <Navigation className="h-3.5 w-3.5 text-blue-600" />
-            Navigation Steps
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#0F2B5B]">
+              <Navigation className="h-3.5 w-3.5 text-blue-600" />
+              Navigation Steps
+            </div>
+            <div className="inline-flex rounded-lg border border-sky-200 bg-sky-50 p-0.5 text-[10.5px] font-bold">
+              <button
+                type="button"
+                onClick={() => setVoiceLang('en')}
+                className={`rounded-md px-2 py-0.5 transition-colors cursor-pointer ${
+                  voiceLang === 'en' ? 'bg-white text-[#0F2B5B] shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setVoiceLang('hi')}
+                className={`rounded-md px-2 py-0.5 transition-colors cursor-pointer ${
+                  voiceLang === 'hi' ? 'bg-white text-[#0F2B5B] shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
           </div>
           {route ? (
             <ol className="max-h-[168px] space-y-2 overflow-y-auto pr-1">
@@ -460,7 +482,7 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10.5px] font-bold text-blue-700">
                     {step.index}
                   </span>
-                  <span className="flex-1">{step.textEn}</span>
+                  <span className="flex-1">{voiceLang === 'hi' ? step.textHi : step.textEn}</span>
                 </li>
               ))}
             </ol>
