@@ -332,7 +332,7 @@ export function ReceptionDashboard({
       {issuedSlip && (
         <div className="bg-[#EAF3FF]/70 dark:bg-[#13294B]/70 border border-[#1769E0]/25 dark:border-[#38BDF8]/30 rounded-xl p-5 flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
+            <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0 alb-qr-plate">
               <QRCodeSVG
                 value={
                   typeof window !== 'undefined'
@@ -340,7 +340,7 @@ export function ReceptionDashboard({
                     : issuedSlip.tracking_path
                 }
                 size={76}
-                fgColor="#123B66"
+                fgColor="#0B1428"
                 bgColor="#FFFFFF"
               />
             </div>

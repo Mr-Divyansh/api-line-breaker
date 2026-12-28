@@ -1457,6 +1457,17 @@ html.dark main .bg-white\/95.backdrop-blur-sm {
   color: var(--alb-text-primary) !important;
 }
 
+/* Keep QR code quiet zones crisp white in both themes so camera scanners always read them */
+.alb-qr-plate,
+html.dark main .alb-qr-plate,
+html.dark .alb-workspace-shell .alb-qr-plate {
+  background-color: #FFFFFF !important;
+  border-color: #E2E8F0 !important;
+}
+html.dark main .alb-qr-plate p {
+  color: #475569 !important;
+}
+
 /* Ensure subtle focus-visible indicators everywhere in both themes */
 html.dark *:focus-visible {
   outline-color: var(--alb-nav-cyan);

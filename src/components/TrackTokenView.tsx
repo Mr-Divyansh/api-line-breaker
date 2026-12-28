@@ -574,7 +574,7 @@ export function TrackTokenView({
               </p>
               <div className="mt-3 flex items-center gap-2 border-t border-white/12 pt-2.5 text-[11px] font-medium text-cyan-200/95 dark:border-[#2B3B52] dark:text-[#8B9BB2]">
                 <RefreshCw className="h-3 w-3 text-cyan-300 dark:text-[#55D6E8]" />
-                Auto-refreshes every 4s while active
+                {sseConnected ? 'Live updates connected' : 'Auto-refreshes every 4s while active'}
               </div>
             </div>
           </div>

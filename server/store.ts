@@ -186,7 +186,9 @@ export interface SessionEntry {
   expires_at: number;
 }
 
-export const DEMO_MODE_ENABLED = process.env.ENABLE_DEMO_ACCOUNTS !== 'false';
+export const DEMO_MODE_ENABLED =
+  process.env.ENABLE_DEMO_ACCOUNTS === 'true' ||
+  (process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_ACCOUNTS !== 'false');
 export const DEMO_STAFF_PASSWORD = process.env.DEMO_STAFF_PASSWORD?.trim() || 'AlbDemo!2026#Opd';
 
 export const HOSPITAL = {

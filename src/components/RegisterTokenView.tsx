@@ -536,9 +536,9 @@ export function RegisterTokenView({
               </p>
             </div>
 
-            <div className="md:col-span-4 flex flex-col items-center p-5 rounded-xl bg-[#F8FAFC] border border-slate-200">
-              <QRCodeSVG value={trackUrl} size={148} fgColor="#123B66" bgColor="#F8FAFC" />
-              <p className="mt-3 text-xs text-[#64748B] text-center">
+            <div className="md:col-span-4 flex flex-col items-center p-5 rounded-xl bg-white border border-slate-200 alb-qr-plate">
+              <QRCodeSVG value={trackUrl} size={148} fgColor="#0B1428" bgColor="#FFFFFF" />
+              <p className="mt-3 text-xs text-slate-600 text-center">
                 Scan anytime with your phone camera for private live tracking
               </p>
             </div>

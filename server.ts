@@ -578,8 +578,17 @@ app.get('/api/v1/events/queue', (req, res) => {
   registerQueueSseClient(req, res, deptId || null);
 });
 
+function getLiveQueueSettings() {
+  const demoActive = isRuntimeDemoMode();
+  return {
+    ...queueSettings,
+    demo_mode: demoActive,
+    auto_demo_arrivals_enabled: demoActive ? queueSettings.auto_demo_arrivals_enabled : false,
+  };
+}
+
 app.get('/api/v1/settings/queue', (_req, res) => {
-  res.json({ success: true, data: queueSettings });
+  res.json({ success: true, data: getLiveQueueSettings() });
 });
 
 const patchSettingsSchema = z.object({
@@ -635,12 +644,12 @@ function handleUpdateSettings(req: AuthedRequest, res: Response) {
     'queue-settings',
   );
   broadcastQueueEvent({ type: 'settings:updated' });
-  res.json({ success: true, data: queueSettings });
+  res.json({ success: true, data: getLiveQueueSettings() });
 }
 
 app.patch('/api/v1/settings/queue', requireRoles('Admin'), handleUpdateSettings);
 app.get('/api/v1/admin/settings', requireRoles('Admin'), (_req, res) => {
-  res.json({ success: true, data: queueSettings });
+  res.json({ success: true, data: getLiveQueueSettings() });
 });
 app.patch('/api/v1/admin/settings', requireRoles('Admin'), handleUpdateSettings);
 
@@ -764,7 +773,7 @@ app.get('/api/v1/public/demo-accounts', (_req, res) => {
 
 // Demo-only endpoint returning sample opaque tracking links for preview testing
 app.get('/api/v1/public/demo-slips', (_req, res) => {
-  if (!DEMO_MODE_ENABLED) {
+  if (!isRuntimeDemoMode() || process.env.NODE_ENV === 'production') {
     return apiError(res, 404, 'NOT_FOUND', 'Demo slips are disabled in this environment.');
   }
   const slips = Array.from(demoTrackingSlips.entries()).map(([tokenNumber, trackingToken]) => ({
@@ -978,7 +987,7 @@ app.get('/api/v1/public/track/:trackingToken', (req, res) => {
         default_extension_minutes: queueSettings.default_extension_minutes,
         auto_no_show_enabled: queueSettings.auto_no_show_enabled,
         auto_advance_enabled: queueSettings.auto_advance_enabled,
-        demo_mode: queueSettings.demo_mode,
+        demo_mode: isRuntimeDemoMode(),
       },
     },
   });
@@ -1900,7 +1909,7 @@ app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'),
 
     return {
       department: assignedDepartment ? getDeptSummary(assignedDepartment) : null,
-      grace_settings: queueSettings,
+      grace_settings: getLiveQueueSettings(),
       in_consultation: inConsultation.map((t) => formatToken(t, true)),
       called: called.map((t) => formatToken(t, true)),
       waiting: active.map((t) => formatToken(t, true)),
@@ -2348,6 +2357,9 @@ app.post('/api/v1/appointments', requireRoles('Receptionist', 'Doctor', 'Admin')
   }
   const dept = departments.find((d) => d.id === parsed.data.department_id && d.is_active);
   if (!dept) return apiError(res, 404, 'DEPARTMENT_NOT_FOUND', 'Department not found or inactive.');
+  if (req.user!.role === 'Doctor' && req.user!.department_id !== dept.id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only schedule appointments for their assigned department.');
+  }
 
   let patientId = parsed.data.patient_id ?? '';
   if (!patientId || !patients.some((p) => p.id === patientId)) {

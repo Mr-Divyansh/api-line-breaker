@@ -665,9 +665,9 @@ export function HomeView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="mt-6 flex flex-col items-center justify-center p-6 bg-[#F8FAFC] border border-slate-200 rounded-xl">
+            <div className="mt-6 flex flex-col items-center justify-center p-6 bg-white border border-slate-200 rounded-xl alb-qr-plate">
               <QRCodeSVG value={qrUrl} size={184} fgColor="#0B1428" bgColor="#FFFFFF" />
-              <p className="mt-4 text-xs text-[#64748B] text-center">
+              <p className="mt-4 text-xs text-slate-600 text-center">
                 Scan with any smartphone camera to open registration directly.
               </p>
             </div>

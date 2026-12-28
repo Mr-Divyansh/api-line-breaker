@@ -200,10 +200,10 @@ export default function App() {
   // Wait for the initial session check on protected routes to prevent flashing the login form
   if (isWorkspaceView && authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#050C1A] text-white">
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#0B1220] text-[#123B66] dark:text-[#F3F6FC]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#38BDF8] animate-spin" />
-          <p className="text-sm text-white/75">Checking staff session…</p>
+          <div className="w-8 h-8 rounded-full border-2 border-[#123B66]/20 dark:border-white/20 border-t-[#1677F2] dark:border-t-[#55D6E8] animate-spin" />
+          <p className="text-sm text-[#475569] dark:text-white/75">Checking staff session…</p>
         </div>
       </div>
     );
