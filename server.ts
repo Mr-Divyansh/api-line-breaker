@@ -1105,7 +1105,10 @@ app.get('/api/v1/public/status/:tokenNumber', (req, res) => {
   if (!limit.allowed) return apiError(res, 429, 'RATE_LIMITED', 'Too many requests.');
   applyGraceSweepSync();
   const key = String(req.params.tokenNumber ?? '').trim().toUpperCase();
-  const token = tokens.find((t) => t.token_number.toUpperCase() === key);
+  const matches = tokens
+    .filter((t) => t.token_number.toUpperCase() === key)
+    .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+  const token = matches.find((t) => ACTIVE_STATUSES.has(t.queue_status)) ?? matches[0];
   if (!token) {
     return apiError(res, 404, 'TOKEN_NOT_FOUND', `No active token found matching "${key}".`);
   }

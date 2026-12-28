@@ -699,7 +699,10 @@ export class LocalDemoEngine {
   lookupPublicStatus(tokenNumber: string): { token: QueueToken; privacy_mode: string } {
     this.applyGraceSweep();
     const key = tokenNumber.trim().toUpperCase();
-    const token = this.snap.tokens.find((t) => t.token_number.toUpperCase() === key);
+    const matches = this.snap.tokens
+      .filter((t) => t.token_number.toUpperCase() === key)
+      .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+    const token = matches.find((t) => ACTIVE_STATUSES.has(t.queue_status)) ?? matches[0];
     if (!token) {
       throw new DemoDbError(404, 'TOKEN_NOT_FOUND', `No active token found matching "${key}".`);
     }

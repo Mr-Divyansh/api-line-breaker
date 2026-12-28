@@ -1472,3 +1472,29 @@ html.dark main .alb-qr-plate p {
 html.dark *:focus-visible {
   outline-color: var(--alb-nav-cyan);
 }
+
+/* Clean print layout for digital QR slips (Registration, Track Token, Reception) */
+@media print {
+  header,
+  nav,
+  footer,
+  .alb-track-hero,
+  button {
+    display: none !important;
+  }
+
+  html,
+  body,
+  main {
+    background: #FFFFFF !important;
+    color: #0B1428 !important;
+  }
+
+  .alb-qr-plate {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

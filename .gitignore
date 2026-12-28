@@ -24,3 +24,14 @@ Desktop.ini
 .tmp/
 .temp/
 .cache/
+
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local databases & workspace metadata
+*.db
+*.sqlite
+*.sqlite3
+.aistudio/
+

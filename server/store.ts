@@ -290,7 +290,7 @@ export const departments: StoredDepartment[] = [
     description: 'Primary adult consultations, fever, blood pressure, and general checkups.',
     avg_consultation_mins: 8,
     is_active: true,
-    last_token_seq: 17,
+    last_token_seq: 18,
   },
   {
     id: 'dept-or',
