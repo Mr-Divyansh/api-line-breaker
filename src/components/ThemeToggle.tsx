@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import {
@@ -26,19 +26,13 @@ type DocumentWithVT = Document & {
   startViewTransition?: (cb: () => void) => ViewTransitionLike;
 };
 
-const GRID_CELLS = 16;
-
-// Precomputed 15 internal gridline positions inside a 16x16 square SVG viewBox
-const GRID_LINE_POSITIONS = Array.from({ length: GRID_CELLS - 1 }, (_, i) => i + 1);
-
-const REVEAL_DURATION_MS = 560;
+const REVEAL_DURATION_MS = 520;
 const REVEAL_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 /**
- * Custom square Theme Toggle containing a delicate 16×16 miniature grid.
- * Triggers an expanding circular reveal across the entire viewport directly
- * from the exact clicked (clientX, clientY) point for both Light→Dark and
- * Dark→Light transitions.
+ * Clean, modern Sun/Moon theme toggle button with smooth rotating icon transition.
+ * Preserves the expanding circular View Transitions API reveal directly from the
+ * clicked (clientX, clientY) point for both Light→Dark and Dark→Light transitions.
  */
 export function ThemeToggle({
   theme,
@@ -48,15 +42,12 @@ export function ThemeToggle({
 }: ThemeToggleProps) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const transitioningRef = useRef(false);
-  const [pulseKey, setPulseKey] = useState(0);
 
   const isDark = theme === 'dark';
   const sizeClass =
-    size === 'mobile'
-      ? 'w-9 h-9 rounded-[9px]'
-      : size === 'compact'
-        ? 'w-9 h-9 rounded-[9px]'
-        : 'w-10 h-10 rounded-[10px]';
+    size === 'mobile' || size === 'compact'
+      ? 'w-9 h-9 rounded-lg'
+      : 'w-10 h-10 rounded-xl';
 
   const commitTheme = (next: ThemeMode) => {
     applyThemeToDocument(next);
@@ -116,8 +107,6 @@ export function ThemeToggle({
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    setPulseKey((k) => k + 1);
 
     if (prefersReduced || typeof document === 'undefined') {
       commitTheme(next);
@@ -191,77 +180,29 @@ export function ThemeToggle({
       aria-pressed={isDark}
       title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       data-theme-toggle=""
-      className={`group relative inline-flex shrink-0 items-center justify-center overflow-hidden border transition-all duration-200 cursor-pointer select-none active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${sizeClass} ${
+      className={`group relative inline-flex shrink-0 items-center justify-center overflow-hidden border transition-all duration-200 cursor-pointer select-none active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8] ${sizeClass} ${
         isDark
-          ? 'border-[#2B3B52] bg-[#111C2E] text-[#F6C66A] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_14px_rgba(0,0,0,0.28)] hover:border-[#55D6E8]/70 hover:bg-[#16243A]'
-          : 'border-slate-200/95 bg-[#F4F7FC] text-[#102B56] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_8px_rgba(11,20,40,0.08)] hover:border-[#1677F2]/45 hover:bg-[#EAF3FF]'
+          ? 'border-[#2B3D57] bg-[#111E33] text-[#FCD34D] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-[#38BDF8]/60 hover:bg-[#172844] hover:text-[#FDE68A]'
+          : 'border-slate-200/90 bg-white text-[#123B66] shadow-[0_1px_2px_rgba(11,20,40,0.06)] hover:border-[#1677F2]/40 hover:bg-[#F1F6FD] hover:text-[#1677F2]'
       } ${className}`}
     >
-      {/* Subtle 16×16 miniature square grid texture */}
-      <svg
-        viewBox={`0 0 ${GRID_CELLS} ${GRID_CELLS}`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 ${
-          isDark
-            ? 'opacity-45 group-hover:opacity-70'
-            : 'opacity-50 group-hover:opacity-80'
-        }`}
-      >
-        <g
-          stroke={isDark ? '#55D6E8' : '#1677F2'}
-          strokeWidth="0.065"
-          strokeOpacity={isDark ? '0.42' : '0.28'}
-          shapeRendering="crispEdges"
-        >
-          {GRID_LINE_POSITIONS.map((pos) => (
-            <React.Fragment key={pos}>
-              <line x1={pos} y1="0" x2={pos} y2={GRID_CELLS} />
-              <line x1="0" y1={pos} x2={GRID_CELLS} y2={pos} />
-            </React.Fragment>
-          ))}
-        </g>
-        {/* Tiny corner accent tiles to give the 16×16 matrix subtle architectural character */}
-        <rect
-          x="1"
-          y="1"
-          width="1"
-          height="1"
-          fill={isDark ? '#55D6E8' : '#1677F2'}
-          opacity={isDark ? '0.42' : '0.25'}
+      <span className="relative h-[18px] w-[18px]" aria-hidden="true">
+        <Sun
+          strokeWidth={2}
+          className={`absolute inset-0 h-[18px] w-[18px] transition-all duration-300 ease-out ${
+            isDark
+              ? 'rotate-0 scale-100 opacity-100'
+              : '-rotate-90 scale-50 opacity-0'
+          }`}
         />
-        <rect
-          x="14"
-          y="14"
-          width="1"
-          height="1"
-          fill={isDark ? '#FFAA5C' : '#FF8A1F'}
-          opacity={isDark ? '0.55' : '0.32'}
+        <Moon
+          strokeWidth={2}
+          className={`absolute inset-0 h-[18px] w-[18px] transition-all duration-300 ease-out ${
+            isDark
+              ? 'rotate-90 scale-50 opacity-0'
+              : 'rotate-0 scale-100 opacity-100'
+          }`}
         />
-      </svg>
-
-      {/* Subtle tap feedback ripple */}
-      {pulseKey > 0 && (
-        <span
-          key={pulseKey}
-          aria-hidden="true"
-          className="alb-toggle-ripple pointer-events-none absolute inset-0"
-        />
-      )}
-
-      {/* Clean crisp icon backing badge so glyph reads razor sharp above the 16×16 grid */}
-      <span
-        className={`relative z-10 flex h-[22px] w-[22px] items-center justify-center rounded-[5px] transition-transform duration-300 group-hover:scale-105 ${
-          isDark
-            ? 'bg-[#0B1220]/75 text-[#F6C66A] ring-1 ring-[#2B3B52]/70'
-            : 'bg-white/82 text-[#102B56] ring-1 ring-slate-200/80'
-        }`}
-      >
-        {isDark ? (
-          <Sun className="h-3.5 w-3.5" strokeWidth={2.2} />
-        ) : (
-          <Moon className="h-3.5 w-3.5" strokeWidth={2.2} />
-        )}
       </span>
     </button>
   );

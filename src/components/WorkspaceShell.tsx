@@ -111,21 +111,21 @@ export function WorkspaceShell({
           </nav>
         </div>
 
-        <div className="p-4 border-t border-white/10">
-          <div className="px-2 mb-3">
+        <div className="p-4 border-t border-white/10 space-y-2.5">
+          <div className="px-2">
             <p className="text-sm font-semibold text-white truncate">{user.name}</p>
             <p className="text-xs text-white/65 truncate">
-              {user.role}
+              {user.access_role || user.role}
               {user.department_name ? ` · ${user.department_name}` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold text-white bg-white/12 hover:bg-[#DC4545] transition-colors cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
-            Sign Out
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>{currentView === 'admin' ? 'Leave Admin Panel' : 'Leave Staff Portal'}</span>
           </button>
         </div>
       </aside>
@@ -166,12 +166,16 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={onLogout}
-              className="lg:hidden min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-[#64748B] dark:text-[#B7C4D8] border border-slate-300 dark:border-[#2B3B52] rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] hover:bg-red-50 hover:text-[#DC4545] dark:hover:bg-red-950/50 dark:hover:text-[#FCA5A5] border border-slate-200 dark:border-[#2B3B52] rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              Sign Out
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                {currentView === 'admin' ? 'Leave Admin Panel' : 'Leave Portal'}
+              </span>
+              <span className="sm:hidden">Exit</span>
             </button>
-            <span className="hidden lg:inline text-xs font-medium text-[#64748B] dark:text-[#8B9BB2] whitespace-nowrap">
-              {user.name} · {user.role}
+            <span className="hidden xl:inline text-xs font-medium text-[#64748B] dark:text-[#8B9BB2] whitespace-nowrap">
+              {user.name} · {user.access_role || user.role}
             </span>
           </div>
         </header>

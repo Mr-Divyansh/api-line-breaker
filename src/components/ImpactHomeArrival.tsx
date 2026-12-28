@@ -1,101 +1,126 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Accessibility, Building2, Compass } from 'lucide-react';
 import modernHospitalCampus from '../assets/images/modern_hospital_campus_clean_1798400413585.jpg';
-import arrivalModernHomeCutout from '../assets/images/arrival_modern_home_cutout.png';
-import uploadedOmniTopdown from '../assets/images/uploaded_omni_topdown.png';
+import arrivalModernHome from '../assets/images/arrival_modern_home_cutout.png';
+import uploadedOmniSide from '../assets/images/uploaded_omni_side.png';
 import { computeArrivalProgress } from '../lib/scrollPhysics';
 
 /**
- * Combined closing arrival showcase directly above the Final CTA banner:
+ * Combined closing showcase directly above the Final CTA banner:
  * 1) Modern Hospital Campus exterior photograph with subtle scroll parallax.
- * 2) Restored original LEFT-to-RIGHT horizontal asphalt road connected to the
- *    original building (transparent cutout so it renders cleanly in both Light
- *    and Dark Mode) with the scroll-driven Omni ambulance gliding along it.
+ * 2) Restored original horizontal road + original house (`arrival_modern_home_cutout.png`)
+ *    with the single smooth scroll-driven Maruti Omni ambulance:
+ *    - Enters cleanly from the LEFT along the horizontal road.
+ *    - Drives smoothly LEFT-to-RIGHT to the original house entrance.
+ *    - Reverses smoothly when scrolling back UP.
+ *    - Polished asphalt surface, lane markings, curbs, soft shadows & lamps.
+ *    - Zero per-frame React re-renders, respects prefers-reduced-motion,
+ *      supports Light Mode, Dark Mode, desktop, tablet & mobile.
  */
 
-function shortestAngleDelta(fromDeg: number, toDeg: number): number {
-  let diff = ((toDeg - fromDeg + 540) % 360) - 180;
-  if (diff < -180) diff += 360;
-  return diff;
+const OMNI_ASPECT = 258 / 130; // exact native asset ratio
+const HOME_ASPECT = 800 / 597; // exact native cutout ratio
+
+interface RoadLayout {
+  w: number;
+  h: number;
+  isMobile: boolean;
+  roadTopY: number;
+  roadHeight: number;
+  roadCenterY: number;
+  sidewalkY: number;
+  homeW: number;
+  homeH: number;
+  homeX: number;
+  homeY: number;
+  ambW: number;
+  ambH: number;
+  ambStartX: number;
+  ambEndX: number;
+  lamps: Array<{ x: number; y: number; delay: string }>;
+  trees: Array<{ x: number; y: number; r: number; shade: 'bright' | 'rich' | 'deep' }>;
 }
 
-function buildHomeSceneGeometry(w: number, h: number) {
+function computeRoadLayout(w: number, h: number): RoadLayout {
   const isMobile = w < 640;
   const isTablet = w >= 640 && w < 1024;
 
-  // Preserve the original building proportion flush against the right edge
-  const houseW = isMobile ? 204 : isTablet ? 296 : 368;
-  const houseH = Math.round(houseW * 0.746); // exact asset aspect ratio (800x597)
-  const houseRight = isMobile ? -16 : isTablet ? -20 : -24;
-  const houseTop = Math.round(h - houseH + (isMobile ? 10 : 14));
-  const houseLeft = w - houseRight - houseW;
+  const roadHeight = isMobile ? 42 : isTablet ? 52 : 60;
+  const roadTopY = h - roadHeight - (isMobile ? 16 : 22);
+  const roadCenterY = roadTopY + roadHeight * 0.5;
+  const sidewalkY = roadTopY - (isMobile ? 6 : 8);
 
-  // Exact stone threshold center of arrival_modern_home (~41.5% x, ~86% y)
-  const doorX = Math.round(houseLeft + houseW * 0.415);
-  const doorY = Math.round(houseTop + houseH * 0.86);
+  // Original cutout house positioned cleanly on the RIGHT side above the sidewalk.
+  // Calibrated with ~14% bottom transparent margin so the stone steps meet the curb
+  // naturally while keeping the roof peak cleanly inside the frame at every breakpoint.
+  const homeH = isMobile ? 152 : isTablet ? 196 : 236;
+  const homeW = homeH * HOME_ASPECT;
+  const homeX = w - homeW + (isMobile ? 18 : isTablet ? 12 : 8);
+  const homeY = sidewalkY - homeH * 0.86;
 
-  // Horizontal road entering cleanly from the left edge with a gentle, level approach
-  // (avoids a steep dip/hole effect while keeping the original curved arrival into the doorway)
-  const laneY = Math.round(isMobile ? h - 56 : isTablet ? h - 66 : h - 72);
-  const startY = laneY - (isMobile ? 34 : 52);
-  const flattenX = Math.round(Math.max(96, doorX - (isMobile ? 120 : 270)));
-  const curveStartX = Math.round(Math.max(120, doorX - (isMobile ? 64 : 116)));
+  // Original Maruti Omni side-profile ambulance proportioned crisply to the house
+  const ambH = isMobile ? 46 : isTablet ? 60 : 72;
+  const ambW = ambH * OMNI_ASPECT;
 
-  const roadPathD = [
-    `M -40 ${startY}`,
-    `C ${Math.round(flattenX * 0.38)} ${startY}, ${Math.round(flattenX * 0.62)} ${laneY}, ${flattenX} ${laneY}`,
-    `L ${curveStartX} ${laneY}`,
-    `Q ${doorX} ${laneY} ${doorX} ${Math.min(laneY - 8, doorY + (isMobile ? 8 : 12))}`,
-    `L ${doorX} ${doorY - (isMobile ? 4 : 6)}`,
-  ].join(' ');
+  // Smooth LEFT-to-RIGHT journey ending cleanly outside the original house entrance steps
+  const ambStartX = -ambW * 0.58;
+  const ambEndX = Math.max(ambW * 0.72, homeX + homeW * 0.22 - ambW * 0.5);
 
-  // Soft landscaped tree dots positioned naturally behind the road verge (never blocking the road)
-  const trees: Array<{ x: number; y: number; r: number; shade: 'bright' | 'rich' | 'deep' }> = isMobile
+  const lamps: RoadLayout['lamps'] = isMobile
+    ? [{ x: Math.round(w * 0.24), y: sidewalkY - 58, delay: '0s' }]
+    : [
+        { x: Math.round(w * 0.14), y: sidewalkY - 76, delay: '0s' },
+        { x: Math.round(w * 0.36), y: sidewalkY - 76, delay: '1.1s' },
+        { x: Math.max(220, Math.round(homeX - 42)), y: sidewalkY - 76, delay: '2.1s' },
+      ];
+
+  const candidateTrees: RoadLayout['trees'] = isMobile
     ? [
-        { x: 26, y: startY - 38, r: 12, shade: 'rich' },
-        { x: 64, y: laneY + 34, r: 11, shade: 'bright' },
+        { x: 26, y: sidewalkY - 18, r: 14, shade: 'rich' },
+        { x: 54, y: sidewalkY - 14, r: 11, shade: 'bright' },
       ]
     : [
-        { x: 54, y: startY - 42, r: 15, shade: 'rich' },
-        { x: 96, y: startY - 36, r: 12, shade: 'bright' },
-        { x: Math.round(w * 0.24), y: laneY - 46, r: 13, shade: 'deep' },
-        { x: Math.round(w * 0.38), y: laneY - 48, r: 15, shade: 'rich' },
-        { x: Math.round(w * 0.52), y: laneY - 44, r: 12, shade: 'bright' },
-        { x: Math.max(160, curveStartX - 88), y: laneY + 42, r: 13, shade: 'deep' },
+        { x: 48, y: sidewalkY - 24, r: 20, shade: 'rich' },
+        { x: 84, y: sidewalkY - 19, r: 15, shade: 'bright' },
+        { x: Math.round(w * 0.2), y: sidewalkY - 22, r: 17, shade: 'deep' },
+        { x: Math.round(w * 0.34), y: sidewalkY - 24, r: 19, shade: 'rich' },
+        { x: Math.round(w * 0.48), y: sidewalkY - 19, r: 14, shade: 'bright' },
       ];
 
-  // Subtle boulevard lamps glowing softly in Dark Mode along the upper curb
-  const lamps: Array<{ x: number; y: number; delay: string }> = isMobile
-    ? [{ x: Math.max(88, Math.round(w * 0.3)), y: laneY - 29, delay: '0s' }]
-    : [
-        { x: Math.round(w * 0.14), y: startY + 26, delay: '0s' },
-        { x: Math.round(w * 0.36), y: laneY - 36, delay: '1.1s' },
-        { x: Math.round(w * 0.58), y: laneY - 36, delay: '2.0s' },
-      ];
+  const trees = candidateTrees.filter((t) => t.x < homeX + 26);
 
   return {
+    w,
+    h,
     isMobile,
-    houseW,
-    houseH,
-    houseRight,
-    houseTop,
-    doorX,
-    doorY,
-    laneY,
-    roadPathD,
-    trees,
+    roadTopY,
+    roadHeight,
+    roadCenterY,
+    sidewalkY,
+    homeW,
+    homeH,
+    homeX,
+    homeY,
+    ambW,
+    ambH,
+    ambStartX,
+    ambEndX,
     lamps,
+    trees,
   };
 }
 
 export function ImpactHomeArrival() {
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const photoRef = useRef<HTMLImageElement | null>(null);
-  const roadWrapRef = useRef<HTMLDivElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const routeRef = useRef<SVGPathElement | null>(null);
-  const ambRef = useRef<SVGGElement | null>(null);
-  const [size, setSize] = useState<{ w: number; h: number }>({ w: 1280, h: 320 });
+  const roadStageRef = useRef<HTMLDivElement | null>(null);
+  const ambGroupRef = useRef<SVGGElement | null>(null);
+  const ambBodyRef = useRef<SVGGElement | null>(null);
+  const ambHeadlightRef = useRef<SVGPolygonElement | null>(null);
+  const ambBrakeGlowRef = useRef<SVGCircleElement | null>(null);
+  const ambShadowRef = useRef<SVGEllipseElement | null>(null);
+
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 1280, h: 292 });
 
   // Subtle GPU-composited vertical parallax on the modern hospital campus photograph
   useEffect(() => {
@@ -103,50 +128,54 @@ export function ImpactHomeArrival() {
     const photoEl = photoRef.current;
     if (!sectionEl || !photoEl) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      photoEl.style.transform = 'scale(1.04) translate3d(0, 0, 0)';
-      return;
-    }
+    const motionQuery =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReduced = motionQuery?.matches ?? false;
 
     let rafId: number | null = null;
-
     const update = () => {
       rafId = null;
+      if (prefersReduced) {
+        photoEl.style.transform = 'scale(1.04) translate3d(0, 0, 0)';
+        return;
+      }
       const rect = sectionEl.getBoundingClientRect();
       const vh = window.innerHeight || 800;
-      const centerRatio = (rect.top + rect.height * 0.35 - vh * 0.5) / (vh * 0.75 + rect.height * 0.45);
+      const centerRatio =
+        (rect.top + rect.height * 0.35 - vh * 0.5) / (vh * 0.75 + rect.height * 0.45);
       const clamped = Math.max(-1, Math.min(1, centerRatio));
-      const offsetPx = clamped * -16;
-      photoEl.style.transform = `scale(1.06) translate3d(0, ${offsetPx.toFixed(2)}px, 0)`;
+      photoEl.style.transform = `scale(1.06) translate3d(0, ${(clamped * -16).toFixed(2)}px, 0)`;
     };
-
     const schedule = () => {
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(update);
-      }
+      if (rafId === null) rafId = window.requestAnimationFrame(update);
+    };
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+      schedule();
     };
 
     update();
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule, { passive: true });
+    motionQuery?.addEventListener?.('change', onMotionChange);
     return () => {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
+      motionQuery?.removeEventListener?.('change', onMotionChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
 
-  // Measure the road stage responsively so road geometry stays distortion-free
+  // Measure road container responsively for crisp geometry across desktop, tablet & mobile
   useLayoutEffect(() => {
-    const el = stageRef.current;
+    const el = roadStageRef.current;
     if (!el) return;
 
     const measure = () => {
       const w = Math.max(320, Math.round(el.clientWidth || 1280));
-      const h = w < 640 ? 228 : w < 1024 ? 276 : 320;
+      const h = w < 640 ? 202 : w < 1024 ? 250 : 292;
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     };
 
@@ -160,68 +189,58 @@ export function ImpactHomeArrival() {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Restored scroll-driven ambulance gliding left-to-right along the road into the glowing doorway
+  // Smooth scroll-driven LEFT-to-RIGHT ambulance travel along the original road
+  // Reuses `computeArrivalProgress` from `src/lib/scrollPhysics.ts` with zero React re-renders.
   useEffect(() => {
-    const wrapEl = roadWrapRef.current;
-    const routeEl = routeRef.current;
-    const ambEl = ambRef.current;
-    if (!wrapEl || !routeEl || !ambEl) return;
+    const stageEl = roadStageRef.current;
+    const ambEl = ambGroupRef.current;
+    if (!stageEl || !ambEl) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const layout = computeRoadLayout(size.w, size.h);
+    const motionQuery =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReduced = motionQuery?.matches ?? false;
 
-    const totalLen = routeEl.getTotalLength();
-    if (!totalLen || totalLen < 20) return;
-
-    const parkedDist = Math.max(0, totalLen - (size.w < 640 ? 26 : 42));
-
-    const samplePose = (dist: number) => {
-      const clamped = Math.max(0, Math.min(totalLen, dist));
-      const p = routeEl.getPointAtLength(clamped);
-      const span = 12;
-      const pPrev = routeEl.getPointAtLength(Math.max(0, clamped - span));
-      const pNext = routeEl.getPointAtLength(Math.min(totalLen, clamped + span));
-      const tangentDeg = Math.atan2(pNext.y - pPrev.y, pNext.x - pPrev.x) * (180 / Math.PI);
-      // uploadedOmniTopdown nose points UP natively -> +90° aligns forward along path tangent
-      return { x: p.x, y: p.y, forwardAngle: tangentDeg + 90 };
-    };
-
-    let cachedMaxScrollY = Math.max(
-      0,
-      document.documentElement.scrollHeight - (window.innerHeight || 800),
-    );
-
-    const syncMaxScroll = () => {
-      cachedMaxScrollY = Math.max(
-        0,
-        document.documentElement.scrollHeight - (window.innerHeight || 800),
-      );
-    };
-
-    const computeTargetDist = () => {
-      if (prefersReduced) return parkedDist;
-      const rect = wrapEl.getBoundingClientRect();
+    const computeTargetProgress = (): number => {
+      if (prefersReduced) return 1;
+      const rect = stageEl.getBoundingClientRect();
       const vh = window.innerHeight || 800;
-      const topAtMaxScroll = rect.top - (cachedMaxScrollY - (window.scrollY || 0));
-      const progress = computeArrivalProgress(rect.top, vh, topAtMaxScroll, 0.09);
-      return progress * parkedDist;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+      const stageDocTop = rect.top + (window.scrollY || 0);
+      const topAtMaxScroll = stageDocTop - maxScroll;
+      return computeArrivalProgress(rect.top, vh, topAtMaxScroll, 0.08);
     };
 
+    let currentProgress = computeTargetProgress();
+    let targetProgress = currentProgress;
+    let currentFacing = 1; // 1 = facing right toward home, -1 = reversing smoothly left
+    let targetFacing = 1;
     let lastScrollY = window.scrollY || 0;
-    let facingForward = true;
-    let targetDist = computeTargetDist();
-    let currentDist = targetDist;
-    let currentAngle = samplePose(currentDist).forwardAngle;
     let rafId: number | null = null;
     let lastTs: number | null = null;
 
-    const applyTransform = (dist: number, angleDeg: number) => {
-      const { x, y } = samplePose(dist);
-      ambEl.setAttribute(
-        'transform',
-        `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
+    const applyPose = (progress: number, facing: number) => {
+      const x = layout.ambStartX + (layout.ambEndX - layout.ambStartX) * progress;
+      const baseY = layout.roadCenterY + layout.roadHeight * 0.3;
+      const topY = baseY - layout.ambH;
+
+      ambEl.setAttribute('transform', `translate(${x.toFixed(2)} ${topY.toFixed(2)})`);
+
+      const safeFacing = Math.abs(facing) < 0.08 ? (facing >= 0 ? 0.08 : -0.08) : facing;
+      ambBodyRef.current?.setAttribute('transform', `scale(${safeFacing.toFixed(3)} 1)`);
+
+      // Subtle shadow scales gracefully during smooth turnaround
+      ambShadowRef.current?.setAttribute(
+        'rx',
+        (layout.ambW * 0.44 * Math.max(0.28, Math.abs(safeFacing))).toFixed(2),
       );
+
+      // Gentle headlight glow while approaching, soft brake glow when parked at entrance
+      const isParked = progress >= 0.96;
+      ambHeadlightRef.current?.setAttribute('opacity', isParked ? '0.22' : '0.62');
+      ambBrakeGlowRef.current?.setAttribute('opacity', isParked ? '0.88' : '0');
     };
 
     const step = (ts: number) => {
@@ -232,9 +251,9 @@ export function ImpactHomeArrival() {
       }
 
       if (prefersReduced) {
-        currentDist = parkedDist;
-        currentAngle = samplePose(parkedDist).forwardAngle;
-        applyTransform(currentDist, currentAngle);
+        currentProgress = 1;
+        currentFacing = 1;
+        applyPose(currentProgress, currentFacing);
         rafId = null;
         lastTs = null;
         return;
@@ -244,23 +263,22 @@ export function ImpactHomeArrival() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      const posAlpha = 1 - Math.exp(-22 * dtSec);
-      const rotAlpha = 1 - Math.exp(-11.5 * dtSec);
+      // Smooth frame-rate-independent damping synchronized with page scroll physics
+      const posAlpha = 1 - Math.exp(-12 * dtSec);
+      const faceAlpha = 1 - Math.exp(-10 * dtSec);
 
-      const dd = targetDist - currentDist;
-      currentDist += dd * posAlpha;
+      const dp = targetProgress - currentProgress;
+      currentProgress += dp * posAlpha;
 
-      const pose = samplePose(currentDist);
-      const desiredAngle = facingForward ? pose.forwardAngle : pose.forwardAngle + 180;
-      const da = shortestAngleDelta(currentAngle, desiredAngle);
-      currentAngle += da * rotAlpha;
+      const df = targetFacing - currentFacing;
+      currentFacing += df * faceAlpha;
 
-      applyTransform(currentDist, currentAngle);
+      applyPose(currentProgress, currentFacing);
 
-      if (Math.abs(dd) < 0.15 && Math.abs(da) < 0.08) {
-        currentDist = targetDist;
-        currentAngle = desiredAngle;
-        applyTransform(currentDist, currentAngle);
+      if (Math.abs(dp) < 0.0007 && Math.abs(df) < 0.006) {
+        currentProgress = targetProgress;
+        currentFacing = targetFacing;
+        applyPose(currentProgress, currentFacing);
         rafId = null;
         lastTs = null;
         return;
@@ -282,20 +300,38 @@ export function ImpactHomeArrival() {
       const delta = y - lastScrollY;
       lastScrollY = y;
 
-      if (delta > 1.2) {
-        facingForward = true;
-      } else if (delta < -1.2) {
-        facingForward = false;
+      // Hysteresis prevents micro-jitter flips on precision trackpads
+      if (delta > 1.5) {
+        targetFacing = 1;
+      } else if (delta < -1.5) {
+        targetFacing = -1;
       }
 
-      targetDist = computeTargetDist();
+      const nextTarget = computeTargetProgress();
+      // Face right once settled cleanly at the doorway
+      if (nextTarget >= 0.985) {
+        targetFacing = 1;
+      }
+
+      targetProgress = nextTarget;
       kick();
     };
 
     const onResize = () => {
-      syncMaxScroll();
-      targetDist = computeTargetDist();
+      targetProgress = computeTargetProgress();
       kick();
+    };
+
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+      targetProgress = computeTargetProgress();
+      if (prefersReduced) {
+        currentProgress = 1;
+        currentFacing = 1;
+        applyPose(currentProgress, currentFacing);
+      } else {
+        kick();
+      }
     };
 
     const onVisibilityChange = () => {
@@ -306,50 +342,35 @@ export function ImpactHomeArrival() {
           lastTs = null;
         }
       } else {
-        syncMaxScroll();
-        targetDist = computeTargetDist();
-        kick();
+        targetProgress = computeTargetProgress();
+        currentProgress = targetProgress;
+        applyPose(currentProgress, currentFacing);
       }
     };
 
-    applyTransform(currentDist, currentAngle);
+    applyPose(currentProgress, currentFacing);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
+    motionQuery?.addEventListener?.('change', onMotionChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      motionQuery?.removeEventListener?.('change', onMotionChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [size]);
 
-  const {
-    isMobile,
-    houseW,
-    houseH,
-    houseRight,
-    houseTop,
-    doorX,
-    doorY,
-    roadPathD,
-    trees,
-    lamps,
-  } = buildHomeSceneGeometry(size.w, size.h);
-
-  const grassVergeW = isMobile ? 54 : 74;
-  const outerCurbW = isMobile ? 42 : 58;
-  const curbW = isMobile ? 36 : 50;
-  const shoulderRimW = isMobile ? 30 : 42;
-  const asphaltW = isMobile ? 27 : 38;
-  const ambScale = isMobile ? 0.84 : 1.04;
+  const layout = computeRoadLayout(size.w, size.h);
+  const curbH = layout.isMobile ? 6 : 8;
 
   return (
     <div
       ref={sectionRef}
-      className="alb-impact-stage relative mt-14 lg:mt-16 overflow-hidden select-none transition-colors duration-300"
+      className="alb-impact-stage relative mt-14 lg:mt-16 select-none transition-colors duration-300"
     >
       {/* Top divider tying the Impact grid into the modern hospital campus view */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-5">
@@ -364,7 +385,7 @@ export function ImpactHomeArrival() {
         </div>
       </div>
 
-      {/* BAND 1 — Modern Hospital Campus Showcase (preserved from redesign) */}
+      {/* BAND 1 — Modern Hospital Campus Showcase */}
       <div className="relative w-full overflow-hidden bg-[#0A1830]">
         <div className="relative w-full h-[228px] sm:h-[400px] lg:h-[460px] overflow-hidden bg-[#0E1E36]">
           <img
@@ -411,274 +432,360 @@ export function ImpactHomeArrival() {
         </div>
       </div>
 
-      {/* BAND 2 — Restored Original Left-to-Right Horizontal Road + Original Building + Ambulance */}
-      <div
-        ref={roadWrapRef}
-        className="alb-impact-road-band relative w-full pt-4 transition-colors duration-300"
-      >
-        {/* Subtle Hospital -> Home route label bar */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/80 dark:border-[#2B3B52] text-[12px] font-medium text-[#475569]">
-            <span className="inline-flex items-center gap-2 font-semibold text-[#0B1428] tracking-[0.01em]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1677F2]" />
-              Hospital
-              <span className="text-slate-400">→</span>
-              Home
-            </span>
-            <span className="hidden sm:inline text-[#64748B]">
-              Less time waiting. More time where you belong.
-            </span>
-          </div>
-        </div>
-
-        {/* Full-width road + original building + scroll-driven ambulance stage */}
+      {/* BAND 2 — Restored Original Horizontal Road + Original House Scene */}
+      <div className="alb-impact-road-band relative w-full transition-colors duration-300">
         <div
-          ref={stageRef}
-          className="alb-impact-road-stage relative w-full h-[228px] sm:h-[276px] lg:h-[320px] overflow-hidden"
+          ref={roadStageRef}
+          className="alb-impact-road-stage relative w-full h-[202px] sm:h-[250px] lg:h-[292px] overflow-hidden"
         >
-          {/* Subtle atmospheric horizon dot texture */}
+          {/* Subtle atmospheric dot texture */}
           <div
             aria-hidden="true"
             className="alb-impact-road-dots absolute inset-0 pointer-events-none"
           />
 
-          {/* Warm ambient porch light halo softly behind the building entrance */}
-          <div
-            aria-hidden="true"
-            className="absolute rounded-full blur-2xl pointer-events-none z-[1] opacity-65 dark:opacity-85"
-            style={{
-              right: `${Math.max(12, houseRight + houseW * 0.34)}px`,
-              top: `${Math.max(20, houseTop + houseH * 0.44)}px`,
-              width: `${isMobile ? 128 : 200}px`,
-              height: `${isMobile ? 112 : 175}px`,
-              background:
-                'radial-gradient(circle, rgba(255, 194, 102, 0.46) 0%, rgba(255, 138, 31, 0.16) 52%, transparent 78%)',
-            }}
-          />
-
-          {/* Original building restored via transparent PNG cutout — zero white box in Light or Dark Mode */}
-          <img
-            src={arrivalModernHomeCutout}
-            alt="Original modern residence with illuminated amber entrance connected directly to the arrival road"
-            loading="lazy"
-            decoding="async"
-            className="alb-impact-home-cutout absolute pointer-events-none select-none z-[3]"
-            style={{
-              right: `${houseRight}px`,
-              top: `${houseTop}px`,
-              width: `${houseW}px`,
-              height: `${houseH}px`,
-            }}
-          />
-
-          {/* Horizontal road, landscaping, street lamps & scroll-driven Omni ambulance */}
           <svg
-            viewBox={`0 0 ${size.w} ${size.h}`}
+            viewBox={`0 0 ${layout.w} ${layout.h}`}
             aria-hidden="true"
-            className="relative z-[4] block w-full h-full pointer-events-none"
+            className="relative z-[3] block w-full h-full pointer-events-none"
           >
             <defs>
-              <linearGradient id="homeRoadAsphalt" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#1B2433" />
-                <stop offset="50%" stopColor="#2A3447" />
-                <stop offset="100%" stopColor="#1B2433" />
+              {/* Layered asphalt surface with subtle crown sheen */}
+              <linearGradient id="origRoadAsphalt" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#323B4B" />
+                <stop offset="18%" stopColor="#272F3D" />
+                <stop offset="52%" stopColor="#222936" />
+                <stop offset="86%" stopColor="#1D232E" />
+                <stop offset="100%" stopColor="#161B24" />
               </linearGradient>
 
-              <radialGradient id="homeDoorGlow" cx="50%" cy="35%" r="75%">
-                <stop offset="0%" stopColor="#FFD27D" stopOpacity="0.58" />
-                <stop offset="55%" stopColor="#FF9F2E" stopOpacity="0.20" />
-                <stop offset="100%" stopColor="#FF9F2E" stopOpacity="0" />
-              </radialGradient>
+              <linearGradient id="origCurbTop" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#EDF2F7" />
+                <stop offset="65%" stopColor="#D3DCE8" />
+                <stop offset="100%" stopColor="#B6C3D4" />
+              </linearGradient>
 
-              <radialGradient id="homeBeamGrad" cx="50%" cy="100%" r="85%">
-                <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.62" />
-                <stop offset="55%" stopColor="#FFE599" stopOpacity="0.20" />
-                <stop offset="100%" stopColor="#FFE599" stopOpacity="0" />
-              </radialGradient>
-
-              <radialGradient id="homeLampHalo" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#FFF0B8" stopOpacity="0.92" />
-                <stop offset="38%" stopColor="#FFBC42" stopOpacity="0.40" />
+              <radialGradient id="origPorchGlow" cx="50%" cy="62%" r="58%">
+                <stop offset="0%" stopColor="#FFD27D" stopOpacity="0.46" />
+                <stop offset="55%" stopColor="#FF9E1F" stopOpacity="0.14" />
                 <stop offset="100%" stopColor="#FF9E1F" stopOpacity="0" />
               </radialGradient>
 
-              <radialGradient id="homeTreeBright" cx="35%" cy="30%" r="72%">
-                <stop offset="0%" stopColor="#7FD34A" />
-                <stop offset="58%" stopColor="#459326" />
+              <radialGradient id="origLampHalo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFF0B8" stopOpacity="0.92" />
+                <stop offset="40%" stopColor="#FFBC42" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="#FF9E1F" stopOpacity="0" />
+              </radialGradient>
+
+              <linearGradient id="origHeadBeam" x1="0" y1="0.5" x2="1" y2="0.5">
+                <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.58" />
+                <stop offset="60%" stopColor="#FFE599" stopOpacity="0.16" />
+                <stop offset="100%" stopColor="#FFE599" stopOpacity="0" />
+              </linearGradient>
+
+              <radialGradient id="origSirenRed" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FF3B4E" stopOpacity="0.88" />
+                <stop offset="55%" stopColor="#F52235" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#F52235" stopOpacity="0" />
+              </radialGradient>
+
+              <radialGradient id="origSirenBlue" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#4FA3FF" stopOpacity="0.88" />
+                <stop offset="55%" stopColor="#1677F2" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#1677F2" stopOpacity="0" />
+              </radialGradient>
+
+              <radialGradient id="origTreeBright" cx="35%" cy="28%" r="72%">
+                <stop offset="0%" stopColor="#86D84F" />
+                <stop offset="58%" stopColor="#469628" />
                 <stop offset="100%" stopColor="#214E14" />
               </radialGradient>
-              <radialGradient id="homeTreeRich" cx="34%" cy="28%" r="72%">
-                <stop offset="0%" stopColor="#66BD38" />
-                <stop offset="58%" stopColor="#347A1E" />
-                <stop offset="100%" stopColor="#193F10" />
+              <radialGradient id="origTreeRich" cx="34%" cy="28%" r="72%">
+                <stop offset="0%" stopColor="#6DC43C" />
+                <stop offset="58%" stopColor="#357D1E" />
+                <stop offset="100%" stopColor="#1A4210" />
               </radialGradient>
-              <radialGradient id="homeTreeDeep" cx="36%" cy="30%" r="72%">
-                <stop offset="0%" stopColor="#52A52C" />
-                <stop offset="60%" stopColor="#286418" />
-                <stop offset="100%" stopColor="#13330D" />
+              <radialGradient id="origTreeDeep" cx="36%" cy="30%" r="72%">
+                <stop offset="0%" stopColor="#58AA30" />
+                <stop offset="60%" stopColor="#296618" />
+                <stop offset="100%" stopColor="#14350D" />
               </radialGradient>
+
+              {/* Fine asphalt grain pattern for sharper road texture */}
+              <pattern id="origAsphaltGrain" width="24" height="24" patternUnits="userSpaceOnUse">
+                <circle cx="4" cy="5" r="0.7" fill="#FFFFFF" opacity="0.05" />
+                <circle cx="15" cy="11" r="0.6" fill="#000000" opacity="0.16" />
+                <circle cx="9" cy="19" r="0.65" fill="#FFFFFF" opacity="0.04" />
+                <circle cx="21" cy="3" r="0.55" fill="#FFFFFF" opacity="0.04" />
+                <circle cx="19" cy="20" r="0.75" fill="#000000" opacity="0.14" />
+              </pattern>
             </defs>
 
-            {/* Grounded soft drop shadow beneath the road verge */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#040812"
-              strokeOpacity="0.16"
-              strokeWidth={grassVergeW + 14}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
+            {/* Soft green verge strip grounding the trees & sidewalk */}
+            <rect
+              x="0"
+              y={layout.sidewalkY - 12}
+              width={layout.w}
+              height="16"
+              fill="#3E8B22"
+              opacity="0.2"
             />
 
-            {/* Soft green landscaped grass verge grounding the road naturally */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#2C681B"
-              strokeOpacity="0.34"
-              strokeWidth={grassVergeW}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Outer slate apron (matches Hero road grammar) */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#B4C2D4"
-              strokeWidth={outerCurbW}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Crisp light concrete curb */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#E6EDF6"
-              strokeWidth={curbW}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Cohesive warm amber shoulder trim */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#F59E0B"
-              strokeWidth={shoulderRimW}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Crisp dark asphalt lane extending solid from far left */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="url(#homeRoadAsphalt)"
-              strokeWidth={asphaltW}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Subtle center tire track sheen */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#0F1520"
-              strokeWidth={Math.round(asphaltW * 0.54)}
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-              opacity="0.26"
-            />
-
-            {/* Crisp white dashed lane divider */}
-            <path
-              d={roadPathD}
-              fill="none"
-              stroke="#F8FAFC"
-              strokeOpacity="0.86"
-              strokeWidth="2.4"
-              strokeDasharray="13 14"
-              strokeLinecap="butt"
-              strokeLinejoin="round"
-            />
-
-            {/* Landscaped verge trees grounding the road corridor */}
-            <g className="opacity-85 dark:opacity-90">
-              {trees.map((tree, idx) => {
+            {/* Background boulevard trees on left stretch */}
+            <g className="opacity-88 dark:opacity-92">
+              {layout.trees.map((tree, idx) => {
                 const fill =
                   tree.shade === 'bright'
-                    ? 'url(#homeTreeBright)'
+                    ? 'url(#origTreeBright)'
                     : tree.shade === 'rich'
-                      ? 'url(#homeTreeRich)'
-                      : 'url(#homeTreeDeep)';
+                      ? 'url(#origTreeRich)'
+                      : 'url(#origTreeDeep)';
                 return (
                   <g key={idx}>
-                    <circle cx={tree.x + 2} cy={tree.y + 4} r={tree.r} fill="#081408" opacity="0.28" />
+                    <rect
+                      x={tree.x - 2.2}
+                      y={tree.y + tree.r * 0.4}
+                      width="4.4"
+                      height={layout.sidewalkY - (tree.y + tree.r * 0.4)}
+                      rx="2"
+                      fill="#5A402A"
+                    />
+                    <circle cx={tree.x + 2} cy={tree.y + 4} r={tree.r} fill="#081408" opacity="0.2" />
                     <circle cx={tree.x} cy={tree.y} r={tree.r} fill={fill} />
                     <circle
-                      cx={tree.x - tree.r * 0.24}
-                      cy={tree.y - tree.r * 0.24}
-                      r={tree.r * 0.48}
+                      cx={tree.x - tree.r * 0.25}
+                      cy={tree.y - tree.r * 0.25}
+                      r={tree.r * 0.45}
                       fill="#A9F05B"
-                      opacity="0.20"
+                      opacity="0.2"
                     />
                   </g>
                 );
               })}
             </g>
 
-            {/* Subtle boulevard lamps along the road edge */}
+            {/* Subtle roadside hedge line */}
+            <rect
+              x="0"
+              y={layout.sidewalkY - 5}
+              width={layout.w}
+              height="5"
+              fill="#2F7A1C"
+              opacity="0.62"
+            />
+
+            {/* Warm streetlamps matching site grammar (glow stronger in Dark Mode) */}
             <g className="alb-impact-lamps">
-              {lamps.map((lamp, idx) => (
+              {layout.lamps.map((lamp, idx) => (
                 <g key={idx}>
+                  <rect
+                    x={lamp.x - 1.4}
+                    y={lamp.y}
+                    width="2.8"
+                    height={layout.sidewalkY - lamp.y}
+                    fill="#334155"
+                  />
+                  <rect x={lamp.x - 5.5} y={lamp.y - 2} width="11" height="3.2" rx="1.5" fill="#475569" />
                   <circle
                     cx={lamp.x}
-                    cy={lamp.y}
-                    r="14"
-                    fill="url(#homeLampHalo)"
+                    cy={lamp.y + 3}
+                    r="17"
+                    fill="url(#origLampHalo)"
                     className="alb-lamp-glow"
                     style={{ animationDelay: lamp.delay }}
                   />
-                  <circle cx={lamp.x} cy={lamp.y} r="2.6" fill="#FFF7D6" />
+                  <circle cx={lamp.x} cy={lamp.y + 2} r="2.6" fill="#FFF7D6" />
                 </g>
               ))}
             </g>
 
-            {/* Warm amber glow at the stone doorway threshold */}
-            <ellipse
-              cx={doorX}
-              cy={doorY - 2}
-              rx={isMobile ? 30 : 48}
-              ry={isMobile ? 16 : 26}
-              fill="url(#homeDoorGlow)"
+            {/* Concrete sidewalk apron connecting left-to-right road directly to the house */}
+            <rect
+              x="0"
+              y={layout.sidewalkY}
+              width={layout.w}
+              height={curbH}
+              fill="url(#origCurbTop)"
+            />
+            {Array.from({ length: Math.ceil(layout.w / 40) }).map((_, i) => (
+              <rect
+                key={`joint-${i}`}
+                x={i * 40}
+                y={layout.sidewalkY}
+                width="1"
+                height={curbH}
+                fill="#94A3B8"
+                opacity="0.48"
+              />
+            ))}
+
+            {/* Main horizontal asphalt road surface (left-to-right) */}
+            <rect
+              x="0"
+              y={layout.roadTopY}
+              width={layout.w}
+              height={layout.roadHeight}
+              fill="url(#origRoadAsphalt)"
+            />
+            {/* Crisp fine asphalt texture */}
+            <rect
+              x="0"
+              y={layout.roadTopY}
+              width={layout.w}
+              height={layout.roadHeight}
+              fill="url(#origAsphaltGrain)"
+            />
+            {/* Soft curb cast shadow onto upper asphalt edge */}
+            <rect
+              x="0"
+              y={layout.roadTopY + 3}
+              width={layout.w}
+              height="6"
+              fill="#071020"
+              opacity="0.34"
             />
 
-            {/* Geometry-only centerline sampled by JS for ambulance motion */}
-            <path ref={routeRef} d={roadPathD} fill="none" stroke="none" />
+            {/* Upper amber curb border line */}
+            <rect
+              x="0"
+              y={layout.roadTopY}
+              width={layout.w}
+              height="3.2"
+              fill="#F59E0B"
+              opacity="0.95"
+            />
+            {/* Subtle dark tire lane track along center driving path */}
+            <rect
+              x="0"
+              y={layout.roadCenterY - layout.roadHeight * 0.19}
+              width={layout.w}
+              height={layout.roadHeight * 0.38}
+              fill="#0E131D"
+              opacity="0.22"
+            />
 
-            {/* Original scroll-driven Omni ambulance gliding left-to-right to the glowing entrance */}
-            <g ref={ambRef}>
-              <g transform={`scale(${ambScale})`}>
-                <ellipse cx="0" cy="2" rx="15" ry="26" fill="#040812" opacity="0.38" />
-                <polygon points="-7,-19 -16,-48 0,-48 -1,-19" fill="url(#homeBeamGrad)" />
-                <polygon points="7,-19 16,-48 0,-48 1,-19" fill="url(#homeBeamGrad)" />
-                <circle cx="-6" cy="-5" r="8" fill="#F52235" className="alb-siren-red" />
-                <circle cx="6" cy="-5" r="8" fill="#1677F2" className="alb-siren-blue" />
+            {/* Crisp white dashed center lane markings */}
+            <line
+              x1="0"
+              y1={layout.roadCenterY}
+              x2={layout.w}
+              y2={layout.roadCenterY}
+              stroke="#F8FAFC"
+              strokeOpacity="0.9"
+              strokeWidth={layout.isMobile ? '2.2' : '2.8'}
+              strokeDasharray="20 16"
+            />
+
+            {/* Lower amber shoulder border */}
+            <rect
+              x="0"
+              y={layout.roadTopY + layout.roadHeight - 3.2}
+              width={layout.w}
+              height="3.2"
+              fill="#F59E0B"
+              opacity="0.95"
+            />
+
+            {/* Bottom grass verge strip */}
+            <rect
+              x="0"
+              y={layout.roadTopY + layout.roadHeight}
+              width={layout.w}
+              height={layout.h - (layout.roadTopY + layout.roadHeight)}
+              fill="#1E3A1A"
+              opacity="0.16"
+            />
+
+            {/* Soft warm glow welcoming ambulance to original house doorway */}
+            <ellipse
+              cx={layout.homeX + layout.homeW * 0.42}
+              cy={layout.sidewalkY - 2}
+              rx={layout.homeW * 0.34}
+              ry={layout.isMobile ? 22 : 34}
+              fill="url(#origPorchGlow)"
+            />
+
+            {/* Subtle ground contact shadow beneath original house base */}
+            <ellipse
+              cx={layout.homeX + layout.homeW * 0.5}
+              cy={layout.sidewalkY + 2}
+              rx={layout.homeW * 0.42}
+              ry="7"
+              fill="#071020"
+              opacity="0.26"
+            />
+
+            {/* EXACT ORIGINAL HOUSE ASSET (`arrival_modern_home_cutout.png`) */}
+            <image
+              href={arrivalModernHome}
+              x={layout.homeX.toFixed(2)}
+              y={layout.homeY.toFixed(2)}
+              width={layout.homeW.toFixed(2)}
+              height={layout.homeH.toFixed(2)}
+              preserveAspectRatio="xMidYMax meet"
+              className="alb-impact-home-cutout"
+            />
+
+            {/* Single smooth scroll-driven Maruti Omni ambulance */}
+            <g ref={ambGroupRef}>
+              <ellipse
+                ref={ambShadowRef}
+                cx="0"
+                cy={layout.ambH - 2}
+                rx={layout.ambW * 0.44}
+                ry="5"
+                fill="#040812"
+                opacity="0.46"
+              />
+
+              <g ref={ambBodyRef} transform="scale(1 1)">
+                {/* Soft forward headlight beam */}
+                <polygon
+                  ref={ambHeadlightRef}
+                  points={`${(layout.ambW * 0.48).toFixed(1)},${(layout.ambH * 0.58).toFixed(1)} ${(layout.ambW * 0.48 + 68).toFixed(1)},${(layout.ambH * 0.42).toFixed(1)} ${(layout.ambW * 0.48 + 68).toFixed(1)},${(layout.ambH * 0.92).toFixed(1)} ${(layout.ambW * 0.48).toFixed(1)},${(layout.ambH * 0.78).toFixed(1)}`}
+                  fill="url(#origHeadBeam)"
+                  opacity="0.58"
+                />
+
+                {/* Subtle red/blue beacon halos aligned on roof lightbar */}
+                <circle
+                  cx={(-layout.ambW * 0.02).toFixed(1)}
+                  cy={(layout.ambH * 0.08).toFixed(1)}
+                  r="15"
+                  fill="url(#origSirenRed)"
+                  className="alb-siren-red"
+                />
+                <circle
+                  cx={(layout.ambW * 0.07).toFixed(1)}
+                  cy={(layout.ambH * 0.08).toFixed(1)}
+                  r="15"
+                  fill="url(#origSirenBlue)"
+                  className="alb-siren-blue"
+                />
+
                 <image
-                  href={uploadedOmniTopdown}
-                  x="-16"
-                  y="-26"
-                  width="32"
-                  height="52"
-                  preserveAspectRatio="xMidYMid meet"
+                  href={uploadedOmniSide}
+                  x={(-layout.ambW * 0.5).toFixed(2)}
+                  y="0"
+                  width={layout.ambW.toFixed(2)}
+                  height={layout.ambH.toFixed(2)}
+                  preserveAspectRatio="xMidYMax meet"
+                />
+
+                {/* Soft brake glow when parked near the house entrance */}
+                <circle
+                  ref={ambBrakeGlowRef}
+                  cx={(-layout.ambW * 0.465).toFixed(1)}
+                  cy={(layout.ambH * 0.68).toFixed(1)}
+                  r="7"
+                  fill="#FF2E43"
+                  opacity="0"
                 />
               </g>
             </g>
           </svg>
 
-          {/* Subtle bottom edge meeting the Final CTA navy section cleanly */}
+          {/* Clean bottom seam meeting the Final CTA section */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-slate-300/75 dark:bg-[#1E3A5F]/65 z-[5]"

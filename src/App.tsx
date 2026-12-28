@@ -171,7 +171,9 @@ export default function App() {
     }
     setUser(null);
     setView('home');
-    syncUrl('home');
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ view: 'home' }, '', '/');
+    }
     smoothScrollToY(0, 420);
   };
 
@@ -220,11 +222,11 @@ export default function App() {
         onLogout={handleLogout}
       >
         {!allowed && (
-          <div className="max-w-lg mx-auto mt-10 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center space-y-4">
-            <h1 className="font-display text-xl font-bold text-[#123B66]">
+          <div className="max-w-lg mx-auto mt-10 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+            <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
               Access Restricted
             </h1>
-            <p className="text-sm text-[#64748B]">
+            <p className="text-sm text-[#64748B] dark:text-[#9FB0C7]">
               Your account ({user.role}) does not have permission to view the {getWorkspaceLabel(view)}.
             </p>
             <button
@@ -238,6 +240,7 @@ export default function App() {
         )}
         {allowed && view === 'reception' && (
           <ReceptionDashboard
+            user={user}
             departments={departments}
             onRefreshDepartments={loadDepartments}
           />
@@ -250,7 +253,7 @@ export default function App() {
           />
         )}
         {allowed && view === 'admin' && (
-          <AdminDashboard onRefreshDepartments={loadDepartments} />
+          <AdminDashboard theme={theme} onRefreshDepartments={loadDepartments} />
         )}
       </WorkspaceShell>
     );

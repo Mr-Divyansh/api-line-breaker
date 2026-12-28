@@ -1,16 +1,34 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Clock,
-  MessageSquare,
+  Flag,
+  Info,
+  Loader2,
+  MessageCircle,
+  Pause,
   PhoneCall,
+  Play,
   RefreshCw,
+  RotateCcw,
   Send,
+  SkipForward,
   X,
+  XCircle,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatCountdown, formatTime, statusTextClass } from '../lib/format';
-import type { AuthUser, Department, QueueMessage, QueueSettings, QueueToken, TokenStatus } from '../types';
+import { useQueueRealtime } from '../lib/realtime';
+import type {
+  AuthUser,
+  AvailabilityStatus,
+  Department,
+  QueueMessage,
+  QueueSettings,
+  QueueToken,
+  TokenStatus,
+} from '../types';
 
 interface DoctorQueueData {
   department: Department | null;
@@ -27,6 +45,67 @@ interface DoctorDashboardProps {
   onRefreshDepartments: () => void;
 }
 
+const AVAILABILITY_OPTIONS: AvailabilityStatus[] = ['Available', 'In Clinic', 'On Break', 'Off Duty'];
+const FINISHED_STATUSES = new Set<TokenStatus>(['Completed', 'Skipped', 'Cancelled', 'No Show']);
+const EMERGENCY_REASON_PRESETS = [
+  'Acute chest discomfort',
+  'Severe respiratory distress',
+  'Uncontrolled bleeding / trauma',
+  'High fever / pediatric distress',
+  'Sudden neurological symptoms',
+];
+
+function sortWaitingLocal(list: QueueToken[]): QueueToken[] {
+  return [...list].sort((a, b) => {
+    if (a.priority !== b.priority) {
+      return a.priority === 'Emergency' ? -1 : 1;
+    }
+    const diff = new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
+    if (diff !== 0) return diff;
+    return a.token_number.localeCompare(b.token_number);
+  });
+}
+
+function reconcileTokenIntoQueue(prev: DoctorQueueData | null, updated: QueueToken): DoctorQueueData | null {
+  if (!prev) return prev;
+  // Ignore updates belonging to a different department when viewing a scoped department
+  if (prev.department && updated.department_id !== prev.department.id) {
+    return prev;
+  }
+
+  const remove = (arr: QueueToken[]) => arr.filter((t) => t.id !== updated.id);
+  let in_consultation = remove(prev.in_consultation);
+  let called = remove(prev.called);
+  let waiting = remove(prev.waiting);
+  let completed = remove(prev.completed);
+
+  if (updated.queue_status === 'In Consultation') {
+    in_consultation = [updated, ...in_consultation].sort(
+      (a, b) =>
+        new Date(b.consultation_started_at ?? b.called_at ?? b.issued_at).getTime() -
+        new Date(a.consultation_started_at ?? a.called_at ?? a.issued_at).getTime(),
+    );
+  } else if (updated.queue_status === 'Called') {
+    called = [...called, updated].sort(
+      (a, b) => new Date(a.called_at ?? a.issued_at).getTime() - new Date(b.called_at ?? b.issued_at).getTime(),
+    );
+  } else if (updated.queue_status === 'Waiting') {
+    waiting = sortWaitingLocal([...waiting, updated]);
+  } else if (FINISHED_STATUSES.has(updated.queue_status)) {
+    completed = [updated, ...completed].sort(
+      (a, b) => new Date(b.completed_at ?? b.issued_at).getTime() - new Date(a.completed_at ?? a.issued_at).getTime(),
+    );
+  }
+
+  return {
+    ...prev,
+    in_consultation,
+    called,
+    waiting,
+    completed,
+  };
+}
+
 export function DoctorDashboard({
   user,
   departments,
@@ -36,10 +115,22 @@ export function DoctorDashboard({
     user.role === 'Doctor' ? user.department_id || 'dept-gm' : departments[0]?.id || 'dept-gm',
   );
   const [queueData, setQueueData] = useState<DoctorQueueData | null>(null);
+  const [availability, setAvailability] = useState<AvailabilityStatus>(
+    user.availability_status || 'In Clinic',
+  );
+  const [savingAvail, setSavingAvail] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [togglingArrivals, setTogglingArrivals] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [arrivalNotice, setArrivalNotice] = useState<{ text: string; isDemo: boolean } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Sequence guard prevents older polling/SSE responses from overwriting newer mutation state
+  const requestSeqRef = useRef(0);
+  const activeMsgTokenRef = useRef<string | null>(null);
+  const arrivalTimerRef = useRef<number | null>(null);
 
   // Modals
   const [emergencyModalToken, setEmergencyModalToken] = useState<QueueToken | null>(null);
@@ -47,57 +138,189 @@ export function DoctorDashboard({
   const [extendToken, setExtendToken] = useState<QueueToken | null>(null);
   const [extendMins, setExtendMins] = useState('5');
   const [extendReason, setExtendReason] = useState('Patient confirmed on the way');
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [cancelToken, setCancelToken] = useState<QueueToken | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Messaging Modal
   const [msgToken, setMsgToken] = useState<QueueToken | null>(null);
   const [messages, setMessages] = useState<QueueMessage[]>([]);
+  const [msgLoading, setMsgLoading] = useState(false);
+  const [msgSending, setMsgSending] = useState(false);
+  const [msgError, setMsgError] = useState<string | null>(null);
+  const [msgSuccess, setMsgSuccess] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
 
+  activeMsgTokenRef.current = msgToken?.id ?? null;
+
+  const activeDeptScope = user.role === 'Doctor' ? user.department_id : selectedDeptId;
+
   const loadQueue = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     try {
-      const qs = user.role === 'Admin' && selectedDeptId ? `?department_id=${encodeURIComponent(selectedDeptId)}` : '';
+      const qs =
+        user.role === 'Admin' && selectedDeptId
+          ? `?department_id=${encodeURIComponent(selectedDeptId)}`
+          : '';
       const data = await apiRequest<DoctorQueueData>(`/staff/queues${qs}`);
+      if (seq !== requestSeqRef.current) return;
       setQueueData(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setNotice({
         type: 'err',
         text: err instanceof ApiError ? err.message : 'Unable to load queue.',
       });
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [user.role, selectedDeptId]);
 
+  const applyAuthoritativeToken = useCallback((updated: QueueToken) => {
+    // Bump request sequence so any already-in-flight poll cannot revert this newer state
+    requestSeqRef.current += 1;
+    setQueueData((prev) => reconcileTokenIntoQueue(prev, updated));
+  }, []);
+
+  const refreshOpenMessages = useCallback(async (tokenId: string) => {
+    try {
+      const rows = await apiRequest<QueueMessage[]>(
+        `/queues/tokens/${encodeURIComponent(tokenId)}/messages`,
+      );
+      if (activeMsgTokenRef.current === tokenId) {
+        setMessages(rows);
+        setMsgError(null);
+      }
+    } catch (err) {
+      if (activeMsgTokenRef.current === tokenId) {
+        setMsgError(err instanceof ApiError ? err.message : 'Unable to load message history.');
+      }
+    }
+  }, []);
+
+  const { connected: liveConnected } = useQueueRealtime({
+    enabled: true,
+    departmentId: activeDeptScope ?? null,
+    onEvent: (event) => {
+      void loadQueue();
+      onRefreshDepartments();
+      if (event.type === 'token:created' && event.token_number) {
+        const isDemoEvent = event.is_demo === true || event.reason === 'demo_arrival';
+        setArrivalNotice({
+          isDemo: isDemoEvent,
+          text: isDemoEvent
+            ? `Demo patient arrived: token ${event.token_number} added to waiting queue.`
+            : `New patient arrived: token ${event.token_number} added to waiting queue.`,
+        });
+        if (arrivalTimerRef.current !== null) {
+          window.clearTimeout(arrivalTimerRef.current);
+        }
+        arrivalTimerRef.current = window.setTimeout(() => {
+          setArrivalNotice(null);
+          arrivalTimerRef.current = null;
+        }, 6500);
+      }
+      if (
+        event.type === 'queue:updated' &&
+        activeMsgTokenRef.current &&
+        event.entity_id === activeMsgTokenRef.current
+      ) {
+        void refreshOpenMessages(activeMsgTokenRef.current);
+      }
+    },
+  });
+
   useEffect(() => {
     loadQueue();
-    const id = setInterval(loadQueue, 4000);
+    const id = setInterval(loadQueue, liveConnected ? 15000 : 4000);
     const clock = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       clearInterval(id);
       clearInterval(clock);
+      if (arrivalTimerRef.current !== null) {
+        window.clearTimeout(arrivalTimerRef.current);
+      }
     };
-  }, [loadQueue]);
+  }, [loadQueue, liveConnected]);
+
+  const handleAvailabilityChange = async (next: AvailabilityStatus) => {
+    setSavingAvail(true);
+    setNotice(null);
+    try {
+      await apiRequest('/staff/me/availability', {
+        method: 'PATCH',
+        body: JSON.stringify({ availability_status: next }),
+      });
+      setAvailability(next);
+      setNotice({ type: 'ok', text: `Your availability is now set to ${next}.` });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not update availability.',
+      });
+    } finally {
+      setSavingAvail(false);
+    }
+  };
 
   const openMessages = async (token: QueueToken) => {
     setMsgToken(token);
+    setMessages([]);
+    setReplyText('');
+    setMsgError(null);
+    setMsgSuccess(null);
+    setMsgLoading(true);
     try {
-      const rows = await apiRequest<QueueMessage[]>(`/queues/tokens/${encodeURIComponent(token.id)}/messages`);
+      const rows = await apiRequest<QueueMessage[]>(
+        `/queues/tokens/${encodeURIComponent(token.id)}/messages`,
+      );
       setMessages(rows);
-    } catch {
-      setMessages([]);
+    } catch (err) {
+      setMsgError(err instanceof ApiError ? err.message : 'Could not load messages for this token.');
+    } finally {
+      setMsgLoading(false);
     }
   };
 
   const handleSendReply = async (text: string) => {
-    if (!msgToken || !text.trim()) return;
+    const trimmed = text.trim();
+    if (!msgToken || !trimmed || msgSending) return;
+    setMsgSending(true);
+    setMsgError(null);
+    setMsgSuccess(null);
     try {
-      await apiRequest(`/queues/tokens/${encodeURIComponent(msgToken.id)}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({ body: text.trim() }),
-      });
+      const saved = await apiRequest<QueueMessage>(
+        `/queues/tokens/${encodeURIComponent(msgToken.id)}/messages`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ body: trimmed }),
+        },
+      );
       setReplyText('');
-      const rows = await apiRequest<QueueMessage[]>(`/queues/tokens/${encodeURIComponent(msgToken.id)}/messages`);
-      setMessages(rows);
-    } catch {
-      // ignore
+      setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
+      setMsgSuccess('Message saved in the in-app patient log.');
+      // Increment message_count badge immediately in local queue lists
+      setQueueData((prev) => {
+        if (!prev) return prev;
+        const bump = (arr: QueueToken[]) =>
+          arr.map((t) =>
+            t.id === msgToken.id ? { ...t, message_count: (t.message_count ?? 0) + 1 } : t,
+          );
+        return {
+          ...prev,
+          in_consultation: bump(prev.in_consultation),
+          called: bump(prev.called),
+          waiting: bump(prev.waiting),
+          completed: bump(prev.completed),
+        };
+      });
+    } catch (err) {
+      setMsgError(err instanceof ApiError ? err.message : 'Failed to save message.');
+    } finally {
+      setMsgSending(false);
     }
   };
 
@@ -109,344 +332,612 @@ export function DoctorDashboard({
       });
       setNotice({
         type: 'ok',
-        text: `Grace period updated to ${seconds < 60 ? `${seconds}s (demo timer)` : `${seconds / 60} min (standard)`}.`,
+        text: `Grace period updated to ${seconds === 60 ? '1 min (Demo)' : `${seconds / 60} min (Standard)`}.`,
       });
-      loadQueue();
+      void loadQueue();
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof ApiError ? err.message : 'Could not update timer.' });
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not update timer.',
+      });
+    }
+  };
+
+  const handleToggleDemoArrivals = async () => {
+    if (togglingArrivals || !queueData?.grace_settings?.demo_mode) return;
+    setTogglingArrivals(true);
+    try {
+      const current = queueData.grace_settings.auto_demo_arrivals_enabled !== false;
+      const res = await apiRequest<{
+        demo_mode: boolean;
+        auto_demo_arrivals_enabled: boolean;
+        demo_arrival_interval_seconds: number;
+      }>('/demo/arrivals/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ enabled: !current }),
+      });
+      setQueueData((prev) =>
+        prev
+          ? {
+              ...prev,
+              grace_settings: {
+                ...prev.grace_settings,
+                auto_demo_arrivals_enabled: res.auto_demo_arrivals_enabled,
+                demo_arrival_interval_seconds: res.demo_arrival_interval_seconds,
+              },
+            }
+          : prev,
+      );
+      setNotice({
+        type: 'ok',
+        text: res.auto_demo_arrivals_enabled
+          ? `Demo patient arrivals resumed (every ${res.demo_arrival_interval_seconds}s).`
+          : 'Automatic demo patient arrivals paused.',
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not toggle demo arrivals.',
+      });
+    } finally {
+      setTogglingArrivals(false);
     }
   };
 
   const handleCallNext = async () => {
     const deptId = queueData?.department?.id || selectedDeptId;
-    if (!deptId) return;
+    if (!deptId || busyId !== null) return;
     setNotice(null);
     setBusyId('call-next');
+    setBusyAction('call-next');
     try {
-      const called = await apiRequest<QueueToken>(`/queues/departments/${encodeURIComponent(deptId)}/call-next`, {
-        method: 'POST',
-      });
+      const called = await apiRequest<QueueToken>(
+        `/queues/departments/${encodeURIComponent(deptId)}/call-next`,
+        { method: 'POST' },
+      );
+      applyAuthoritativeToken(called);
       setNotice({
         type: 'ok',
         text: `Called token ${called.token_number} (${called.patient_name || called.patient_reference}). Grace countdown started.`,
       });
-      loadQueue();
+      void loadQueue();
       onRefreshDepartments();
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof ApiError ? err.message : 'Unable to call next patient.' });
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Unable to call next patient.',
+      });
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
   const updateStatus = async (token: QueueToken, status: TokenStatus, note?: string) => {
+    if (busyId === token.id) return false;
     setNotice(null);
     setBusyId(token.id);
+    setBusyAction(status);
     try {
-      await apiRequest<QueueToken>(`/queues/tokens/${encodeURIComponent(token.id)}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ queue_status: status, note }),
+      const updated = await apiRequest<QueueToken>(
+        `/queues/tokens/${encodeURIComponent(token.id)}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ queue_status: status, note }),
+        },
+      );
+      applyAuthoritativeToken(updated);
+      setNotice({
+        type: 'ok',
+        text: `Token ${updated.token_number} (${updated.patient_name || updated.patient_reference}) marked ${updated.queue_status}.`,
       });
-      setNotice({ type: 'ok', text: `Token ${token.token_number} marked ${status}.` });
-      loadQueue();
+      void loadQueue();
       onRefreshDepartments();
+      return true;
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof ApiError ? err.message : 'Status update failed.' });
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Status update failed.',
+      });
+      // Re-sync with authoritative server state on conflict (e.g. 409)
+      void loadQueue();
+      return false;
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
+  };
+
+  const openCancelDialog = (token: QueueToken) => {
+    setCancelToken(token);
+    setCancelReason('');
+    setCancelError(null);
+  };
+
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelToken || busyId === cancelToken.id) return;
+    setCancelError(null);
+    setBusyId(cancelToken.id);
+    setBusyAction('Cancelled');
+    try {
+      const note = cancelReason.trim() || `Cancelled by ${user.role}`;
+      const updated = await apiRequest<QueueToken>(
+        `/queues/tokens/${encodeURIComponent(cancelToken.id)}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ queue_status: 'Cancelled', note }),
+        },
+      );
+      applyAuthoritativeToken(updated);
+      setNotice({
+        type: 'ok',
+        text: `Token ${updated.token_number} (${updated.patient_name || updated.patient_reference}) cancelled.`,
+      });
+      setCancelToken(null);
+      setCancelReason('');
+      void loadQueue();
+      onRefreshDepartments();
+    } catch (err) {
+      setCancelError(err instanceof ApiError ? err.message : 'Unable to cancel queue entry.');
+      void loadQueue();
+    } finally {
+      setBusyId(null);
+      setBusyAction(null);
+    }
+  };
+
+  const handleRequeue = async (token: QueueToken) => {
+    if (busyId === token.id) return;
+    setNotice(null);
+    setBusyId(token.id);
+    setBusyAction('requeue');
+    try {
+      const updated = await apiRequest<QueueToken>(
+        `/queues/tokens/${encodeURIComponent(token.id)}/requeue`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason: `Re-queued from ${token.queue_status} by ${user.name}` }),
+        },
+      );
+      applyAuthoritativeToken(updated);
+      setNotice({
+        type: 'ok',
+        text: `Token ${updated.token_number} returned to the Waiting queue${updated.queue_position ? ` at position #${updated.queue_position}` : ''}.`,
+      });
+      void loadQueue();
+      onRefreshDepartments();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not re-queue token.',
+      });
+      void loadQueue();
+    } finally {
+      setBusyId(null);
+      setBusyAction(null);
+    }
+  };
+
+  const openExtendDialog = (token: QueueToken, defaultReason: string) => {
+    setExtendToken(token);
+    setExtendMins('5');
+    setExtendReason(defaultReason);
+    setExtendError(null);
   };
 
   const handleConfirmExtend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!extendToken) return;
+    if (!extendToken || busyId === extendToken.id) return;
+    const mins = Number(extendMins);
+    if (!Number.isInteger(mins) || mins < 1 || mins > 30) {
+      setExtendError('Enter a whole number between 1 and 30 minutes.');
+      return;
+    }
+    if (extendReason.trim().length < 2) {
+      setExtendError('Provide a brief reason for extending the waiting allowance.');
+      return;
+    }
+    setExtendError(null);
     setBusyId(extendToken.id);
+    setBusyAction('extend');
     try {
-      await apiRequest(`/queues/tokens/${encodeURIComponent(extendToken.id)}/extend`, {
-        method: 'POST',
-        body: JSON.stringify({
-          minutes: Number(extendMins),
-          reason: extendReason.trim(),
-        }),
-      });
+      const updated = await apiRequest<QueueToken>(
+        `/queues/tokens/${encodeURIComponent(extendToken.id)}/extend`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            minutes: mins,
+            reason: extendReason.trim(),
+          }),
+        },
+      );
+      applyAuthoritativeToken(updated);
       setNotice({
         type: 'ok',
-        text: `Extended waiting allowance for ${extendToken.token_number} by +${extendMins} min.`,
+        text: `Extended waiting allowance for ${updated.token_number} by +${mins} min (total +${updated.extension_minutes} min).`,
       });
       setExtendToken(null);
-      loadQueue();
+      void loadQueue();
+      onRefreshDepartments();
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof ApiError ? err.message : 'Could not extend waiting allowance.' });
+      setExtendError(err instanceof ApiError ? err.message : 'Could not extend waiting allowance.');
+      void loadQueue();
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
   const handleConfirmEmergency = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emergencyModalToken) return;
+    if (!emergencyModalToken || busyId === emergencyModalToken.id) return;
     setBusyId(emergencyModalToken.id);
+    setBusyAction('priority');
     try {
-      await apiRequest<QueueToken>(
+      const trimmedNote = emergencyNote.trim();
+      const updated = await apiRequest<QueueToken>(
         `/queues/tokens/${encodeURIComponent(emergencyModalToken.id)}/status`,
         {
           method: 'PATCH',
           body: JSON.stringify({
             priority: 'Emergency',
-            priority_note: emergencyNote.trim() || 'Authorized medical triage escalation',
+            ...(trimmedNote ? { priority_note: trimmedNote } : {}),
           }),
         },
       );
+      applyAuthoritativeToken(updated);
       setNotice({
         type: 'ok',
-        text: `Token ${emergencyModalToken.token_number} escalated to Emergency priority and audit logged.`,
+        text: `Token ${updated.token_number} escalated to Emergency priority and audit logged.`,
       });
       setEmergencyModalToken(null);
       setEmergencyNote('');
-      loadQueue();
+      void loadQueue();
       onRefreshDepartments();
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof ApiError ? err.message : 'Unable to escalate token.' });
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Unable to escalate token.',
+      });
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
-  const currentInConsult = queueData?.in_consultation[0] ?? null;
+  const inConsultTokens = queueData?.in_consultation ?? [];
+  const hasActiveConsult = inConsultTokens.length > 0;
   const calledTokens = queueData?.called ?? [];
   const waitingTokens = queueData?.waiting ?? [];
   const completedTokens = queueData?.completed ?? [];
   const graceSec = queueData?.grace_settings?.grace_period_seconds ?? 300;
+  const roomLabel = queueData?.department?.floor_room || 'the consultation room';
+
+  const messagePresets = msgToken
+    ? [
+        {
+          label: 'Consultation ready',
+          text: `Your consultation is ready. Please proceed to ${roomLabel}.`,
+        },
+        {
+          label: 'In queue',
+          text: `Your token ${msgToken.token_number} is currently in the queue.`,
+        },
+        {
+          label: 'Return to waiting area',
+          text: 'Please return to the waiting area.',
+        },
+        {
+          label: 'Completed',
+          text: 'Your consultation has been completed. Thank you for visiting.',
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#123B66]">
+          <h1 className="font-display text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC]">
             {queueData?.department?.name || 'Department'} Consultation Queue
           </h1>
-          <p className="text-sm text-[#64748B] mt-1">
+          <p className="text-sm text-[#64748B] dark:text-[#9FB0C7] mt-1">
             {queueData?.department?.floor_room}
             {user.role === 'Doctor' && ' · Assigned department access only'}
+            {' · '}
+            <span className={liveConnected ? 'text-[#16A36A] dark:text-[#4ADE80]' : 'text-[#64748B] dark:text-[#9FB0C7]'}>
+              {liveConnected ? 'Real-time updates connected' : 'Auto-refresh polling active'}
+            </span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <label htmlFor="doc-avail" className="text-xs font-medium text-[#64748B] dark:text-[#9FB0C7]">
+              Status
+            </label>
+            <select
+              id="doc-avail"
+              value={availability}
+              disabled={savingAvail}
+              onChange={(e) => handleAvailabilityChange(e.target.value as AvailabilityStatus)}
+              className="px-3 py-2 text-xs font-semibold bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg text-[#123B66] dark:text-[#F3F6FC]"
+            >
+              {AVAILABILITY_OPTIONS.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
           {user.role === 'Admin' && (
             <select
               aria-label="Select department queue"
               value={selectedDeptId}
-              onChange={(e) => setSelectedDeptId(e.target.value)}
-              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-[#123B66]"
+              onChange={(e) => {
+                setLoading(true);
+                setSelectedDeptId(e.target.value);
+              }}
+              className="px-3 py-2 text-sm bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg text-[#123B66] dark:text-[#F3F6FC]"
             >
               {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
               ))}
             </select>
           )}
           <button
             type="button"
-            onClick={loadQueue}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#123B66] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+            onClick={() => void loadQueue()}
+            title="Refresh queue now"
+            className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] active:scale-[0.97] transition-all cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Refresh
           </button>
           <button
             type="button"
-            disabled={busyId === 'call-next' || waitingTokens.length === 0}
+            disabled={busyId !== null || waitingTokens.length === 0}
             onClick={handleCallNext}
-            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-50 cursor-pointer"
+            title="Call the next waiting patient"
+            className="inline-flex h-9 items-center gap-2 px-5 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] active:scale-[0.97] disabled:opacity-50 shadow-[0_2px_10px_rgba(23,105,224,0.28)] transition-all cursor-pointer"
           >
-            <PhoneCall className="w-4 h-4" />
+            {busyId === 'call-next' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <PhoneCall className="w-4 h-4" />
+            )}
             Call Next Patient
           </button>
         </div>
       </div>
 
-      {/* Grace Period Info / Admin-Only Demo Selector */}
-      <div className="bg-[#EAF3FF]/60 border border-[#1769E0]/20 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2 text-[#123B66]">
-          <Clock className="w-4 h-4 text-[#1769E0]" />
+      {/* Grace Period Info & Demo Mode Arrival Controls */}
+      <div className="bg-[#EAF3FF]/60 dark:bg-[#13294B]/60 border border-[#1769E0]/20 dark:border-[#38BDF8]/25 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[#123B66] dark:text-[#E2EEFF]">
+          <Clock className="w-4 h-4 text-[#1769E0] dark:text-[#60A5FA]" />
           <span>
             <strong>No-Show Grace Period:</strong>{' '}
-            {graceSec < 60 ? `${graceSec}s (accelerated demo mode)` : `${graceSec / 60} min (standard)`}
+            {graceSec === 60
+              ? '1 min (Demo)'
+              : graceSec < 60
+                ? `${graceSec}s (custom)`
+                : `${Math.round((graceSec / 60) * 10) / 10} min (Standard)`}
             {' · '}
-            <span className="text-[#64748B]">
+            <span className="text-[#64748B] dark:text-[#9FB0C7]">
               Auto-advance: {queueData?.grace_settings?.auto_advance_enabled ? 'On' : 'Off'}
             </span>
           </span>
         </div>
-        {user.role === 'Admin' ? (
-          <div className="flex items-center gap-1.5">
-            {[
-              { sec: 15, label: '15s Demo' },
-              { sec: 30, label: '30s Demo' },
-              { sec: 300, label: '5m Standard' },
-            ].map((preset) => (
-              <button
-                key={preset.sec}
-                type="button"
-                onClick={() => handleSetGracePreset(preset.sec)}
-                className={`px-2.5 py-1 rounded font-semibold cursor-pointer ${
-                  graceSec === preset.sec
-                    ? 'bg-[#1769E0] text-white'
-                    : 'bg-white text-[#123B66] border border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span className="text-[11px] text-[#64748B]">
-            Global duration configured by Hospital Admin
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {queueData?.grace_settings?.demo_mode && (
+            <button
+              type="button"
+              disabled={togglingArrivals}
+              onClick={handleToggleDemoArrivals}
+              title={
+                queueData.grace_settings.auto_demo_arrivals_enabled !== false
+                  ? 'Pause automatic demo patient arrivals'
+                  : 'Resume automatic demo patient arrivals'
+              }
+              className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md font-semibold border transition-all active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
+                queueData.grace_settings.auto_demo_arrivals_enabled !== false
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                  : 'bg-white dark:bg-[#131F33] text-[#475569] dark:text-[#CBD5E1] border-slate-300 dark:border-[#2B3B52] hover:bg-slate-50 dark:hover:bg-[#1B2B45]'
+              }`}
+            >
+              {togglingArrivals ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : queueData.grace_settings.auto_demo_arrivals_enabled !== false ? (
+                <Pause className="w-3 h-3" />
+              ) : (
+                <Play className="w-3 h-3" />
+              )}
+              <span>
+                Demo Arrivals:{' '}
+                {queueData.grace_settings.auto_demo_arrivals_enabled !== false ? 'Running' : 'Paused'}
+              </span>
+            </button>
+          )}
+          {user.role === 'Admin' ? (
+            <div className="flex items-center gap-1.5">
+              {[
+                { sec: 60, label: '1 min (Demo)' },
+                { sec: 300, label: '5 min (Standard)' },
+              ].map((preset) => (
+                <button
+                  key={preset.sec}
+                  type="button"
+                  onClick={() => handleSetGracePreset(preset.sec)}
+                  className={`h-7 px-2.5 rounded-md font-semibold transition-all active:scale-[0.97] cursor-pointer ${
+                    graceSec === preset.sec
+                      ? 'bg-[#1769E0] text-white'
+                      : 'bg-white dark:bg-[#131F33] text-[#123B66] dark:text-[#E2EEFF] border border-slate-300 dark:border-[#2B3B52] hover:bg-slate-50 dark:hover:bg-[#1B2B45]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
+              Grace duration configured by Admin
+            </span>
+          )}
+        </div>
       </div>
+
+      {arrivalNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`px-4 py-2.5 rounded-lg border text-xs font-medium flex items-center justify-between gap-3 ${
+            arrivalNotice.isDemo
+              ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200'
+              : 'border-[#1769E0]/25 dark:border-[#38BDF8]/30 bg-[#EAF3FF] dark:bg-[#13294B]/70 text-[#123B66] dark:text-[#BAE6FD]'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span>{arrivalNotice.text}</span>
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss arrival notice"
+            onClick={() => setArrivalNotice(null)}
+            className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div
           role="status"
-          className={`p-4 rounded-lg border text-sm font-medium ${
+          className={`p-4 rounded-lg border text-sm font-medium flex items-center justify-between gap-3 ${
             notice.type === 'ok'
-              ? 'border-[#16A36A]/30 bg-[#16A36A]/10 text-[#0F6E47]'
-              : 'border-[#DC4545]/30 bg-[#DC4545]/5 text-[#DC4545]'
+              ? 'border-[#16A36A]/30 bg-[#16A36A]/10 text-[#0F6E47] dark:text-[#6EE7B7]'
+              : 'border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-[#DC4545] dark:text-[#FCA5A5]'
           }`}
         >
-          {notice.text}
+          <span className="flex items-center gap-2">
+            {notice.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            {notice.text}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            onClick={() => setNotice(null)}
+            className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {/* Current Active Patient Cards */}
       <div className="grid md:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <h2 className="font-display text-sm font-bold text-[#123B66] mb-4">
-            In Consultation
-          </h2>
-          {currentInConsult ? (
-            <div>
-              <p className="font-mono text-4xl font-bold text-[#123B66] tabular-nums">
-                {currentInConsult.token_number}
-              </p>
-              <p className="mt-2 font-semibold text-[#172B4D]">
-                {currentInConsult.patient_name} · {currentInConsult.patient_age} yrs
-              </p>
-              {currentInConsult.visit_reason && (
-                <p className="text-sm text-[#64748B] mt-1">{currentInConsult.visit_reason}</p>
-              )}
-              <p className="text-xs text-[#64748B] mt-2 font-mono">
-                Started {formatTime(currentInConsult.consultation_started_at)} · Ref {currentInConsult.patient_reference}
-              </p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busyId === currentInConsult.id}
-                  onClick={() => updateStatus(currentInConsult, 'Completed', 'Consultation completed')}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#16A36A] rounded-lg hover:bg-[#128557] cursor-pointer"
-                >
-                  Complete Consultation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openMessages(currentInConsult)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1769E0] border border-slate-300 rounded-lg hover:bg-[#EAF3FF] cursor-pointer"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  Message
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === currentInConsult.id}
-                  onClick={() => updateStatus(currentInConsult, 'Cancelled', 'Cancelled during visit')}
-                  className="px-3 py-2 text-xs font-medium text-[#DC4545] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancel Token
-                </button>
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-[#64748B] py-6">
-              No consultation is currently active. Start a called patient or call the next token.
-            </p>
-          )}
-        </div>
+        <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl p-6">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="font-display text-sm font-bold text-[#123B66] dark:text-[#F3F6FC]">
+              In Consultation
+            </h2>
+            {hasActiveConsult && (
+              <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#16A36A]/15 text-[#0F6E47] dark:text-[#6EE7B7]">
+                Active ({inConsultTokens.length})
+              </span>
+            )}
+          </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <h2 className="font-display text-sm font-bold text-[#123B66] mb-4">
-            Called — 5-Minute Arrival Grace
-          </h2>
-          {calledTokens.length > 0 ? (
-            <div className="divide-y divide-slate-100">
-              {calledTokens.map((t) => {
-                const countdown = formatCountdown(t.grace_expires_at, nowMs);
+          {hasActiveConsult ? (
+            <div className="divide-y divide-slate-100 dark:divide-[#24344C]">
+              {inConsultTokens.map((active) => {
+                const isBusy = busyId === active.id;
                 return (
-                  <div key={t.id} className="py-3 first:pt-0 last:pb-0 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-mono text-2xl font-bold text-[#B45309] tabular-nums">
-                          {t.token_number}
-                        </p>
-                        <p className="text-sm font-medium text-[#172B4D]">
-                          {t.patient_name} · {t.patient_age} yrs
-                        </p>
-                        {t.extension_minutes > 0 && (
-                          <p className="text-xs text-[#16A36A] font-medium mt-0.5">
-                            Extended +{t.extension_minutes}m · {t.extension_reason}
-                          </p>
-                        )}
-                      </div>
-                      {countdown && (
-                        <div className="text-right">
-                          <p className="text-[10px] font-semibold text-[#B45309]">Grace Left</p>
-                          <p className="font-mono text-2xl font-bold text-[#B45309] tabular-nums">
-                            {countdown}
-                          </p>
-                        </div>
+                  <div key={active.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <p className="font-mono text-4xl font-bold text-[#123B66] dark:text-[#F3F6FC] tabular-nums">
+                        {active.token_number}
+                      </p>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#EAF3FF] dark:bg-[#183B68] text-[#1769E0] dark:text-[#93C5FD]">
+                        {active.queue_status}
+                      </span>
+                      {active.is_demo && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          DEMO
+                        </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <p className="mt-2 font-semibold text-[#172B4D] dark:text-[#E2EEFF]">
+                      {active.patient_name}
+                      {active.patient_age !== undefined ? ` · ${active.patient_age} yrs` : ''}
+                    </p>
+                    <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-0.5">
+                      {active.department_name}
+                      {active.floor_room ? ` · ${active.floor_room}` : ''}
+                    </p>
+                    {active.visit_reason && (
+                      <p className="text-sm text-[#475569] dark:text-[#CBD5E1] mt-1.5">
+                        {active.visit_reason}
+                      </p>
+                    )}
+                    {active.priority === 'Emergency' && (
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#DC4545] dark:text-[#FCA5A5]">
+                        <Flag className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Emergency Priority{active.priority_note ? `: ${active.priority_note}` : ''}
+                        </span>
+                      </p>
+                    )}
+                    <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-2 font-mono">
+                      Started {formatTime(active.consultation_started_at)} · Ref{' '}
+                      {active.patient_reference}
+                    </p>
+                    <div className="mt-5 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={busyId === t.id}
-                        onClick={() => updateStatus(t, 'In Consultation', 'Patient arrived')}
-                        className="px-3 py-1.5 text-xs font-semibold text-white bg-[#123B66] rounded-lg hover:bg-[#1769E0] cursor-pointer"
+                        disabled={isBusy}
+                        onClick={() => updateStatus(active, 'Completed', 'Consultation completed')}
+                        className="inline-flex h-8 items-center gap-1.5 px-3.5 text-xs font-semibold text-white bg-[#16A36A] rounded-lg hover:bg-[#128557] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
                       >
-                        Start Consultation
+                        {isBusy && busyAction === 'Completed' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        Complete Consultation
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setExtendToken(t);
-                          setExtendMins('5');
-                          setExtendReason('Patient confirmed on the way');
-                        }}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#1769E0] bg-[#EAF3FF] rounded-lg hover:bg-[#1769E0]/15 cursor-pointer"
+                        disabled={isBusy}
+                        onClick={() => openMessages(active)}
+                        title="Open in-app patient message log"
+                        className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-[#1769E0] dark:text-[#60A5FA] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-[#EAF3FF] dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
                       >
-                        Extend Wait
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Message
+                        {(active.message_count ?? 0) > 0 && (
+                          <span className="font-mono text-[10px] px-1 rounded bg-[#EAF3FF] dark:bg-[#183B68]">
+                            {active.message_count}
+                          </span>
+                        )}
                       </button>
                       <button
                         type="button"
-                        onClick={() => openMessages(t)}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#123B66] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        disabled={isBusy}
+                        onClick={() => openCancelDialog(active)}
+                        title="Cancel this queue entry"
+                        className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-[#DC4545] dark:text-[#FCA5A5] bg-white dark:bg-[#0E192A] border border-[#DC4545]/35 dark:border-[#DC4545]/50 rounded-lg hover:bg-[#DC4545]/10 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
                       >
-                        Messages
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === t.id}
-                        onClick={() => updateStatus(t, 'Skipped', 'Temporarily skipped by doctor')}
-                        className="px-3 py-1.5 text-xs font-medium text-[#7C3AED] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-                      >
-                        Skip
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === t.id}
-                        onClick={() => updateStatus(t, 'No Show', 'Marked No Show manually')}
-                        className="px-3 py-1.5 text-xs font-medium text-[#64748B] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-                      >
-                        No Show
+                        <XCircle className="w-3.5 h-3.5" />
+                        Cancel Queue
                       </button>
                     </div>
                   </div>
@@ -454,7 +945,149 @@ export function DoctorDashboard({
               })}
             </div>
           ) : (
-            <p className="text-sm text-[#64748B] py-6">
+            <p className="text-sm text-[#64748B] dark:text-[#9FB0C7] py-6">
+              No consultation is currently active. Start a called patient or call the next token.
+            </p>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl p-6">
+          <h2 className="font-display text-sm font-bold text-[#123B66] dark:text-[#F3F6FC] mb-4">
+            Called — Arrival Grace Countdown
+          </h2>
+          {calledTokens.length > 0 ? (
+            <div className="divide-y divide-slate-100 dark:divide-[#24344C]">
+              {calledTokens.map((t) => {
+                const countdown = formatCountdown(t.grace_expires_at, nowMs);
+                const isBusy = busyId === t.id;
+                return (
+                  <div key={t.id} className="py-3 first:pt-0 last:pb-0 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-mono text-2xl font-bold text-[#B45309] dark:text-[#FCD34D] tabular-nums">
+                            {t.token_number}
+                          </p>
+                          {t.is_demo && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                              DEMO
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium text-[#172B4D] dark:text-[#E2EEFF]">
+                          {t.patient_name}
+                          {t.patient_age !== undefined ? ` · ${t.patient_age} yrs` : ''}
+                        </p>
+                        {t.priority === 'Emergency' && (
+                          <p className="text-xs font-medium text-[#DC4545] dark:text-[#FCA5A5] mt-0.5 flex items-center gap-1">
+                            <Flag className="w-3 h-3 shrink-0" />
+                            <span>
+                              Emergency{t.priority_note ? `: ${t.priority_note}` : ''}
+                            </span>
+                          </p>
+                        )}
+                        {t.extension_minutes > 0 && (
+                          <p className="text-xs text-[#16A36A] dark:text-[#4ADE80] font-medium mt-0.5">
+                            Extended +{t.extension_minutes}m · {t.extension_reason}
+                          </p>
+                        )}
+                      </div>
+                      {countdown && (
+                        <div className="text-right">
+                          <p className="text-[10px] font-semibold text-[#B45309] dark:text-[#FCD34D]">
+                            Grace Left
+                          </p>
+                          <p className="font-mono text-2xl font-bold text-[#B45309] dark:text-[#FCD34D] tabular-nums">
+                            {countdown}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    {hasActiveConsult && (
+                      <p className="text-[11px] text-[#B45309] dark:text-[#FCD34D]">
+                        Complete or cancel the active consultation before starting another patient.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || hasActiveConsult}
+                        title={
+                          hasActiveConsult
+                            ? 'Complete or cancel the active consultation first'
+                            : 'Start consultation for this patient'
+                        }
+                        onClick={() => updateStatus(t, 'In Consultation', 'Patient arrived')}
+                        className="inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-white bg-[#123B66] dark:bg-[#1769E0] rounded-lg hover:bg-[#1769E0] dark:hover:bg-[#1262CA] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        {isBusy && busyAction === 'In Consultation' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        Start Consultation
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Extend waiting grace period"
+                        onClick={() => openExtendDialog(t, 'Patient confirmed on the way')}
+                        className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-semibold text-[#1769E0] dark:text-[#93C5FD] bg-[#EAF3FF] dark:bg-[#183B68] rounded-lg hover:bg-[#1769E0]/15 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        Extend Wait
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Open in-app patient message log"
+                        onClick={() => openMessages(t)}
+                        className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Message
+                        {(t.message_count ?? 0) > 0 && (
+                          <span className="font-mono text-[10px] text-[#1769E0] dark:text-[#60A5FA]">
+                            ({t.message_count})
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Skip this token temporarily"
+                        onClick={() => updateStatus(t, 'Skipped', 'Temporarily skipped by doctor')}
+                        className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-semibold text-[#7C3AED] dark:text-[#C4B5FD] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        <SkipForward className="w-3.5 h-3.5" />
+                        Skip
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Mark patient as No Show"
+                        onClick={() => updateStatus(t, 'No Show', 'Marked No Show manually')}
+                        className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-[#475569] dark:text-[#9FB0C7] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        No Show
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Cancel this queue entry"
+                        onClick={() => openCancelDialog(t)}
+                        className="inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-semibold text-[#DC4545] dark:text-[#FCA5A5] bg-white dark:bg-[#0E192A] border border-[#DC4545]/35 rounded-lg hover:bg-[#DC4545]/10 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-[#64748B] dark:text-[#9FB0C7] py-6">
               No called patients right now. Click &ldquo;Call Next Patient&rdquo; to start the arrival grace timer.
             </p>
           )}
@@ -462,15 +1095,17 @@ export function DoctorDashboard({
       </div>
 
       {/* Waiting Queue Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="font-display font-bold text-[#123B66]">Waiting Queue</h2>
-          <span className="text-xs text-[#64748B] tabular-nums">{waitingTokens.length} waiting</span>
+      <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex items-center justify-between">
+          <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">Waiting Queue</h2>
+          <span className="text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
+            {waitingTokens.length} waiting
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+              <tr className="border-b border-slate-200 dark:border-[#2B3B52] bg-[#F8FAFC] dark:bg-[#0E192A] text-xs font-semibold text-[#64748B] dark:text-[#9FB0C7]">
                 <th className="py-3 px-4">#</th>
                 <th className="py-3 px-4">Token</th>
                 <th className="py-3 px-4">Patient</th>
@@ -478,48 +1113,121 @@ export function DoctorDashboard({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#24344C]">
               {!loading &&
-                waitingTokens.map((t, idx) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
-                    <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] tabular-nums">#{idx + 1}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#123B66] tabular-nums whitespace-nowrap">
-                      {t.token_number}
-                      {t.priority === 'Emergency' && (
-                        <span className="ml-2 font-sans text-xs font-semibold text-[#DC4545]">Priority</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium text-[#172B4D]">{t.patient_name}</div>
-                      <div className="text-xs text-[#64748B]">{t.visit_reason || t.patient_reference}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] tabular-nums whitespace-nowrap">
-                      {formatTime(t.issued_at)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-3">
-                      <button type="button" onClick={() => updateStatus(t, 'Called', 'Called by doctor')} className="text-xs font-semibold text-[#1769E0] hover:underline cursor-pointer">
-                        Call
-                      </button>
-                      <button type="button" onClick={() => openMessages(t)} className="text-xs font-semibold text-[#123B66] hover:underline cursor-pointer">
-                        Msg
-                      </button>
-                      <button type="button" onClick={() => updateStatus(t, 'Skipped', 'Skipped by doctor')} className="text-xs font-medium text-[#7C3AED] hover:underline cursor-pointer">
-                        Skip
-                      </button>
-                      {t.priority !== 'Emergency' && (
-                        <button type="button" onClick={() => setEmergencyModalToken(t)} className="text-xs font-semibold text-[#DC4545] hover:underline cursor-pointer">
-                          Priority
-                        </button>
-                      )}
-                      <button type="button" onClick={() => updateStatus(t, 'Cancelled', 'Cancelled by doctor')} className="text-xs font-medium text-[#64748B] hover:text-[#DC4545] cursor-pointer">
-                        Cancel
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                waitingTokens.map((t, idx) => {
+                  const isBusy = busyId === t.id;
+                  return (
+                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#182740]">
+                      <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
+                        #{idx + 1}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#123B66] dark:text-[#F3F6FC] tabular-nums whitespace-nowrap">
+                        {t.token_number}
+                        {t.priority === 'Emergency' && (
+                          <span className="ml-2 font-sans text-xs font-semibold text-[#DC4545] dark:text-[#FCA5A5]">
+                            Priority
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-[#172B4D] dark:text-[#E2EEFF]">
+                            {t.patient_name}
+                          </span>
+                          {t.is_demo && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                              DEMO
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                          {t.visit_reason || t.patient_reference}
+                        </div>
+                        {t.priority === 'Emergency' && t.priority_note && (
+                          <div className="text-[11px] font-medium text-[#DC4545] dark:text-[#FCA5A5] mt-0.5 flex items-center gap-1">
+                            <Flag className="w-3 h-3 shrink-0" />
+                            <span>{t.priority_note}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums whitespace-nowrap">
+                        {formatTime(t.issued_at)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title={`Call token ${t.token_number}`}
+                            onClick={() => updateStatus(t, 'Called', 'Called by doctor')}
+                            className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#1769E0] dark:text-[#93C5FD] bg-[#EAF3FF] dark:bg-[#183B68] hover:bg-[#1769E0] hover:text-white active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                          >
+                            {isBusy && busyAction === 'Called' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <PhoneCall className="w-3.5 h-3.5" />
+                            )}
+                            Call
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title="Open in-app message log"
+                            onClick={() => openMessages(t)}
+                            className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#123B66] dark:text-[#E2EEFF] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] hover:bg-slate-100 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            Message
+                            {(t.message_count ?? 0) > 0 && (
+                              <span className="font-mono text-[10px] text-[#1769E0] dark:text-[#60A5FA]">
+                                ({t.message_count})
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title="Temporarily skip token"
+                            onClick={() => updateStatus(t, 'Skipped', 'Skipped by doctor')}
+                            className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#7C3AED] dark:text-[#C4B5FD] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] hover:bg-slate-100 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                          >
+                            <SkipForward className="w-3.5 h-3.5" />
+                            Skip
+                          </button>
+                          {t.priority !== 'Emergency' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              title="Escalate to Emergency priority"
+                              onClick={() => {
+                                setEmergencyNote('');
+                                setEmergencyModalToken(t);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#B45309] dark:text-[#FCD34D] bg-amber-50 dark:bg-amber-950/35 border border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                            >
+                              <Flag className="w-3.5 h-3.5" />
+                              Priority
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title="Cancel this queue entry"
+                            onClick={() => openCancelDialog(t)}
+                            className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#DC4545] dark:text-[#FCA5A5] bg-white dark:bg-[#0E192A] border border-[#DC4545]/35 dark:border-[#DC4545]/50 hover:bg-[#DC4545]/10 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Cancel
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               {!loading && waitingTokens.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-sm text-[#64748B]">
+                  <td colSpan={5} className="py-10 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
                     Queue is clear. No patients waiting right now.
                   </td>
                 </tr>
@@ -530,53 +1238,123 @@ export function DoctorDashboard({
       </div>
 
       {/* Closed / Skipped / No-Show Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200">
-          <h2 className="font-display font-bold text-[#123B66]">Completed, Skipped &amp; No-Show Today</h2>
+      <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">
+            Completed, Skipped &amp; No-Show Today
+          </h2>
+          <span className="text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
+            {completedTokens.length} record{completedTokens.length === 1 ? '' : 's'}
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+              <tr className="border-b border-slate-200 dark:border-[#2B3B52] bg-[#F8FAFC] dark:bg-[#0E192A] text-xs font-semibold text-[#64748B] dark:text-[#9FB0C7]">
                 <th className="py-3 px-4">Token</th>
                 <th className="py-3 px-4">Patient</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Reason</th>
-                <th className="py-3 px-4 text-right">Closed / Action</th>
+                <th className="py-3 px-4">Closed</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#24344C]">
               {completedTokens.map((t) => {
-                const canExtend = t.queue_status === 'Skipped' || t.queue_status === 'No Show';
+                const canRecover = t.queue_status === 'Skipped' || t.queue_status === 'No Show';
+                const canCancel = t.queue_status === 'Skipped' || t.queue_status === 'No Show';
+                const isBusy = busyId === t.id;
                 return (
-                  <tr key={t.id}>
-                    <td className="py-3 px-4 font-mono font-semibold text-[#123B66] tabular-nums">{t.token_number}</td>
-                    <td className="py-3 px-4 text-[#172B4D]">{t.patient_name}</td>
-                    <td className={`py-3 px-4 font-semibold ${statusTextClass(t.queue_status)}`}>{t.queue_status}</td>
-                    <td className="py-3 px-4 text-xs text-[#64748B]">{t.status_reason || '—'}</td>
+                  <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#182740]">
+                    <td className="py-3 px-4 font-mono font-semibold text-[#123B66] dark:text-[#F3F6FC] tabular-nums whitespace-nowrap">
+                      {t.token_number}
+                    </td>
+                    <td className="py-3 px-4 text-[#172B4D] dark:text-[#E2EEFF] whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <span>{t.patient_name}</span>
+                        {t.is_demo && (
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                            DEMO
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className={`py-3 px-4 font-semibold whitespace-nowrap ${statusTextClass(t.queue_status)}`}>
+                      {t.queue_status}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-[#64748B] dark:text-[#9FB0C7] max-w-xs">
+                      {t.status_reason || '—'}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums whitespace-nowrap">
+                      {formatTime(t.completed_at)}
+                    </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
-                      {canExtend ? (
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {canRecover && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              title="Return patient to Waiting queue"
+                              onClick={() => handleRequeue(t)}
+                              className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#0F6E47] dark:text-[#6EE7B7] bg-[#16A36A]/10 hover:bg-[#16A36A]/20 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                            >
+                              {isBusy && busyAction === 'requeue' ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                              Re-Queue
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              title="Extend waiting grace period and re-call"
+                              onClick={() =>
+                                openExtendDialog(t, 'Patient arrived late — grace allowance extended')
+                              }
+                              className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#1769E0] dark:text-[#93C5FD] bg-[#EAF3FF] dark:bg-[#183B68] hover:bg-[#1769E0]/15 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              Extend Wait
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
-                          onClick={() => {
-                            setExtendToken(t);
-                            setExtendMins('5');
-                            setExtendReason('Patient arrived late — grace allowance extended');
-                          }}
-                          className="text-xs font-semibold text-[#1769E0] hover:underline cursor-pointer"
+                          disabled={isBusy}
+                          title="Open in-app message log"
+                          onClick={() => openMessages(t)}
+                          className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#123B66] dark:text-[#E2EEFF] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] hover:bg-slate-100 dark:hover:bg-[#1B2B45] active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
                         >
-                          Extend Wait
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          Message
+                          {(t.message_count ?? 0) > 0 && (
+                            <span className="font-mono text-[10px] text-[#1769E0] dark:text-[#60A5FA]">
+                              ({t.message_count})
+                            </span>
+                          )}
                         </button>
-                      ) : (
-                        <span className="font-mono text-xs text-[#64748B] tabular-nums">{formatTime(t.completed_at)}</span>
-                      )}
+                        {canCancel && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title="Cancel this queue entry"
+                            onClick={() => openCancelDialog(t)}
+                            className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold rounded-md text-[#DC4545] dark:text-[#FCA5A5] bg-white dark:bg-[#0E192A] border border-[#DC4545]/35 dark:border-[#DC4545]/50 hover:bg-[#DC4545]/10 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Cancel Queue
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
               })}
               {completedTokens.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-sm text-[#64748B]">
+                  <td colSpan={6} className="py-8 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
                     No completed, skipped, or no-show tokens recorded yet today.
                   </td>
                 </tr>
@@ -586,50 +1364,206 @@ export function DoctorDashboard({
         </div>
       </div>
 
+      {/* Cancel Confirmation Modal */}
+      {cancelToken && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050C1A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-modal-title"
+        >
+          <form
+            onSubmit={handleConfirmCancel}
+            className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-md w-full p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-[#DC4545] shrink-0 mt-0.5" />
+              <div>
+                <h3
+                  id="cancel-modal-title"
+                  className="font-display text-lg font-bold text-[#123B66] dark:text-[#F3F6FC]"
+                >
+                  Cancel Queue Entry
+                </h3>
+                <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-1">
+                  This action marks the token as <strong>Cancelled</strong> and preserves the record in audit history.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-[#F8FAFC] dark:bg-[#0E192A] border border-slate-200 dark:border-[#2B3B52] p-3 text-xs space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B] dark:text-[#9FB0C7]">Patient</span>
+                <span className="font-semibold text-[#172B4D] dark:text-[#F3F6FC]">
+                  {cancelToken.patient_name || cancelToken.patient_reference}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B] dark:text-[#9FB0C7]">Token</span>
+                <span className="font-mono font-bold text-[#123B66] dark:text-[#93C5FD]">
+                  {cancelToken.token_number}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B] dark:text-[#9FB0C7]">Current Status</span>
+                <span className={`font-semibold ${statusTextClass(cancelToken.queue_status)}`}>
+                  {cancelToken.queue_status}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cancel-reason"
+                className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1"
+              >
+                Cancellation Reason (Optional — recorded in audit log)
+              </label>
+              <input
+                id="cancel-reason"
+                type="text"
+                maxLength={200}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g., Patient left clinic, rescheduled visit"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm"
+              />
+            </div>
+
+            {cancelError && (
+              <div className="p-2.5 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-xs text-[#DC4545] dark:text-[#FCA5A5]">
+                {cancelError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busyId === cancelToken.id}
+                onClick={() => setCancelToken(null)}
+                className="px-4 py-2 text-sm text-[#64748B] dark:text-[#9FB0C7] hover:bg-slate-100 dark:hover:bg-[#1B2B45] rounded-lg disabled:opacity-50 cursor-pointer"
+              >
+                Keep Token
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === cancelToken.id}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#DC4545] hover:bg-[#B91C1C] rounded-lg disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === cancelToken.id && <Loader2 className="w-4 h-4 animate-spin" />}
+                Confirm Cancellation
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Extend Waiting Allowance Modal */}
       {extendToken && (
-        <div className="fixed inset-0 z-50 bg-[#123B66]/45 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleConfirmExtend} className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#123B66]">
+        <div
+          className="fixed inset-0 z-50 bg-[#050C1A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleConfirmExtend}
+            className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-md w-full p-6 shadow-xl space-y-4"
+          >
+            <h3 className="font-display text-lg font-bold text-[#123B66] dark:text-[#F3F6FC]">
               Extend Waiting Allowance ({extendToken.token_number})
             </h3>
-            <p className="text-xs text-[#64748B]">
-              Prevents automatic no-show expiry and notifies the patient in the simulated message log.
+            <div className="rounded-lg bg-[#EAF3FF]/60 dark:bg-[#13294B]/60 border border-[#1769E0]/20 dark:border-[#38BDF8]/25 p-3 text-xs text-[#123B66] dark:text-[#E2EEFF] space-y-1">
+              <div className="flex justify-between">
+                <span>Patient</span>
+                <span className="font-semibold">{extendToken.patient_name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Current Status</span>
+                <span className="font-semibold">{extendToken.queue_status}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Current Grace Left</span>
+                <span className="font-mono font-semibold">
+                  {extendToken.grace_expires_at
+                    ? formatCountdown(extendToken.grace_expires_at, nowMs) || 'Expired'
+                    : extendToken.queue_status === 'Skipped' || extendToken.queue_status === 'No Show'
+                      ? 'None (will re-call token)'
+                      : 'Standard'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Already Extended</span>
+                <span className="font-mono font-semibold">+{extendToken.extension_minutes} min</span>
+              </div>
+            </div>
+            <p className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
+              Prevents automatic no-show expiry and records the extension in the in-app message log.
             </p>
             <div>
-              <label htmlFor="ext-min" className="block text-xs font-semibold text-[#123B66] mb-1">
-                Additional Minutes
+              <label htmlFor="ext-min" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
+                Additional Minutes (1–30)
               </label>
-              <select
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {[3, 5, 10, 15].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setExtendMins(String(m))}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded border cursor-pointer ${
+                      Number(extendMins) === m
+                        ? 'bg-[#1769E0] text-white border-[#1769E0]'
+                        : 'bg-white dark:bg-[#0E192A] text-[#123B66] dark:text-[#E2EEFF] border-slate-300 dark:border-[#2B3B52]'
+                    }`}
+                  >
+                    +{m}m
+                  </button>
+                ))}
+              </div>
+              <input
                 id="ext-min"
+                type="number"
+                min={1}
+                max={30}
+                required
                 value={extendMins}
                 onChange={(e) => setExtendMins(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-              >
-                <option value="3">+3 minutes</option>
-                <option value="5">+5 minutes</option>
-                <option value="10">+10 minutes</option>
-                <option value="15">+15 minutes</option>
-              </select>
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] text-sm bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC]"
+              />
             </div>
             <div>
-              <label htmlFor="ext-reason" className="block text-xs font-semibold text-[#123B66] mb-1">
+              <label htmlFor="ext-reason" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
                 Reason (Recorded in Audit Log)
               </label>
               <input
                 id="ext-reason"
                 type="text"
                 required
+                maxLength={200}
                 value={extendReason}
                 onChange={(e) => setExtendReason(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm"
               />
             </div>
+            {extendError && (
+              <div className="p-2.5 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-xs text-[#DC4545] dark:text-[#FCA5A5]">
+                {extendError}
+              </div>
+            )}
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setExtendToken(null)} className="px-4 py-2 text-sm text-[#64748B] cursor-pointer">
+              <button
+                type="button"
+                disabled={busyId === extendToken.id}
+                onClick={() => setExtendToken(null)}
+                className="px-4 py-2 text-sm text-[#64748B] dark:text-[#9FB0C7] hover:bg-slate-100 dark:hover:bg-[#1B2B45] rounded-lg disabled:opacity-50 cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-2 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] cursor-pointer">
+              <button
+                type="submit"
+                disabled={busyId === extendToken.id}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#1769E0] rounded-lg hover:bg-[#123B66] disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === extendToken.id && <Loader2 className="w-4 h-4 animate-spin" />}
                 Save Extension
               </button>
             </div>
@@ -637,101 +1571,245 @@ export function DoctorDashboard({
         </div>
       )}
 
-      {/* Simulated Messaging Modal */}
+      {/* In-App Patient Messaging Modal */}
       {msgToken && (
-        <div className="fixed inset-0 z-50 bg-[#123B66]/45 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
-            <div className="flex items-start justify-between">
+        <div
+          className="fixed inset-0 z-50 bg-[#050C1A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-lg w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-base font-bold text-[#123B66]">
-                  Messages · {msgToken.token_number} ({msgToken.patient_name})
-                </h3>
-                <p className="text-[11px] text-[#64748B]">Simulated in-app demo messaging (not SMS/WhatsApp)</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-base font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                    Message {msgToken.patient_name || msgToken.patient_reference}
+                  </h3>
+                  <span className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[#EAF3FF] dark:bg-[#183B68] text-[#1769E0] dark:text-[#93C5FD]">
+                    {msgToken.token_number}
+                  </span>
+                  <span className={`text-xs font-semibold ${statusTextClass(msgToken.queue_status)}`}>
+                    {msgToken.queue_status}
+                  </span>
+                </div>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#B45309] dark:text-[#FCD34D] bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2 py-0.5 rounded">
+                  <Info className="w-3 h-3 shrink-0" />
+                  Saved in-app log · External SMS/WhatsApp not connected
+                </p>
               </div>
-              <button type="button" onClick={() => setMsgToken(null)} className="p-1 text-[#64748B] hover:bg-slate-100 rounded cursor-pointer">
+              <button
+                type="button"
+                aria-label="Close messaging dialog"
+                onClick={() => setMsgToken(null)}
+                className="p-1 text-[#64748B] dark:text-[#9FB0C7] hover:bg-slate-100 dark:hover:bg-[#1B2B45] rounded cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="max-h-60 overflow-y-auto space-y-2 border-y border-slate-100 py-3">
-              {messages.map((m) => (
-                <div key={m.id} className="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs">
-                  <div className="flex justify-between font-semibold text-[#123B66] mb-0.5">
-                    <span>{m.sender_name}</span>
-                    <span className="font-mono font-normal text-[#64748B]">{formatTime(m.created_at)}</span>
-                  </div>
-                  <p className="text-[#172B4D]">{m.body}</p>
+
+            <div className="max-h-64 min-h-28 overflow-y-auto space-y-2 border-y border-slate-100 dark:border-[#24344C] py-3">
+              {msgLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading conversation…
                 </div>
-              ))}
-              {messages.length === 0 && (
-                <p className="text-xs text-center text-[#64748B] py-4">No messages yet.</p>
+              ) : messages.length === 0 ? (
+                <p className="text-xs text-center text-[#64748B] dark:text-[#9FB0C7] py-6">
+                  No messages yet for {msgToken.token_number}. Send a quick update below.
+                </p>
+              ) : (
+                messages.map((m) => {
+                  const isStaff = m.sender_role === 'Doctor' || m.sender_role === 'Receptionist' || m.sender_role === 'Admin';
+                  const isPatient = m.sender_role === 'Patient';
+                  return (
+                    <div
+                      key={m.id}
+                      className={`p-2.5 rounded-lg border text-xs ${
+                        isStaff
+                          ? 'bg-[#EAF3FF]/70 dark:bg-[#13294B]/70 border-[#1769E0]/20 dark:border-[#38BDF8]/25 ml-6'
+                          : isPatient
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/50 mr-6'
+                            : 'bg-[#F8FAFC] dark:bg-[#0E192A] border-slate-200 dark:border-[#2B3B52]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-0.5">
+                        <span>
+                          {m.sender_name}{' '}
+                          <span className="font-normal text-[10px] text-[#64748B] dark:text-[#9FB0C7]">
+                            ({m.sender_role})
+                          </span>
+                        </span>
+                        <span className="font-mono font-normal text-[10px] text-[#64748B] dark:text-[#9FB0C7] whitespace-nowrap">
+                          {formatTime(m.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-[#172B4D] dark:text-[#CBD5E1]">{m.body}</p>
+                      <p className="mt-1 text-[10px] text-[#64748B] dark:text-[#9FB0C7]">
+                        Saved in-app notification
+                      </p>
+                    </div>
+                  );
+                })
               )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleSendReply('Your token has been called. Are you available?')}
-                className="px-2.5 py-1 text-[11px] bg-[#EAF3FF] text-[#1769E0] rounded cursor-pointer"
-              >
-                Ask availability
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSendReply('Please proceed to the consultation room now.')}
-                className="px-2.5 py-1 text-[11px] bg-[#EAF3FF] text-[#1769E0] rounded cursor-pointer"
-              >
-                Call to room
-              </button>
+
+            {msgError && (
+              <div className="p-2.5 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-xs text-[#DC4545] dark:text-[#FCA5A5]">
+                {msgError}
+              </div>
+            )}
+            {msgSuccess && (
+              <div className="p-2 rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/10 text-xs text-[#0F6E47] dark:text-[#6EE7B7] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                {msgSuccess}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#9FB0C7]">
+                Quick Templates
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {messagePresets.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={msgSending}
+                    onClick={() => handleSendReply(preset.text)}
+                    className="px-2.5 py-1 text-[11px] font-medium bg-[#EAF3FF] dark:bg-[#183B68] text-[#1769E0] dark:text-[#93C5FD] rounded hover:bg-[#1769E0]/15 disabled:opacity-50 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSendReply(replyText);
+                void handleSendReply(replyText);
               }}
               className="flex gap-2"
             >
               <input
                 type="text"
+                maxLength={280}
                 value={replyText}
+                disabled={msgSending}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Type reply..."
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                placeholder="Write a message to save to patient log…"
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-xs disabled:opacity-60"
               />
-              <button type="submit" className="px-3 py-2 rounded-lg bg-[#1769E0] text-white cursor-pointer">
-                <Send className="w-3.5 h-3.5" />
+              <button
+                type="submit"
+                disabled={msgSending || !replyText.trim()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1769E0] hover:bg-[#123B66] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {msgSending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                Send
               </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Emergency Escalation Modal */}
+      {/* Emergency Escalation Modal (Optional Reason + Quick Picks) */}
       {emergencyModalToken && (
-        <div className="fixed inset-0 z-50 bg-[#123B66]/45 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleConfirmEmergency} className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-[#050C1A]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emergency-modal-title"
+        >
+          <form
+            onSubmit={handleConfirmEmergency}
+            className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-md w-full p-6 shadow-xl space-y-4"
+          >
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-[#DC4545] shrink-0 mt-0.5" />
+              <Flag className="w-5 h-5 text-[#DC4545] shrink-0 mt-0.5" />
               <div>
-                <h3 className="font-display text-lg font-bold text-[#123B66]">
+                <h3
+                  id="emergency-modal-title"
+                  className="font-display text-lg font-bold text-[#123B66] dark:text-[#F3F6FC]"
+                >
                   Authorize Emergency Priority
                 </h3>
-                <p className="text-xs text-[#64748B] mt-1">
-                  Escalate <span className="font-mono font-bold">{emergencyModalToken.token_number}</span> ahead of standard waiting tokens. Audit logged.
+                <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-1">
+                  Escalate <span className="font-mono font-bold">{emergencyModalToken.token_number}</span>{' '}
+                  ahead of standard waiting tokens. Recorded for authorized staff only and never shown on public displays.
                 </p>
               </div>
             </div>
-            <input
-              type="text"
-              required
-              value={emergencyNote}
-              onChange={(e) => setEmergencyNote(e.target.value)}
-              placeholder="Clinical triage protocol reason"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-            />
-            <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setEmergencyModalToken(null)} className="px-4 py-2 text-sm text-[#64748B] cursor-pointer">
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#9FB0C7]">
+                Quick-pick triage reason (optional)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {EMERGENCY_REASON_PRESETS.map((reason) => {
+                  const active = emergencyNote === reason;
+                  return (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => setEmergencyNote(active ? '' : reason)}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#DC4545] text-white border-[#DC4545]'
+                          : 'bg-[#F8FAFC] dark:bg-[#0E192A] text-[#334155] dark:text-[#CBD5E1] border-slate-200 dark:border-[#2B3B52] hover:border-[#DC4545]/50'
+                      }`}
+                    >
+                      {reason}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="emergency-reason-input"
+                className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1"
+              >
+                Triage Reason <span className="font-normal text-[#64748B] dark:text-[#9FB0C7]">(optional)</span>
+              </label>
+              <input
+                id="emergency-reason-input"
+                type="text"
+                maxLength={200}
+                value={emergencyNote}
+                onChange={(e) => setEmergencyNote(e.target.value)}
+                placeholder="Leave blank or enter custom clinical reason"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={busyId === emergencyModalToken.id}
+                onClick={() => {
+                  setEmergencyNote('');
+                  setEmergencyModalToken(null);
+                }}
+                className="h-9 px-4 text-sm font-medium text-[#64748B] dark:text-[#9FB0C7] hover:bg-slate-100 dark:hover:bg-[#1B2B45] rounded-lg cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-2 text-sm font-semibold text-white bg-[#DC4545] rounded-lg cursor-pointer">
+              <button
+                type="submit"
+                disabled={busyId === emergencyModalToken.id}
+                className="inline-flex h-9 items-center gap-1.5 px-4 text-sm font-semibold text-white bg-[#DC4545] hover:bg-[#B91C1C] rounded-lg disabled:opacity-50 active:scale-[0.97] transition-all cursor-pointer"
+              >
+                {busyId === emergencyModalToken.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Flag className="w-4 h-4" />
+                )}
                 Confirm Priority
               </button>
             </div>

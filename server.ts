@@ -10,6 +10,8 @@ import {
   AsyncMutex,
   canExtendStatus,
   evaluateGraceExpiryAndProgression,
+  findActiveConsultationConflict,
+  findDuplicateActiveTokenForPatient,
   sortWaitingTokens,
   validateStatusTransition,
 } from './server/queueEngine.ts';
@@ -34,15 +36,20 @@ import {
   verifyPassword,
 } from './server/security.ts';
 import {
+  AccessRole,
+  AppointmentStatus,
+  AvailabilityStatus,
   DEMO_MODE_ENABLED,
   DEMO_STAFF_PASSWORD,
   HOSPITAL,
+  StoredAppointment,
   StoredDepartment,
   StoredLocation,
   StoredToken,
   StoredUser,
   TokenStatus,
   UserRole,
+  appointments,
   auditLogs,
   demoTrackingSlips,
   departments,
@@ -61,6 +68,23 @@ import {
   tokens,
   users,
 } from './server/store.ts';
+import {
+  broadcastQueueEvent,
+  getRealtimeClientCount,
+  registerQueueSseClient,
+} from './server/realtime.ts';
+import {
+  buildDemoPatientDraft,
+  pruneExcessClosedDemoRecords,
+} from './server/demoArrivals.ts';
+import {
+  pgPersistAppointmentStatus,
+  pgPersistAudit,
+  pgPersistDepartment,
+  pgPersistPatient,
+  pgPersistStaffAvailability,
+  pgPersistTokenStatus,
+} from './server/pgRepository.ts';
 
 const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 const app = express();
@@ -159,7 +183,7 @@ function recordAudit(
   entityType: string,
   entityId: string,
 ) {
-  auditLogs.unshift({
+  const entry = {
     id: nextId('aud'),
     actor_id: actor.id,
     actor_name: actor.name,
@@ -168,8 +192,10 @@ function recordAudit(
     entity_type: entityType,
     entity_id: entityId,
     created_at: new Date().toISOString(),
-  });
+  };
+  auditLogs.unshift(entry);
   if (auditLogs.length > 500) auditLogs.length = 500;
+  void pgPersistAudit(entry);
 }
 
 function applyGraceSweepSync() {
@@ -206,6 +232,14 @@ function applyGraceSweepSync() {
       'QueueToken',
       item.token.id,
     );
+    void pgPersistTokenStatus(item.token);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: item.token.department_id,
+      token_number: item.token.token_number,
+      queue_status: item.token.queue_status,
+      reason: 'grace_expired',
+    });
   }
 
   for (const adv of result.autoCalledTokens) {
@@ -234,6 +268,14 @@ function applyGraceSweepSync() {
       'QueueToken',
       adv.token.id,
     );
+    void pgPersistTokenStatus(adv.token);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: adv.departmentId,
+      token_number: adv.token.token_number,
+      queue_status: adv.token.queue_status,
+      reason: 'auto_advance',
+    });
   }
 }
 
@@ -250,10 +292,17 @@ function sanitizeUser(u: StoredUser) {
     name: u.name,
     email: u.email,
     role: u.role,
+    access_role: u.access_role,
     designation: u.designation,
+    specialization: u.specialization ?? null,
+    schedule_summary: u.schedule_summary ?? null,
+    availability_status: u.availability_status,
     department_id: u.department_id,
     department_name: dept?.name ?? null,
+    room_label: u.room_label ?? null,
+    phone: u.phone ?? null,
     is_active: u.is_active,
+    is_demo: u.is_demo,
   };
 }
 
@@ -265,6 +314,7 @@ function getDeptSummary(dept: StoredDepartment) {
   const completedToday = deptTokens.filter((t) => t.queue_status === 'Completed').length;
   const noShowToday = deptTokens.filter((t) => t.queue_status === 'No Show').length;
   const activeCount = deptTokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length;
+  const doctorCount = users.filter((u) => u.role === 'Doctor' && u.is_active && u.department_id === dept.id).length;
   const serving = inConsult ?? called ?? null;
   const nextUp = inConsult ? (called ?? waiting[0] ?? null) : (waiting[0] ?? null);
   const estimatedWait = waiting.length * dept.avg_consultation_mins;
@@ -283,9 +333,11 @@ function getDeptSummary(dept: StoredDepartment) {
     active_count: activeCount,
     completed_today: completedToday,
     no_show_today: noShowToday,
+    doctor_count: doctorCount,
     currently_serving: serving?.token_number ?? null,
     next_token: nextUp?.token_number ?? null,
     estimated_wait_mins: estimatedWait,
+    is_demo: dept.is_demo,
   };
 }
 
@@ -373,8 +425,21 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     waiting_count_in_dept: waitingCountInDept,
     avg_consultation_mins: avgConsultMins,
     queue_updated_at: evaluatedAtIso,
-    is_demo_data: queueSettings.demo_mode,
+    ...(includeStaffPatientDetails
+      ? {
+          message_count: queueMessages.filter((m) => m.token_id === token.id).length,
+        }
+      : {}),
+    is_demo_data: token.is_demo,
+    is_demo: token.is_demo,
     registration_source: token.registration_source,
+  };
+}
+
+function formatMessage(msg: (typeof queueMessages)[number]) {
+  return {
+    ...msg,
+    delivery_status: 'saved_in_app' as const,
   };
 }
 
@@ -417,6 +482,7 @@ function issueTokenInternal(params: {
   priorityNote?: string;
   source: 'Self-Service' | 'Reception';
   actorLabel: string;
+  isDemo?: boolean;
 }): { token: StoredToken; trackingTokenRaw: string } {
   params.dept.last_token_seq += 1;
   const tokenNumber = `${params.dept.code}-${String(params.dept.last_token_seq).padStart(3, '0')}`;
@@ -443,6 +509,7 @@ function issueTokenInternal(params: {
     consultation_started_at: null,
     completed_at: null,
     registration_source: params.source,
+    is_demo: Boolean(params.isDemo),
   };
   tokens.push(newToken);
   statusHistory.push({
@@ -453,7 +520,9 @@ function issueTokenInternal(params: {
     changed_by_name: params.actorLabel,
     note:
       params.priority === 'Emergency'
-        ? `Emergency priority assigned: ${params.priorityNote}`
+        ? params.priorityNote
+          ? `Emergency priority assigned: ${params.priorityNote}`
+          : 'Emergency priority assigned'
         : 'Token issued',
     changed_at: nowIso,
   });
@@ -461,19 +530,52 @@ function issueTokenInternal(params: {
   return { token: newToken, trackingTokenRaw: cred.raw };
 }
 
+function isRuntimeDemoMode(): boolean {
+  return DEMO_MODE_ENABLED && getDatabaseStatus().mode !== 'postgres';
+}
+
+const recentPublicSubmissions = new Map<string, number>();
+const PUBLIC_DEDUPE_WINDOW_MS = 15_000;
+
+function makePublicDedupeKey(fullName: string, phone: string, deptId: string): string {
+  const normName = fullName.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normPhone = phone.replace(/\D/g, '').slice(-10) || phone.trim().toLowerCase();
+  return `${normName}|${normPhone}|${deptId}`;
+}
+
+function cleanupExpiredDedupeKeys(nowMs: number) {
+  for (const [k, ts] of recentPublicSubmissions.entries()) {
+    if (nowMs - ts > PUBLIC_DEDUPE_WINDOW_MS) {
+      recentPublicSubmissions.delete(k);
+    }
+  }
+}
+
 // =====================================================================
-// HEALTH & SETTINGS
+// HEALTH, REAL-TIME SSE & SETTINGS
 // =====================================================================
 app.get('/api/v1/health', (_req, res) => {
   res.json({
     success: true,
     data: {
       status: 'ok',
-      demo_mode: DEMO_MODE_ENABLED,
+      demo_mode: DEMO_MODE_ENABLED && getDatabaseStatus().mode !== 'postgres',
       storage: getDatabaseStatus(),
-      hospital: HOSPITAL,
+      realtime_clients: getRealtimeClientCount(),
+      hospital: {
+        ...HOSPITAL,
+        name: queueSettings.hospital_name,
+        address: queueSettings.hospital_address,
+        contact: queueSettings.hospital_contact,
+      },
     },
   });
+});
+
+// Non-PII Server-Sent Events stream for real-time queue dashboards & display screens
+app.get('/api/v1/events/queue', (req, res) => {
+  const deptId = req.query.department_id ? String(req.query.department_id).trim() : null;
+  registerQueueSseClient(req, res, deptId || null);
 });
 
 app.get('/api/v1/settings/queue', (_req, res) => {
@@ -485,32 +587,93 @@ const patchSettingsSchema = z.object({
   default_extension_minutes: z.coerce.number().int().min(1).max(30).optional(),
   auto_no_show_enabled: z.boolean().optional(),
   auto_advance_enabled: z.boolean().optional(),
+  auto_demo_arrivals_enabled: z.boolean().optional(),
+  demo_arrival_interval_seconds: z.coerce.number().int().min(15).max(300).optional(),
+  hospital_name: z.string().trim().min(2).max(120).optional(),
+  hospital_address: z.string().trim().min(4).max(200).optional(),
+  hospital_contact: z.string().trim().min(4).max(60).optional(),
+  token_prefix_mode: z.enum(['Department Code', 'Sequential']).optional(),
+  allow_walk_in_self_service: z.boolean().optional(),
 });
 
-app.patch('/api/v1/settings/queue', requireRoles('Admin'), (req: AuthedRequest, res) => {
+function handleUpdateSettings(req: AuthedRequest, res: Response) {
   const parsed = patchSettingsSchema.safeParse(req.body);
   if (!parsed.success) {
-    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid queue timer configuration.');
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid system configuration values.');
   }
-  if (parsed.data.grace_period_seconds !== undefined) {
-    queueSettings.grace_period_seconds = parsed.data.grace_period_seconds;
+  const d = parsed.data;
+  if (d.grace_period_seconds !== undefined) queueSettings.grace_period_seconds = d.grace_period_seconds;
+  if (d.default_extension_minutes !== undefined) queueSettings.default_extension_minutes = d.default_extension_minutes;
+  if (d.auto_no_show_enabled !== undefined) queueSettings.auto_no_show_enabled = d.auto_no_show_enabled;
+  if (d.auto_advance_enabled !== undefined) queueSettings.auto_advance_enabled = d.auto_advance_enabled;
+  if (d.auto_demo_arrivals_enabled !== undefined) {
+    queueSettings.auto_demo_arrivals_enabled = isRuntimeDemoMode() ? d.auto_demo_arrivals_enabled : false;
   }
-  if (parsed.data.default_extension_minutes !== undefined) {
-    queueSettings.default_extension_minutes = parsed.data.default_extension_minutes;
+  if (d.demo_arrival_interval_seconds !== undefined) {
+    queueSettings.demo_arrival_interval_seconds = d.demo_arrival_interval_seconds;
   }
-  if (parsed.data.auto_no_show_enabled !== undefined) {
-    queueSettings.auto_no_show_enabled = parsed.data.auto_no_show_enabled;
+  if (d.hospital_name !== undefined) {
+    queueSettings.hospital_name = d.hospital_name;
+    HOSPITAL.name = d.hospital_name;
   }
-  if (parsed.data.auto_advance_enabled !== undefined) {
-    queueSettings.auto_advance_enabled = parsed.data.auto_advance_enabled;
+  if (d.hospital_address !== undefined) {
+    queueSettings.hospital_address = d.hospital_address;
+    HOSPITAL.address = d.hospital_address;
+  }
+  if (d.hospital_contact !== undefined) {
+    queueSettings.hospital_contact = d.hospital_contact;
+    HOSPITAL.contact = d.hospital_contact;
+  }
+  if (d.token_prefix_mode !== undefined) queueSettings.token_prefix_mode = d.token_prefix_mode;
+  if (d.allow_walk_in_self_service !== undefined) {
+    queueSettings.allow_walk_in_self_service = d.allow_walk_in_self_service;
   }
   recordAudit(
     req.user!,
-    `Updated queue grace period to ${queueSettings.grace_period_seconds}s (auto no-show: ${queueSettings.auto_no_show_enabled ? 'on' : 'off'}, auto-advance: ${queueSettings.auto_advance_enabled ? 'on' : 'off'})`,
+    `Updated hospital settings (grace: ${queueSettings.grace_period_seconds}s, auto no-show: ${queueSettings.auto_no_show_enabled ? 'on' : 'off'}, self-service: ${queueSettings.allow_walk_in_self_service ? 'on' : 'off'}, demo arrivals: ${queueSettings.auto_demo_arrivals_enabled ? 'on' : 'off'})`,
     'Settings',
     'queue-settings',
   );
+  broadcastQueueEvent({ type: 'settings:updated' });
   res.json({ success: true, data: queueSettings });
+}
+
+app.patch('/api/v1/settings/queue', requireRoles('Admin'), handleUpdateSettings);
+app.get('/api/v1/admin/settings', requireRoles('Admin'), (_req, res) => {
+  res.json({ success: true, data: queueSettings });
+});
+app.patch('/api/v1/admin/settings', requireRoles('Admin'), handleUpdateSettings);
+
+// DEMO MODE ONLY: allow Doctor/Admin to pause or resume automatic fictional demo arrivals
+const toggleDemoArrivalsSchema = z.object({
+  enabled: z.boolean().optional(),
+});
+
+app.post('/api/v1/demo/arrivals/toggle', requireRoles('Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  if (!isRuntimeDemoMode()) {
+    return apiError(res, 403, 'DEMO_MODE_DISABLED', 'Demo patient arrivals are disabled when connected to a real database.');
+  }
+  const parsed = toggleDemoArrivalsSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid toggle request.');
+  }
+  const next = parsed.data.enabled !== undefined ? parsed.data.enabled : !queueSettings.auto_demo_arrivals_enabled;
+  queueSettings.auto_demo_arrivals_enabled = next;
+  recordAudit(
+    req.user!,
+    `${next ? 'Resumed' : 'Paused'} automatic demo patient arrivals`,
+    'Settings',
+    'demo-arrivals',
+  );
+  broadcastQueueEvent({ type: 'settings:updated', reason: next ? 'demo_arrivals_resumed' : 'demo_arrivals_paused' });
+  return res.json({
+    success: true,
+    data: {
+      demo_mode: true,
+      auto_demo_arrivals_enabled: queueSettings.auto_demo_arrivals_enabled,
+      demo_arrival_interval_seconds: queueSettings.demo_arrival_interval_seconds,
+    },
+  });
 });
 
 // =====================================================================
@@ -576,9 +739,10 @@ app.get('/api/v1/auth/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ success: true, data: sanitizeUser(req.user!) });
 });
 
-// Demo-only endpoint so hackathon reviewers can see labelled preview credentials
+// Demo-only endpoint so preview reviewers can test labelled sandbox roles.
+// Disabled automatically when NODE_ENV=production or PostgreSQL is connected.
 app.get('/api/v1/public/demo-accounts', (_req, res) => {
-  if (!DEMO_MODE_ENABLED || getDatabaseStatus().mode === 'postgres') {
+  if (!DEMO_MODE_ENABLED || getDatabaseStatus().mode === 'postgres' || process.env.NODE_ENV === 'production') {
     return apiError(res, 404, 'NOT_FOUND', 'Demo accounts are disabled in this environment.');
   }
   res.json({
@@ -587,11 +751,12 @@ app.get('/api/v1/public/demo-accounts', (_req, res) => {
       demo_mode: true,
       password: DEMO_STAFF_PASSWORD,
       accounts: [
-        { label: 'Hospital Admin', email: 'admin@hospital.demo', role: 'Admin', summary: 'Full access · Analytics · Settings · Staff & Facilities' },
+        { label: 'Hospital Admin (Demo)', email: 'admin@hospital.demo', role: 'Admin', summary: 'Full access · Analytics · Staff · Settings · Appointments' },
         { label: 'Doctor — General Medicine', email: 'dr.mehta@hospital.demo', role: 'Doctor', summary: 'Assigned to General Medicine (Token A-015 active)' },
         { label: 'Doctor — Orthopaedics', email: 'dr.kulkarni@hospital.demo', role: 'Doctor', summary: 'Assigned to Orthopaedics (Token B-008)' },
-        { label: 'Doctor — Pediatrics', email: 'dr.nair@hospital.demo', role: 'Doctor', summary: 'Assigned to Pediatrics queue' },
-        { label: 'Receptionist', email: 'reception@hospital.demo', role: 'Receptionist', summary: 'Walk-in registration & private slip handoff' },
+        { label: 'Reception Desk', email: 'reception@hospital.demo', role: 'Receptionist', summary: 'Walk-in registration, appointments & slip handoff' },
+        { label: 'Queue Manager (Demo)', email: 'queue.manager@hospital.demo', role: 'Receptionist', summary: 'Queue monitoring & check-in operations' },
+        { label: 'Emergency Triage Staff', email: 'triage@hospital.demo', role: 'Receptionist', summary: 'Front-desk emergency coordination & check-in' },
       ],
     },
   });
@@ -631,14 +796,22 @@ app.get('/api/v1/doctors', (req, res) => {
     .filter((u) => u.role === 'Doctor' && u.is_active && (!deptId || u.department_id === deptId))
     .map((u) => {
       const dept = departments.find((d) => d.id === u.department_id);
+      const docTokens = tokens.filter((t) => t.doctor_id === u.id || (t.department_id === u.department_id && !t.doctor_id));
       return {
         id: u.id,
         name: u.name,
         designation: u.designation,
+        specialization: u.specialization ?? u.designation,
+        schedule_summary: u.schedule_summary ?? 'Mon–Sat · 09:00 AM – 04:00 PM',
+        availability_status: u.availability_status,
         department_id: u.department_id ?? '',
         department_name: dept?.name ?? 'General',
         room_label: u.room_label ?? dept?.floor_room ?? '',
         is_active: u.is_active,
+        is_demo: u.is_demo,
+        waiting_count: docTokens.filter((t) => t.queue_status === 'Waiting').length,
+        active_count: docTokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length,
+        appointments_count: appointments.filter((a) => a.doctor_id === u.id && a.status !== 'Cancelled').length,
       };
     });
   res.json({ success: true, data: list });
@@ -676,9 +849,31 @@ app.post('/api/v1/public/register-token', async (req, res) => {
 
   const result = await queueMutex.run(() => {
     applyGraceSweepSync();
+    if (!queueSettings.allow_walk_in_self_service) {
+      return {
+        ok: false as const,
+        status: 403,
+        code: 'SELF_SERVICE_PAUSED',
+        message: 'Online self-service registration is currently paused. Please visit Reception.',
+      };
+    }
     const dept = departments.find((d) => d.id === parsed.data.department_id && d.is_active);
     if (!dept) {
       return { ok: false as const, status: 404, code: 'DEPARTMENT_NOT_FOUND', message: 'Selected department is not currently active.' };
+    }
+
+    // Guard against rapid duplicate form submissions without leaking existing patient slips.
+    const nowMs = Date.now();
+    cleanupExpiredDedupeKeys(nowMs);
+    const dedupeKey = makePublicDedupeKey(parsed.data.full_name, parsed.data.phone, dept.id);
+    const prevSubmitMs = recentPublicSubmissions.get(dedupeKey);
+    if (prevSubmitMs && nowMs - prevSubmitMs < PUBLIC_DEDUPE_WINDOW_MS) {
+      return {
+        ok: false as const,
+        status: 409,
+        code: 'DUPLICATE_SUBMISSION',
+        message: 'A registration with these details was just submitted. Please check your issued token slip before submitting again.',
+      };
     }
 
     const validDoctor = parsed.data.doctor_id
@@ -694,6 +889,7 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       phone: parsed.data.phone,
       visit_reason: parsed.data.visit_reason || undefined,
       created_at: new Date().toISOString(),
+      is_demo: false,
     };
     patients.unshift(patientRecord);
 
@@ -704,6 +900,19 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       priority: 'Standard',
       source: 'Self-Service',
       actorLabel: 'Self-Service Registration',
+      isDemo: false,
+    });
+    recentPublicSubmissions.set(dedupeKey, nowMs);
+    void pgPersistPatient(patientRecord);
+    void pgPersistTokenStatus(token);
+    broadcastQueueEvent({
+      type: 'token:created',
+      department_id: dept.id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'patient_registered',
+      is_demo: false,
     });
 
     return { ok: true as const, token, trackingTokenRaw };
@@ -755,7 +964,8 @@ app.get('/api/v1/public/track/:trackingToken', (req, res) => {
 
   const messages = queueMessages
     .filter((m) => m.token_id === token.id)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map(formatMessage);
 
   res.json({
     success: true,
@@ -785,7 +995,8 @@ app.get('/api/v1/public/track/:trackingToken/messages', (req, res) => {
   if (!token) return apiError(res, 404, 'INVALID_TRACKING_TOKEN', 'Tracking link not found.');
   const list = queueMessages
     .filter((m) => m.token_id === token.id)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map(formatMessage);
   res.json({ success: true, data: list });
 });
 
@@ -817,7 +1028,15 @@ app.post('/api/v1/public/track/:trackingToken/messages', (req, res) => {
     created_at: new Date().toISOString(),
   };
   queueMessages.push(msg);
-  res.status(201).json({ success: true, data: msg });
+  broadcastQueueEvent({
+    type: 'queue:updated',
+    department_id: token.department_id,
+    token_number: token.token_number,
+    queue_status: token.queue_status,
+    entity_id: token.id,
+    reason: 'message_sent',
+  });
+  res.status(201).json({ success: true, data: formatMessage(msg) });
 });
 
 // Minimal public board lookup by token number (NO PII, NO messages, NO staff notes)
@@ -871,13 +1090,15 @@ app.post('/api/v1/patients', requireRoles('Receptionist', 'Doctor', 'Admin'), (r
     phone: parsed.data.phone,
     visit_reason: parsed.data.visit_reason || undefined,
     created_at: new Date().toISOString(),
+    is_demo: false,
   };
   patients.unshift(record);
+  void pgPersistPatient(record);
   recordAudit(req.user!, `Registered walk-in patient ${record.patient_reference}`, 'Patient', record.id);
   res.status(201).json({ success: true, data: record });
 });
 
-app.get('/api/v1/patients/search', requireRoles('Receptionist', 'Admin'), (req, res) => {
+app.get('/api/v1/patients/search', requireRoles('Receptionist', 'Doctor', 'Admin'), (req, res) => {
   const q = String(req.query.q ?? '').trim().toLowerCase();
   const list = q
     ? patients.filter(
@@ -888,6 +1109,94 @@ app.get('/api/v1/patients/search', requireRoles('Receptionist', 'Admin'), (req, 
       )
     : patients.slice(0, 20);
   res.json({ success: true, data: list.slice(0, 30) });
+});
+
+app.get('/api/v1/patients', requireRoles('Receptionist', 'Doctor', 'Admin'), (req, res) => {
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const deptId = req.query.department_id ? String(req.query.department_id).trim() : '';
+  const statusFilter = req.query.status ? String(req.query.status).trim() : '';
+  const sourceFilter = req.query.source ? String(req.query.source).trim().toLowerCase() : 'all';
+
+  const enriched = patients.map((p) => {
+    const pTokens = tokens
+      .filter((t) => t.patient_id === p.id)
+      .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+    const latest = pTokens[0] ?? null;
+    const dept = latest ? departments.find((d) => d.id === latest.department_id) : null;
+    return {
+      ...p,
+      latest_token_number: latest?.token_number ?? null,
+      latest_status: latest?.queue_status ?? null,
+      latest_department_id: latest?.department_id ?? null,
+      latest_department_name: dept?.name ?? null,
+      total_visits: pTokens.length,
+    };
+  });
+
+  const filtered = enriched.filter((p) => {
+    if (sourceFilter === 'demo' && !p.is_demo) return false;
+    if (sourceFilter === 'real' && p.is_demo) return false;
+    if (deptId && p.latest_department_id !== deptId) return false;
+    if (statusFilter && p.latest_status !== statusFilter) return false;
+    if (q) {
+      const hay = `${p.full_name} ${p.patient_reference} ${p.phone} ${p.latest_token_number ?? ''} ${p.visit_reason ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  res.json({ success: true, data: filtered });
+});
+
+app.get('/api/v1/patients/:id', requireRoles('Receptionist', 'Doctor', 'Admin'), (req, res) => {
+  const patient = patients.find((p) => p.id === req.params.id);
+  if (!patient) return apiError(res, 404, 'NOT_FOUND', 'Patient record not found.');
+  const pTokens = tokens
+    .filter((t) => t.patient_id === patient.id)
+    .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime())
+    .map((t) => formatToken(t, true));
+  const pAppointments = appointments
+    .filter((a) => a.patient_id === patient.id)
+    .map((a) => {
+      const dept = departments.find((d) => d.id === a.department_id);
+      const doc = a.doctor_id ? users.find((u) => u.id === a.doctor_id) : null;
+      return {
+        ...a,
+        department_name: dept?.name ?? 'Unknown',
+        doctor_name: doc?.name ?? null,
+      };
+    });
+  res.json({
+    success: true,
+    data: {
+      patient,
+      tokens: pTokens,
+      appointments: pAppointments,
+    },
+  });
+});
+
+const patchPatientSchema = z.object({
+  full_name: z.string().trim().min(2).max(100).optional(),
+  age: z.coerce.number().int().min(0).max(120).optional(),
+  phone: z.string().trim().min(7).max(24).optional(),
+  visit_reason: z.string().trim().max(200).optional(),
+});
+
+app.patch('/api/v1/patients/:id', requireRoles('Receptionist', 'Admin'), (req: AuthedRequest, res) => {
+  const patient = patients.find((p) => p.id === req.params.id);
+  if (!patient) return apiError(res, 404, 'NOT_FOUND', 'Patient record not found.');
+  const parsed = patchPatientSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please provide valid patient update values.');
+  }
+  if (parsed.data.full_name !== undefined) patient.full_name = parsed.data.full_name;
+  if (parsed.data.age !== undefined) patient.age = parsed.data.age;
+  if (parsed.data.phone !== undefined) patient.phone = parsed.data.phone;
+  if (parsed.data.visit_reason !== undefined) patient.visit_reason = parsed.data.visit_reason || undefined;
+  void pgPersistPatient(patient);
+  recordAudit(req.user!, `Updated patient record ${patient.patient_reference}`, 'Patient', patient.id);
+  res.json({ success: true, data: patient });
 });
 
 // =====================================================================
@@ -960,8 +1269,16 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       priorityNote,
       source: 'Reception',
       actorLabel: `${user.name} (${user.role})`,
+      isDemo: false,
     });
+    void pgPersistTokenStatus(token);
     recordAudit(user, `Issued token ${token.token_number} for ${dept.name}`, 'QueueToken', token.id);
+    broadcastQueueEvent({
+      type: 'token:created',
+      department_id: dept.id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+    });
     return { ok: true as const, token, trackingTokenRaw };
   });
 
@@ -990,7 +1307,8 @@ app.get('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Receptioni
   }
   const list = queueMessages
     .filter((m) => m.token_id === token.id)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map(formatMessage);
   res.json({ success: true, data: list });
 });
 
@@ -1004,7 +1322,7 @@ app.post('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Reception
   }
   const parsed = postMessageSchema.safeParse(req.body);
   if (!parsed.success) {
-    return apiError(res, 400, 'VALIDATION_ERROR', 'Message cannot be empty.');
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Message must be between 1 and 280 characters.');
   }
 
   const senderRole: 'Doctor' | 'Receptionist' | 'Admin' | 'System' =
@@ -1019,8 +1337,16 @@ app.post('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Reception
     created_at: new Date().toISOString(),
   };
   queueMessages.push(msg);
-  recordAudit(user, `Sent simulated queue message for token ${token.token_number}`, 'QueueMessage', msg.id);
-  res.status(201).json({ success: true, data: msg });
+  recordAudit(user, `Saved in-app patient message for token ${token.token_number}`, 'QueueMessage', msg.id);
+  broadcastQueueEvent({
+    type: 'queue:updated',
+    department_id: token.department_id,
+    token_number: token.token_number,
+    queue_status: token.queue_status,
+    entity_id: token.id,
+    reason: 'message_sent',
+  });
+  res.status(201).json({ success: true, data: formatMessage(msg) });
 });
 
 // Extend Waiting Allowance — fixes previous_status capture bug & enforces eligibility
@@ -1052,8 +1378,22 @@ app.post('/api/v1/queues/tokens/:id/extend', requireRoles('Doctor', 'Admin', 'Re
       };
     }
 
+    // Prevent duplicate active queue entry when extending a Skipped/No Show token back into Called
+    if (token.queue_status === 'No Show' || token.queue_status === 'Skipped') {
+      const duplicate = findDuplicateActiveTokenForPatient(tokens, token);
+      if (duplicate) {
+        return {
+          ok: false as const,
+          status: 409,
+          code: 'DUPLICATE_ACTIVE_TOKEN',
+          message: `Patient already has an active token (${duplicate.token_number}, status: ${duplicate.queue_status}) in this department.`,
+        };
+      }
+    }
+
     // FIX: Capture previous status BEFORE modifying token.queue_status
     const previousStatus = token.queue_status;
+    const nowIso = new Date().toISOString();
     const baseMs = token.grace_expires_at ? Math.max(Date.now(), new Date(token.grace_expires_at).getTime()) : Date.now();
     const nextExpiry = new Date(baseMs + parsed.data.minutes * 60_000).toISOString();
 
@@ -1063,11 +1403,10 @@ app.post('/api/v1/queues/tokens/:id/extend', requireRoles('Doctor', 'Admin', 'Re
     token.extended_by_name = user.name;
     if (token.queue_status === 'No Show' || token.queue_status === 'Skipped') {
       token.queue_status = 'Called';
+      token.called_at = token.called_at ?? nowIso;
       token.completed_at = null;
       token.status_reason = `Re-called with +${parsed.data.minutes}m allowance: ${parsed.data.reason}`;
     }
-
-    const nowIso = new Date().toISOString();
     statusHistory.push({
       id: nextId('hist'),
       token_id: token.id,
@@ -1087,6 +1426,14 @@ app.post('/api/v1/queues/tokens/:id/extend', requireRoles('Doctor', 'Admin', 'Re
       created_at: nowIso,
     });
     recordAudit(user, `Extended waiting allowance for token ${token.token_number} by +${parsed.data.minutes}m (${previousStatus} -> ${token.queue_status})`, 'QueueToken', token.id);
+    void pgPersistTokenStatus(token);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      reason: 'extended',
+    });
 
     return { ok: true as const, token };
   });
@@ -1196,6 +1543,29 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
       if (!check.ok) {
         return { ok: false as const, status: 409, code: 'INVALID_STATE_TRANSITION', message: check.message };
       }
+
+      if (parsed.data.queue_status === 'In Consultation') {
+        const activeConflict = findActiveConsultationConflict(
+          tokens,
+          token,
+          user.role === 'Doctor' ? user.id : token.doctor_id,
+        );
+        if (activeConflict) {
+          return {
+            ok: false as const,
+            status: 409,
+            code: 'ACTIVE_CONSULTATION_EXISTS',
+            message: `Token ${activeConflict.token_number} is already in consultation. Complete or cancel it before starting ${token.token_number}.`,
+          };
+        }
+      }
+    } else if (parsed.data.queue_status && parsed.data.queue_status === token.queue_status) {
+      return {
+        ok: false as const,
+        status: 409,
+        code: parsed.data.queue_status === 'Cancelled' ? 'ALREADY_CANCELLED' : 'INVALID_STATE_TRANSITION',
+        message: `Token ${token.token_number} is already marked "${token.queue_status}".`,
+      };
     }
 
     if (parsed.data.priority && parsed.data.priority !== token.priority) {
@@ -1203,7 +1573,11 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
         return { ok: false as const, status: 409, code: 'TOKEN_CLOSED', message: 'Priority can only be changed on active tokens.' };
       }
       token.priority = parsed.data.priority;
-      token.priority_note = parsed.data.priority_note || (parsed.data.priority === 'Emergency' ? 'Authorized triage escalation' : undefined);
+      const suppliedNote = parsed.data.priority_note?.trim();
+      token.priority_note =
+        parsed.data.priority === 'Emergency'
+          ? suppliedNote || undefined
+          : undefined;
       recordAudit(
         user,
         `Set token ${token.token_number} priority to ${token.priority}${token.priority_note ? ` (${token.priority_note})` : ''}`,
@@ -1215,7 +1589,14 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
     if (parsed.data.queue_status && parsed.data.queue_status !== token.queue_status) {
       const nextStatus: TokenStatus = parsed.data.queue_status;
       token.queue_status = nextStatus;
-      if (parsed.data.note) token.status_reason = parsed.data.note;
+      const cleanNote = parsed.data.note?.trim();
+      if (cleanNote) {
+        token.status_reason = cleanNote;
+      } else if (nextStatus === 'Cancelled') {
+        token.status_reason = `Cancelled by ${user.role}`;
+      } else if (nextStatus === 'Called') {
+        token.status_reason = `Called by ${user.role}`;
+      }
 
       if (nextStatus === 'Called') {
         token.called_at = nowIso;
@@ -1223,6 +1604,7 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
         token.extension_minutes = 0;
         token.extension_reason = null;
         token.extended_by_name = null;
+        token.consultation_started_at = null;
         token.completed_at = null;
         queueMessages.push({
           id: nextId('msg'),
@@ -1235,8 +1617,11 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
         });
       } else if (nextStatus === 'In Consultation') {
         if (!token.called_at) token.called_at = nowIso;
+        if (user.role === 'Doctor') token.doctor_id = user.id;
         token.grace_expires_at = null;
         token.consultation_started_at = nowIso;
+        token.completed_at = null;
+        if (!cleanNote) token.status_reason = 'Consultation started';
       } else if (nextStatus === 'Completed' || nextStatus === 'Cancelled' || nextStatus === 'No Show' || nextStatus === 'Skipped') {
         token.grace_expires_at = null;
         token.completed_at = nowIso;
@@ -1251,12 +1636,111 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
         previous_status: prevStatus,
         new_status: nextStatus,
         changed_by_name: `${user.name} (${user.role})`,
-        note: parsed.data.note,
+        note: cleanNote || token.status_reason || undefined,
         changed_at: nowIso,
       });
-      recordAudit(user, `Updated token ${token.token_number} from ${prevStatus} to ${nextStatus}`, 'QueueToken', token.id);
+      recordAudit(
+        user,
+        `Updated token ${token.token_number} from ${prevStatus} to ${nextStatus}${cleanNote ? ` (${cleanNote})` : ''}`,
+        'QueueToken',
+        token.id,
+      );
     }
 
+    void pgPersistTokenStatus(token);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      reason: 'status_updated',
+    });
+
+    return { ok: true as const, token };
+  });
+
+  if (!out.ok) return apiError(res, out.status, out.code, out.message);
+  res.json({ success: true, data: formatToken(out.token, true) });
+});
+
+const requeueSchema = z.object({
+  reason: z.string().trim().max(200).optional(),
+  note: z.string().trim().max(200).optional(),
+});
+
+app.post('/api/v1/queues/tokens/:id/requeue', requireRoles('Doctor', 'Receptionist', 'Admin'), async (req: AuthedRequest, res) => {
+  const parsed = requeueSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid re-queue reason.');
+  }
+  const requeueNote = parsed.data.reason || parsed.data.note || 'Returned to waiting queue';
+
+  const out = await queueMutex.run(() => {
+    applyGraceSweepSync();
+    const token = tokens.find((t) => t.id === req.params.id);
+    if (!token) return { ok: false as const, status: 404, code: 'TOKEN_NOT_FOUND', message: 'Token not found.' };
+    const user = req.user!;
+    if (user.role === 'Doctor' && user.department_id !== token.department_id) {
+      return { ok: false as const, status: 403, code: 'DEPARTMENT_FORBIDDEN', message: 'Doctors can only re-queue tokens in their assigned department.' };
+    }
+    if (token.queue_status !== 'Skipped' && token.queue_status !== 'No Show') {
+      return {
+        ok: false as const,
+        status: 409,
+        code: 'INVALID_REQUEUE_STATUS',
+        message: 'Only Skipped or No Show tokens can be returned to the Waiting queue. Completed and Cancelled records are preserved.',
+      };
+    }
+
+    const duplicate = findDuplicateActiveTokenForPatient(tokens, token);
+    if (duplicate) {
+      return {
+        ok: false as const,
+        status: 409,
+        code: 'DUPLICATE_ACTIVE_TOKEN',
+        message: `Patient already has an active token (${duplicate.token_number}, status: ${duplicate.queue_status}) in this department.`,
+      };
+    }
+
+    const prevStatus = token.queue_status;
+    token.queue_status = 'Waiting';
+    token.called_at = null;
+    token.grace_expires_at = null;
+    token.extension_minutes = 0;
+    token.extension_reason = null;
+    token.extended_by_name = null;
+    token.consultation_started_at = null;
+    token.completed_at = null;
+    token.status_reason = requeueNote;
+
+    const nowIso = new Date().toISOString();
+    statusHistory.push({
+      id: nextId('hist'),
+      token_id: token.id,
+      previous_status: prevStatus,
+      new_status: 'Waiting',
+      changed_by_name: `${user.name} (${user.role})`,
+      note: requeueNote,
+      changed_at: nowIso,
+    });
+    queueMessages.push({
+      id: nextId('msg'),
+      token_id: token.id,
+      sender_role: user.role === 'Patient' ? 'System' : user.role,
+      sender_name: user.name,
+      body: `Your token ${token.token_number} has been placed back in the Waiting queue (${requeueNote}).`,
+      simulated: true,
+      created_at: nowIso,
+    });
+    recordAudit(user, `Re-queued token ${token.token_number} from ${prevStatus} to Waiting (${requeueNote})`, 'QueueToken', token.id);
+    void pgPersistTokenStatus(token);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      reason: 'requeued',
+    });
     return { ok: true as const, token };
   });
 
@@ -1285,11 +1769,17 @@ app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Adm
     const prevStatus = nextToken.queue_status;
     const nowIso = new Date().toISOString();
     nextToken.queue_status = 'Called';
+    if (user.role === 'Doctor' && !nextToken.doctor_id) {
+      nextToken.doctor_id = user.id;
+    }
     nextToken.called_at = nowIso;
     nextToken.grace_expires_at = new Date(Date.now() + queueSettings.grace_period_seconds * 1000).toISOString();
     nextToken.extension_minutes = 0;
     nextToken.extension_reason = null;
     nextToken.extended_by_name = null;
+    nextToken.consultation_started_at = null;
+    nextToken.completed_at = null;
+    nextToken.status_reason = `Called to ${dept.floor_room}`;
 
     statusHistory.push({
       id: nextId('hist'),
@@ -1310,6 +1800,14 @@ app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Adm
       created_at: nowIso,
     });
     recordAudit(user, `Called next token ${nextToken.token_number} in ${dept.name}`, 'QueueToken', nextToken.id);
+    void pgPersistTokenStatus(nextToken);
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: dept.id,
+      token_number: nextToken.token_number,
+      queue_status: nextToken.queue_status,
+      reason: 'call_next',
+    });
     return { ok: true as const, token: nextToken };
   });
 
@@ -1358,44 +1856,137 @@ app.get('/api/v1/staff/me', requireRoles('Receptionist', 'Doctor', 'Admin'), (re
   res.json({ success: true, data: sanitizeUser(req.user!) });
 });
 
-app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
-  applyGraceSweepSync();
+const selfAvailabilitySchema = z.object({
+  availability_status: z.enum(['Available', 'In Clinic', 'On Break', 'Off Duty']),
+});
+
+app.patch('/api/v1/staff/me/availability', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  const parsed = selfAvailabilitySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid availability status.');
+  }
   const user = req.user!;
-  const requestedDeptId = req.query.department_id ? String(req.query.department_id) : null;
-  const scopedDeptId = user.role === 'Doctor' ? user.department_id : requestedDeptId;
+  user.availability_status = parsed.data.availability_status;
+  void pgPersistStaffAvailability(user);
+  recordAudit(user, `Set own availability status to ${user.availability_status}`, 'Staff', user.id);
+  broadcastQueueEvent({ type: 'staff:updated', department_id: user.department_id });
+  res.json({ success: true, data: sanitizeUser(user) });
+});
 
-  const list = scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens;
-  const active = sortWaitingTokens(list.filter((t) => t.queue_status === 'Waiting'));
-  const called = list.filter((t) => t.queue_status === 'Called');
-  const inConsultation = list.filter((t) => t.queue_status === 'In Consultation');
-  const finished = list
-    .filter((t) => ['Completed', 'Skipped', 'Cancelled', 'No Show'].includes(t.queue_status))
-    .sort((a, b) => new Date(b.completed_at ?? b.issued_at).getTime() - new Date(a.completed_at ?? a.issued_at).getTime());
+app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'), async (req: AuthedRequest, res) => {
+  const payload = await queueMutex.run(() => {
+    applyGraceSweepSync();
+    const user = req.user!;
+    const requestedDeptId = req.query.department_id ? String(req.query.department_id) : null;
+    const scopedDeptId = user.role === 'Doctor' ? user.department_id : requestedDeptId;
 
-  const assignedDepartment = scopedDeptId ? departments.find((d) => d.id === scopedDeptId) : null;
+    const list = scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens;
+    const active = sortWaitingTokens(list.filter((t) => t.queue_status === 'Waiting'));
+    const called = list
+      .filter((t) => t.queue_status === 'Called')
+      .sort((a, b) => new Date(a.called_at ?? a.issued_at).getTime() - new Date(b.called_at ?? b.issued_at).getTime());
+    const inConsultation = list
+      .filter((t) => t.queue_status === 'In Consultation')
+      .sort(
+        (a, b) =>
+          new Date(b.consultation_started_at ?? b.called_at ?? b.issued_at).getTime() -
+          new Date(a.consultation_started_at ?? a.called_at ?? a.issued_at).getTime(),
+      );
+    const finished = list
+      .filter((t) => ['Completed', 'Skipped', 'Cancelled', 'No Show'].includes(t.queue_status))
+      .sort((a, b) => new Date(b.completed_at ?? b.issued_at).getTime() - new Date(a.completed_at ?? a.issued_at).getTime());
 
-  res.json({
-    success: true,
-    data: {
+    const assignedDepartment = scopedDeptId ? departments.find((d) => d.id === scopedDeptId) : null;
+
+    return {
       department: assignedDepartment ? getDeptSummary(assignedDepartment) : null,
       grace_settings: queueSettings,
       in_consultation: inConsultation.map((t) => formatToken(t, true)),
       called: called.map((t) => formatToken(t, true)),
       waiting: active.map((t) => formatToken(t, true)),
       completed: finished.map((t) => formatToken(t, true)),
-    },
+    };
   });
+
+  res.json({ success: true, data: payload });
 });
 
 // =====================================================================
 // ADMIN APIs (/api/v1/admin)
 // =====================================================================
+app.get('/api/v1/admin/overview', requireRoles('Admin'), (_req, res) => {
+  applyGraceSweepSync();
+  const realPatients = patients.filter((p) => !p.is_demo).length;
+  const demoPatients = patients.filter((p) => p.is_demo).length;
+  const activeDoctors = users.filter((u) => u.role === 'Doctor' && u.is_active);
+  res.json({
+    success: true,
+    data: {
+      storage: getDatabaseStatus(),
+      is_demo_data: getDatabaseStatus().mode !== 'postgres',
+      total_patients: patients.length,
+      demo_patients: demoPatients,
+      real_patients: realPatients,
+      total_doctors: activeDoctors.length,
+      available_doctors: activeDoctors.filter((u) => u.availability_status === 'Available' || u.availability_status === 'In Clinic').length,
+      total_staff: users.length,
+      active_staff: users.filter((u) => u.is_active).length,
+      active_departments: departments.filter((d) => d.is_active).length,
+      total_departments: departments.length,
+      active_tokens: tokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length,
+      waiting_tokens: tokens.filter((t) => t.queue_status === 'Waiting').length,
+      called_tokens: tokens.filter((t) => t.queue_status === 'Called').length,
+      in_consultation_tokens: tokens.filter((t) => t.queue_status === 'In Consultation').length,
+      completed_tokens: tokens.filter((t) => t.queue_status === 'Completed').length,
+      skipped_tokens: tokens.filter((t) => t.queue_status === 'Skipped').length,
+      no_show_tokens: tokens.filter((t) => t.queue_status === 'No Show').length,
+      cancelled_tokens: tokens.filter((t) => t.queue_status === 'Cancelled').length,
+      appointments_total: appointments.length,
+      appointments_pending: appointments.filter((a) => a.status === 'Scheduled' || a.status === 'Checked In').length,
+      avg_wait_mins: computeAvgWaitMins(tokens),
+      avg_consultation_mins: computeAvgConsultMins(tokens),
+      realtime_clients: getRealtimeClientCount(),
+      recent_audits: auditLogs.slice(0, 12),
+    },
+  });
+});
+
+app.get('/api/v1/admin/queues', requireRoles('Admin', 'Receptionist'), (req, res) => {
+  applyGraceSweepSync();
+  const deptId = req.query.department_id ? String(req.query.department_id).trim() : '';
+  const statusFilter = req.query.status ? String(req.query.status).trim() : '';
+  const sourceFilter = req.query.source ? String(req.query.source).trim().toLowerCase() : 'all';
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+
+  const list = tokens
+    .map((t) => formatToken(t, true) as ReturnType<typeof formatToken> & { patient_name?: string; patient_reference?: string })
+    .filter((t) => {
+      if (deptId && t.department_id !== deptId) return false;
+      if (statusFilter && t.queue_status !== statusFilter) return false;
+      if (sourceFilter === 'demo' && !t.is_demo) return false;
+      if (sourceFilter === 'real' && t.is_demo) return false;
+      if (q) {
+        const hay = `${t.token_number} ${t.patient_name ?? ''} ${t.patient_reference ?? ''} ${t.department_name} ${t.doctor_name ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+
+  res.json({ success: true, data: list });
+});
+
 app.get('/api/v1/admin/dashboard', requireRoles('Admin'), (_req, res) => {
   applyGraceSweepSync();
   res.json({
     success: true,
     data: {
-      hospital: HOSPITAL,
+      hospital: {
+        ...HOSPITAL,
+        name: queueSettings.hospital_name,
+        address: queueSettings.hospital_address,
+        contact: queueSettings.hospital_contact,
+      },
       storage: getDatabaseStatus(),
       total_departments: departments.length,
       active_departments: departments.filter((d) => d.is_active).length,
@@ -1406,6 +1997,81 @@ app.get('/api/v1/admin/dashboard', requireRoles('Admin'), (_req, res) => {
       recent_audits: auditLogs.slice(0, 12),
     },
   });
+});
+
+app.get('/api/v1/admin/doctors', requireRoles('Admin'), (_req, res) => {
+  const list = users
+    .filter((u) => u.role === 'Doctor')
+    .map((u) => {
+      const dept = departments.find((d) => d.id === u.department_id);
+      const docTokens = tokens.filter((t) => t.doctor_id === u.id || (t.department_id === u.department_id && !t.doctor_id));
+      return {
+        ...sanitizeUser(u),
+        user_id: u.id,
+        department_name: dept?.name ?? 'Unassigned',
+        waiting_count: docTokens.filter((t) => t.queue_status === 'Waiting').length,
+        active_count: docTokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length,
+        appointments_count: appointments.filter((a) => a.doctor_id === u.id && a.status !== 'Cancelled').length,
+      };
+    });
+  res.json({ success: true, data: list });
+});
+
+const createDoctorSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().email(),
+  password: z.string().min(MIN_STAFF_PASSWORD_LENGTH).max(128),
+  department_id: z.string().min(1),
+  designation: z.string().trim().min(2).max(80),
+  specialization: z.string().trim().min(2).max(100).optional(),
+  schedule_summary: z.string().trim().max(120).optional(),
+  room_label: z.string().trim().max(60).optional(),
+  phone: z.string().trim().max(24).optional(),
+  availability_status: z.enum(['Available', 'In Clinic', 'On Break', 'Off Duty']).optional(),
+});
+
+app.post('/api/v1/admin/doctors', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const parsed = createDoctorSchema.safeParse(req.body);
+  if (!parsed.success || !isStrongStaffPassword(parsed.data?.password ?? '')) {
+    return apiError(
+      res,
+      400,
+      'VALIDATION_ERROR',
+      `Please provide valid doctor details (password must be at least ${MIN_STAFF_PASSWORD_LENGTH} characters).`,
+    );
+  }
+  const email = parsed.data.email.toLowerCase();
+  if (users.some((u) => u.email === email)) {
+    return apiError(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists.');
+  }
+  const dept = departments.find((d) => d.id === parsed.data.department_id);
+  if (!dept) {
+    return apiError(res, 404, 'DEPARTMENT_NOT_FOUND', 'Selected department does not exist.');
+  }
+  const { salt, hash } = hashPassword(parsed.data.password);
+  const newDoc: StoredUser = {
+    id: nextId('usr'),
+    name: parsed.data.name,
+    email,
+    password_salt: salt,
+    password_hash: hash,
+    role: 'Doctor',
+    access_role: 'Doctor',
+    designation: parsed.data.designation,
+    specialization: parsed.data.specialization || parsed.data.designation,
+    schedule_summary: parsed.data.schedule_summary || 'Mon–Sat · 09:00 AM – 04:00 PM',
+    availability_status: parsed.data.availability_status ?? 'Available',
+    department_id: dept.id,
+    room_label: parsed.data.room_label || dept.floor_room,
+    phone: parsed.data.phone || undefined,
+    is_active: true,
+    created_at: new Date().toISOString(),
+    is_demo: false,
+  };
+  users.push(newDoc);
+  recordAudit(req.user!, `Added doctor ${newDoc.name} to ${dept.name}`, 'Doctor', newDoc.id);
+  broadcastQueueEvent({ type: 'staff:updated', department_id: dept.id });
+  res.status(201).json({ success: true, data: { ...sanitizeUser(newDoc), user_id: newDoc.id, created_at: newDoc.created_at } });
 });
 
 app.get('/api/v1/admin/staff', requireRoles('Admin'), (_req, res) => {
@@ -1422,8 +2088,23 @@ const createStaffSchema = z.object({
   email: z.string().email(),
   password: z.string().min(MIN_STAFF_PASSWORD_LENGTH).max(128),
   role: z.enum(['Receptionist', 'Doctor', 'Admin']),
+  access_role: z
+    .enum([
+      'Super Admin',
+      'Hospital Admin',
+      'Receptionist',
+      'Doctor',
+      'Queue Manager',
+      'Emergency Staff',
+    ])
+    .optional(),
   designation: z.string().trim().min(2).max(80),
+  specialization: z.string().trim().max(100).optional(),
+  schedule_summary: z.string().trim().max(120).optional(),
+  room_label: z.string().trim().max(60).optional(),
+  phone: z.string().trim().max(24).optional(),
   department_id: z.string().nullable().optional(),
+  availability_status: z.enum(['Available', 'In Clinic', 'On Break', 'Off Duty']).optional(),
 });
 
 app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res) => {
@@ -1443,6 +2124,13 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
   if (parsed.data.role === 'Doctor' && !parsed.data.department_id) {
     return apiError(res, 400, 'DEPARTMENT_REQUIRED', 'Doctors must be assigned to a department.');
   }
+  const derivedAccessRole: AccessRole =
+    parsed.data.access_role ??
+    (parsed.data.role === 'Admin'
+      ? 'Hospital Admin'
+      : parsed.data.role === 'Doctor'
+        ? 'Doctor'
+        : 'Receptionist');
   const { salt, hash } = hashPassword(parsed.data.password);
   const newUser: StoredUser = {
     id: nextId('usr'),
@@ -1451,13 +2139,21 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
     password_salt: salt,
     password_hash: hash,
     role: parsed.data.role,
+    access_role: derivedAccessRole,
     designation: parsed.data.designation,
-    department_id: parsed.data.role === 'Doctor' ? parsed.data.department_id ?? null : null,
+    specialization: parsed.data.specialization || undefined,
+    schedule_summary: parsed.data.schedule_summary || undefined,
+    room_label: parsed.data.room_label || undefined,
+    phone: parsed.data.phone || undefined,
+    availability_status: parsed.data.availability_status ?? 'Available',
+    department_id: parsed.data.department_id || null,
     is_active: true,
     created_at: new Date().toISOString(),
+    is_demo: false,
   };
   users.push(newUser);
-  recordAudit(req.user!, `Added staff account ${newUser.name} (${newUser.role})`, 'Staff', newUser.id);
+  recordAudit(req.user!, `Added staff account ${newUser.name} (${newUser.access_role})`, 'Staff', newUser.id);
+  broadcastQueueEvent({ type: 'staff:updated', department_id: newUser.department_id });
   res.status(201).json({
     success: true,
     data: { ...sanitizeUser(newUser), user_id: newUser.id, created_at: newUser.created_at },
@@ -1465,25 +2161,56 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
 });
 
 const patchStaffSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  role: z.enum(['Receptionist', 'Doctor', 'Admin']).optional(),
+  access_role: z
+    .enum([
+      'Super Admin',
+      'Hospital Admin',
+      'Receptionist',
+      'Doctor',
+      'Queue Manager',
+      'Emergency Staff',
+    ])
+    .optional(),
   department_id: z.string().nullable().optional(),
   designation: z.string().trim().min(2).max(80).optional(),
+  specialization: z.string().trim().max(100).nullable().optional(),
+  schedule_summary: z.string().trim().max(120).nullable().optional(),
+  room_label: z.string().trim().max(60).nullable().optional(),
+  phone: z.string().trim().max(24).nullable().optional(),
+  availability_status: z.enum(['Available', 'In Clinic', 'On Break', 'Off Duty']).optional(),
   is_active: z.boolean().optional(),
 });
 
-app.patch('/api/v1/admin/staff/:id', requireRoles('Admin'), (req: AuthedRequest, res) => {
+function handlePatchStaff(req: AuthedRequest, res: Response) {
   const target = users.find((u) => u.id === req.params.id);
   if (!target) return apiError(res, 404, 'NOT_FOUND', 'Staff record not found.');
   const parsed = patchStaffSchema.safeParse(req.body);
   if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid staff update payload.');
-  if (parsed.data.department_id !== undefined) target.department_id = parsed.data.department_id;
-  if (parsed.data.designation !== undefined) target.designation = parsed.data.designation;
-  if (parsed.data.is_active !== undefined) target.is_active = parsed.data.is_active;
+  const d = parsed.data;
+  if (d.name !== undefined) target.name = d.name;
+  if (d.role !== undefined) target.role = d.role;
+  if (d.access_role !== undefined) target.access_role = d.access_role;
+  if (d.department_id !== undefined) target.department_id = d.department_id || null;
+  if (d.designation !== undefined) target.designation = d.designation;
+  if (d.specialization !== undefined) target.specialization = d.specialization || undefined;
+  if (d.schedule_summary !== undefined) target.schedule_summary = d.schedule_summary || undefined;
+  if (d.room_label !== undefined) target.room_label = d.room_label || undefined;
+  if (d.phone !== undefined) target.phone = d.phone || undefined;
+  if (d.availability_status !== undefined) target.availability_status = d.availability_status;
+  if (d.is_active !== undefined) target.is_active = d.is_active;
+  void pgPersistStaffAvailability(target);
   recordAudit(req.user!, `Updated staff record for ${target.name}`, 'Staff', target.id);
+  broadcastQueueEvent({ type: 'staff:updated', department_id: target.department_id });
   res.json({
     success: true,
     data: { ...sanitizeUser(target), user_id: target.id, created_at: target.created_at },
   });
-});
+}
+
+app.patch('/api/v1/admin/staff/:id', requireRoles('Admin'), handlePatchStaff);
+app.patch('/api/v1/admin/doctors/:id', requireRoles('Admin'), handlePatchStaff);
 
 app.get('/api/v1/admin/departments', requireRoles('Admin'), (_req, res) => {
   res.json({ success: true, data: departments.map(getDeptSummary) });
@@ -1493,6 +2220,7 @@ const createDeptSchema = z.object({
   name: z.string().trim().min(2).max(80),
   code: z.string().trim().min(1).max(4).transform((s) => s.toUpperCase()),
   floor_room: z.string().trim().min(2).max(80),
+  location_code: z.string().trim().min(2).max(16).optional(),
   description: z.string().trim().min(4).max(240),
   avg_consultation_mins: z.coerce.number().int().min(3).max(60),
 });
@@ -1511,20 +2239,26 @@ app.post('/api/v1/admin/departments', requireRoles('Admin'), (req: AuthedRequest
     name: parsed.data.name,
     code: parsed.data.code,
     floor_room: parsed.data.floor_room,
-    location_code: 'REC-01',
+    location_code: parsed.data.location_code?.toUpperCase() || 'REC-01',
     description: parsed.data.description,
     avg_consultation_mins: parsed.data.avg_consultation_mins,
     is_active: true,
     last_token_seq: 0,
+    is_demo: false,
   };
   departments.push(dept);
+  void pgPersistDepartment(dept);
   recordAudit(req.user!, `Created department ${dept.name} (${dept.code})`, 'Department', dept.id);
+  broadcastQueueEvent({ type: 'department:updated', department_id: dept.id });
   res.status(201).json({ success: true, data: getDeptSummary(dept) });
 });
 
 const patchDeptSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
+  code: z.string().trim().min(1).max(4).transform((s) => s.toUpperCase()).optional(),
   floor_room: z.string().trim().min(2).max(80).optional(),
+  location_code: z.string().trim().min(2).max(16).optional(),
+  description: z.string().trim().min(4).max(240).optional(),
   avg_consultation_mins: z.coerce.number().int().min(3).max(60).optional(),
   is_active: z.boolean().optional(),
 });
@@ -1534,12 +2268,196 @@ app.patch('/api/v1/admin/departments/:id', requireRoles('Admin'), (req: AuthedRe
   if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
   const parsed = patchDeptSchema.safeParse(req.body);
   if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid department update values.');
+  if (parsed.data.code && parsed.data.code !== dept.code && departments.some((d) => d.code === parsed.data.code)) {
+    return apiError(res, 409, 'CODE_EXISTS', `Department code "${parsed.data.code}" is already in use.`);
+  }
   if (parsed.data.name !== undefined) dept.name = parsed.data.name;
+  if (parsed.data.code !== undefined) dept.code = parsed.data.code;
   if (parsed.data.floor_room !== undefined) dept.floor_room = parsed.data.floor_room;
+  if (parsed.data.location_code !== undefined) dept.location_code = parsed.data.location_code.toUpperCase();
+  if (parsed.data.description !== undefined) dept.description = parsed.data.description;
   if (parsed.data.avg_consultation_mins !== undefined) dept.avg_consultation_mins = parsed.data.avg_consultation_mins;
   if (parsed.data.is_active !== undefined) dept.is_active = parsed.data.is_active;
+  void pgPersistDepartment(dept);
   recordAudit(req.user!, `Updated department ${dept.name}`, 'Department', dept.id);
+  broadcastQueueEvent({ type: 'department:updated', department_id: dept.id });
   res.json({ success: true, data: getDeptSummary(dept) });
+});
+
+// =====================================================================
+// APPOINTMENTS APIs (/api/v1/appointments)
+// =====================================================================
+function formatAppointment(apt: StoredAppointment) {
+  const dept = departments.find((d) => d.id === apt.department_id);
+  const doc = apt.doctor_id ? users.find((u) => u.id === apt.doctor_id) : null;
+  const tok = apt.linked_token_id ? tokens.find((t) => t.id === apt.linked_token_id) : null;
+  const pat = patients.find((p) => p.id === apt.patient_id);
+  return {
+    ...apt,
+    patient_name: pat?.full_name ?? 'Walk-in Patient',
+    patient_reference: pat?.patient_reference ?? 'PT-0000',
+    patient_phone: pat?.phone ?? undefined,
+    department_name: dept?.name ?? 'Unknown Department',
+    doctor_name: doc?.name ?? null,
+    linked_token_number: tok?.token_number ?? null,
+  };
+}
+
+app.get('/api/v1/appointments', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const statusFilter = req.query.status ? String(req.query.status).trim() : '';
+  const deptId = req.query.department_id ? String(req.query.department_id).trim() : '';
+  const docId = req.query.doctor_id ? String(req.query.doctor_id).trim() : '';
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+
+  const list = appointments
+    .filter((a) => {
+      if (user.role === 'Doctor' && a.department_id !== user.department_id) return false;
+      if (deptId && a.department_id !== deptId) return false;
+      if (docId && a.doctor_id !== docId) return false;
+      if (statusFilter && a.status !== statusFilter) return false;
+      if (q) {
+        const pat = patients.find((p) => p.id === a.patient_id);
+        const hay = `${pat?.full_name ?? ''} ${pat?.phone ?? ''} ${a.reason ?? ''} ${a.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .map(formatAppointment)
+    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+
+  res.json({ success: true, data: list });
+});
+
+const createAppointmentSchema = z.object({
+  patient_id: z.string().optional(),
+  patient_name: z.string().trim().min(2).max(100),
+  patient_phone: z.string().trim().max(24).optional(),
+  age: z.coerce.number().int().min(0).max(120).optional(),
+  department_id: z.string().min(1),
+  doctor_id: z.string().nullable().optional(),
+  scheduled_at: z.string().min(4),
+  reason: z.string().trim().min(2).max(200),
+  notes: z.string().trim().max(300).optional(),
+});
+
+app.post('/api/v1/appointments', requireRoles('Receptionist', 'Doctor', 'Admin'), (req: AuthedRequest, res) => {
+  const parsed = createAppointmentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please provide valid appointment details.');
+  }
+  const dept = departments.find((d) => d.id === parsed.data.department_id && d.is_active);
+  if (!dept) return apiError(res, 404, 'DEPARTMENT_NOT_FOUND', 'Department not found or inactive.');
+
+  let patientId = parsed.data.patient_id ?? '';
+  if (!patientId || !patients.some((p) => p.id === patientId)) {
+    const newPat = {
+      id: nextId('pat'),
+      patient_reference: getNextPatientReference(),
+      full_name: parsed.data.patient_name,
+      age: parsed.data.age ?? 32,
+      phone: parsed.data.patient_phone || '+91 98000 00000',
+      visit_reason: parsed.data.reason,
+      created_at: new Date().toISOString(),
+      is_demo: false,
+    };
+    patients.unshift(newPat);
+    void pgPersistPatient(newPat);
+    patientId = newPat.id;
+  }
+
+  const parsedDate = new Date(parsed.data.scheduled_at);
+  const scheduledIso = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+  const nowIso = new Date().toISOString();
+
+  const apt: StoredAppointment = {
+    id: nextId('apt'),
+    hospital_id: HOSPITAL.id,
+    patient_id: patientId,
+    department_id: dept.id,
+    doctor_id: parsed.data.doctor_id || null,
+    scheduled_at: scheduledIso,
+    reason: parsed.data.reason,
+    status: 'Scheduled',
+    notes: parsed.data.notes || undefined,
+    linked_token_id: null,
+    is_demo: false,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  appointments.unshift(apt);
+  void pgPersistAppointmentStatus(apt);
+  recordAudit(req.user!, `Scheduled appointment for ${parsed.data.patient_name} (${dept.name})`, 'Appointment', apt.id);
+  broadcastQueueEvent({ type: 'appointment:updated', department_id: dept.id });
+  res.status(201).json({ success: true, data: formatAppointment(apt) });
+});
+
+const patchAppointmentSchema = z.object({
+  status: z.enum(['Scheduled', 'Checked In', 'Completed', 'Cancelled', 'No Show']).optional(),
+  scheduled_at: z.string().optional(),
+  notes: z.string().trim().max(300).optional(),
+  check_in_token: z.boolean().optional(),
+});
+
+app.patch('/api/v1/appointments/:id', requireRoles('Receptionist', 'Doctor', 'Admin'), async (req: AuthedRequest, res) => {
+  const apt = appointments.find((a) => a.id === req.params.id);
+  if (!apt) return apiError(res, 404, 'NOT_FOUND', 'Appointment not found.');
+  const user = req.user!;
+  if (user.role === 'Doctor' && user.department_id !== apt.department_id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only update appointments in their assigned department.');
+  }
+  const parsed = patchAppointmentSchema.safeParse(req.body);
+  if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid appointment update payload.');
+
+  let issuedToken: ReturnType<typeof formatToken> | null = null;
+  let trackingTokenRaw: string | null = null;
+
+  await queueMutex.run(() => {
+    if (parsed.data.status !== undefined) apt.status = parsed.data.status as AppointmentStatus;
+    if (parsed.data.scheduled_at !== undefined) {
+      const dt = new Date(parsed.data.scheduled_at);
+      if (!Number.isNaN(dt.getTime())) apt.scheduled_at = dt.toISOString();
+    }
+    if (parsed.data.notes !== undefined) apt.notes = parsed.data.notes || undefined;
+
+    if (parsed.data.check_in_token && !apt.linked_token_id) {
+      const dept = departments.find((d) => d.id === apt.department_id);
+      if (dept) {
+        const resTok = issueTokenInternal({
+          dept,
+          patientId: apt.patient_id,
+          doctorId: apt.doctor_id,
+          priority: 'Standard',
+          source: 'Reception',
+          actorLabel: `${user.name} (Appointment Check-in)`,
+          isDemo: apt.is_demo,
+        });
+        apt.linked_token_id = resTok.token.id;
+        apt.status = 'Checked In';
+        issuedToken = formatToken(resTok.token, true);
+        trackingTokenRaw = resTok.trackingTokenRaw;
+        void pgPersistTokenStatus(resTok.token);
+        broadcastQueueEvent({
+          type: 'token:created',
+          department_id: dept.id,
+          token_number: resTok.token.token_number,
+          queue_status: resTok.token.queue_status,
+        });
+      }
+    }
+  });
+
+  void pgPersistAppointmentStatus(apt);
+  recordAudit(user, `Updated appointment ${apt.id} (${apt.status})`, 'Appointment', apt.id);
+  broadcastQueueEvent({ type: 'appointment:updated', department_id: apt.department_id });
+
+  res.json({
+    success: true,
+    data: {
+      ...formatAppointment(apt),
+      ...(issuedToken ? { issued_token: issuedToken, tracking_token: trackingTokenRaw } : {}),
+    },
+  });
 });
 
 app.get('/api/v1/admin/locations', requireRoles('Admin'), (_req, res) => {
@@ -1851,9 +2769,89 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  // Periodic server-side grace-period sweep so expired Called tokens become No Show even with no active polling
+  const graceSweepTimer = setInterval(() => {
+    void queueMutex.run(() => {
+      applyGraceSweepSync();
+    });
+  }, 2_000);
+  graceSweepTimer.unref?.();
+
+  // Automatic fictional demo patient arrivals (STRICTLY DEMO MODE ONLY)
+  let demoArrivalCounter = 0;
+  let lastDemoArrivalMs = Date.now();
+  const demoArrivalTimer = setInterval(() => {
+    if (!isRuntimeDemoMode() || !queueSettings.auto_demo_arrivals_enabled) {
+      return;
+    }
+    const intervalMs = Math.max(15, queueSettings.demo_arrival_interval_seconds || 45) * 1000;
+    if (Date.now() - lastDemoArrivalMs < intervalMs) {
+      return;
+    }
+    lastDemoArrivalMs = Date.now();
+    void queueMutex.run(() => {
+      if (!isRuntimeDemoMode() || !queueSettings.auto_demo_arrivals_enabled) return;
+      applyGraceSweepSync();
+      demoArrivalCounter += 1;
+      const draft = buildDemoPatientDraft(departments, tokens, patients, demoArrivalCounter);
+      if (!draft) return;
+
+      const deptDoctors = users.filter(
+        (u) => u.role === 'Doctor' && u.is_active && u.department_id === draft.department.id,
+      );
+      const assignedDoc =
+        deptDoctors.length > 0
+          ? deptDoctors[demoArrivalCounter % deptDoctors.length]
+          : null;
+
+      const demoPatient = {
+        id: nextId('pat-demo'),
+        patient_reference: getNextPatientReference(),
+        full_name: draft.full_name,
+        age: draft.age,
+        phone: draft.phone,
+        visit_reason: draft.visit_reason,
+        created_at: new Date().toISOString(),
+        is_demo: true,
+      };
+      patients.unshift(demoPatient);
+
+      const { token } = issueTokenInternal({
+        dept: draft.department,
+        patientId: demoPatient.id,
+        doctorId: assignedDoc?.id ?? null,
+        priority: 'Standard',
+        source: 'Self-Service',
+        actorLabel: 'Demo Arrival Simulator',
+        isDemo: true,
+      });
+
+      pruneExcessClosedDemoRecords(tokens, patients);
+
+      broadcastQueueEvent({
+        type: 'token:created',
+        department_id: draft.department.id,
+        token_number: token.token_number,
+        queue_status: token.queue_status,
+        entity_id: token.id,
+        reason: 'demo_arrival',
+        is_demo: true,
+      });
+    });
+  }, 5_000);
+  demoArrivalTimer.unref?.();
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`API Line Breaker server running on http://0.0.0.0:${PORT}`);
   });
+
+  const cleanupTimers = () => {
+    clearInterval(graceSweepTimer);
+    clearInterval(demoArrivalTimer);
+    server.close();
+  };
+  process.once('SIGTERM', cleanupTimers);
+  process.once('SIGINT', cleanupTimers);
 }
 
 startServer().catch((err) => {

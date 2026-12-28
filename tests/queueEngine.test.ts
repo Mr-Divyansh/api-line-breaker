@@ -6,6 +6,8 @@ import {
   canExtendStatus,
   canTransition,
   evaluateGraceExpiryAndProgression,
+  findActiveConsultationConflict,
+  findDuplicateActiveTokenForPatient,
   sortWaitingTokens,
   validateStatusTransition,
 } from '../server/queueEngine';
@@ -141,3 +143,50 @@ test('AsyncMutex serializes concurrent queue updates without lost increments', a
   assert.equal(counter, 12);
   assert.deepEqual(new Set(results).size, 12);
 });
+
+test('findActiveConsultationConflict blocks concurrent consultations in same department or by same doctor', () => {
+  const existing: StoredToken[] = [
+    makeToken({ id: 't-active', token_number: 'GM-001', department_id: 'dept-gm', doctor_id: 'doc-1', queue_status: 'In Consultation' }),
+  ];
+
+  // Different token, same department -> blocked
+  const sameDept = findActiveConsultationConflict(existing, { id: 't-next', department_id: 'dept-gm' }, 'doc-2');
+  assert.equal(sameDept?.token_number, 'GM-001');
+
+  // Different token, different department, same doctor -> blocked
+  const sameDoc = findActiveConsultationConflict(existing, { id: 't-other', department_id: 'dept-cardio' }, 'doc-1');
+  assert.equal(sameDoc?.token_number, 'GM-001');
+
+  // Different department, different doctor -> allowed
+  const noConflict = findActiveConsultationConflict(existing, { id: 't-other', department_id: 'dept-cardio' }, 'doc-2');
+  assert.equal(noConflict, null);
+});
+
+test('findDuplicateActiveTokenForPatient prevents duplicate active queue entries on re-queue or extend', () => {
+  const existing: StoredToken[] = [
+    makeToken({ id: 't-old', patient_id: 'pat-1', department_id: 'dept-gm', queue_status: 'Skipped', token_number: 'GM-002' }),
+    makeToken({ id: 't-new', patient_id: 'pat-1', department_id: 'dept-gm', queue_status: 'Waiting', token_number: 'GM-009' }),
+    makeToken({ id: 't-other-dept', patient_id: 'pat-2', department_id: 'dept-cardio', queue_status: 'Waiting', token_number: 'CD-001' }),
+    makeToken({ id: 't-closed', patient_id: 'pat-2', department_id: 'dept-gm', queue_status: 'Completed', token_number: 'GM-001' }),
+  ];
+
+  // pat-1 already has active GM-009 in dept-gm
+  const dup = findDuplicateActiveTokenForPatient(existing, { id: 't-old', patient_id: 'pat-1', department_id: 'dept-gm' });
+  assert.equal(dup?.token_number, 'GM-009');
+
+  // pat-2 has active token in another dept and completed token in dept-gm -> no duplicate
+  const ok = findDuplicateActiveTokenForPatient(existing, { id: 't-candidate', patient_id: 'pat-2', department_id: 'dept-gm' });
+  assert.equal(ok, null);
+});
+
+test('cancellation transitions allow eligible states and block Completed or duplicate Cancelled', () => {
+  assert.equal(canTransition('Waiting', 'Cancelled'), true);
+  assert.equal(canTransition('Called', 'Cancelled'), true);
+  assert.equal(canTransition('In Consultation', 'Cancelled'), true);
+  assert.equal(canTransition('Skipped', 'Cancelled'), true);
+  assert.equal(canTransition('No Show', 'Cancelled'), true);
+  assert.equal(canTransition('Completed', 'Cancelled'), false);
+  assert.equal(canTransition('Cancelled', 'Cancelled'), false);
+  assert.deepEqual(ALLOWED_TRANSITIONS.Cancelled, []);
+});
+

@@ -32,6 +32,7 @@ import {
 import type { AppView } from '../lib/format';
 import { formatWaitMins } from '../lib/format';
 import type { AuthUser, Department } from '../types';
+import hospitalInteriorBg from '../assets/images/login_hospital_interior_1798468441928.jpg';
 
 interface StaffLoginViewProps {
   user?: AuthUser | null;
@@ -185,107 +186,127 @@ export function StaffLoginView({
   const roleDashboard = user ? getDashboardViewForRole(user.role) : 'home';
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex flex-col bg-[#050C1A] text-white">
-      {/* Main Dark Navy Login Stage */}
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col bg-[#F1F5FA] dark:bg-[#050C1A] text-[#0F1E36] dark:text-white transition-colors duration-200">
+      {/* Main Hospital Interior Atmospheric Login Stage */}
       <section className="relative flex-1 overflow-hidden">
-        {/* Restrained architectural grid & electric-blue ambient glow */}
-        <div
+        {/* Modern sunlit hospital reception backdrop */}
+        <img
+          src={hospitalInteriorBg}
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(ellipse 65% 50% at 18% 20%, rgba(22, 119, 242, 0.24), transparent 65%), radial-gradient(ellipse 50% 45% at 88% 75%, rgba(14, 165, 233, 0.14), transparent 65%), linear-gradient(180deg, #050C1A 0%, #071226 52%, #050B18 100%)',
-          }}
+          loading="eager"
+          decoding="async"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-[0.42] dark:opacity-[0.28] scale-[1.01] transition-opacity duration-300"
         />
+
+        {/* Light Mode readable architectural scrim */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, #93C5FD 1px, transparent 1px), linear-gradient(to bottom, #93C5FD 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-          }}
+          className="pointer-events-none absolute inset-0 dark:hidden bg-gradient-to-br from-[#F6F9FD]/92 via-[#EEF4FB]/82 to-[#E4EEF9]/90"
+        />
+
+        {/* Dark Mode calm clinical scrim */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none hidden dark:block absolute inset-0 bg-gradient-to-b from-[#050C1A]/86 via-[#071226]/78 to-[#050B18]/92"
+        />
+
+        {/* Subtle ambient corner glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_50%_at_16%_18%,rgba(22,119,242,0.12),transparent_68%),radial-gradient(ellipse_48%_46%_at_86%_80%,rgba(14,165,233,0.09),transparent_68%)] dark:bg-[radial-gradient(ellipse_65%_52%_at_16%_18%,rgba(22,119,242,0.24),transparent_66%),radial-gradient(ellipse_50%_46%_at_86%_80%,rgba(56,189,248,0.14),transparent_66%)]"
         />
 
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16">
-          {/* Top Navigation Bar inside Login Stage */}
+          {/* Top Bar inside Login Stage */}
           <div className="flex items-center justify-between gap-4 mb-8 sm:mb-10">
             <button
               type="button"
               onClick={onBackHome}
-              className="alb-btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium text-white/80 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+              className="alb-btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium text-[#123B66] dark:text-white/85 hover:text-[#1677F2] dark:hover:text-white bg-white/85 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.12] border border-slate-200/90 dark:border-white/12 shadow-[0_1px_2px_rgba(11,20,40,0.05)] backdrop-blur-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8]"
             >
               <ArrowLeft className="w-4 h-4" />
               Back to Home
             </button>
 
-            <div className="hidden sm:inline-flex items-center gap-2 text-xs font-medium text-[#93C5FD]">
-              <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
+            <div className="hidden sm:inline-flex items-center gap-2 text-xs font-medium text-[#123B66]/85 dark:text-[#93C5FD]">
+              <ShieldCheck className="w-4 h-4 text-[#1677F2] dark:text-[#38BDF8]" />
               Protected Browser Session
             </div>
           </div>
 
-          {/* Two-Column Responsive Layout (Auth card first on mobile, right column on desktop) */}
+          {/* Two-Column Responsive Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Brand & Trust Context */}
             <div className="order-2 lg:order-1 lg:col-span-5 space-y-6 lg:pt-4 alb-hero-rise">
-              <BrandLogo size="lg" inverted />
+              <div className="dark:hidden">
+                <BrandLogo size="lg" />
+              </div>
+              <div className="hidden dark:block">
+                <BrandLogo size="lg" inverted />
+              </div>
 
               <div className="space-y-3">
-                <p className="text-xs font-semibold tracking-[0.16em] uppercase text-[#38BDF8]">
+                <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#1677F2] dark:text-[#38BDF8]">
                   Hospital Queue &amp; Portal Access
                 </p>
-                <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.12] text-balance">
+                <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0B1B36] dark:text-white leading-[1.12] text-balance">
                   Secure Staff Access.{' '}
-                  <span className="bg-gradient-to-r from-[#38BDF8] via-[#60A5FA] to-[#1677F2] bg-clip-text text-transparent">
+                  <span className="text-[#1677F2] dark:text-[#38BDF8]">
                     Zero Barrier for Patients.
                   </span>
                 </h1>
-                <p className="text-sm sm:text-[15px] text-white/70 leading-relaxed max-w-md">
+                <p className="text-sm sm:text-[15px] text-[#3B4F6B] dark:text-white/75 leading-relaxed max-w-md">
                   Sign in with your assigned hospital staff email to open your role-specific Reception, Doctor, or Admin workspace.
                 </p>
               </div>
 
-              {/* Concise Verified Security Highlights */}
-              <div className="space-y-3.5 pt-2 border-t border-white/10">
+              {/* Verified Security Highlights */}
+              <div className="space-y-3.5 pt-4 border-t border-slate-300/70 dark:border-white/12">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#1677F2]/15 border border-[#1677F2]/30 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-4 h-4 text-[#38BDF8]" />
+                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#1677F2]/10 dark:bg-[#1677F2]/20 border border-[#1677F2]/20 dark:border-[#38BDF8]/30 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-[#1677F2] dark:text-[#38BDF8]" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">Server-Verified Role Security</p>
-                    <p className="text-xs text-white/60 leading-relaxed">
+                    <p className="text-sm font-semibold text-[#0F1E36] dark:text-white">
+                      Server-Verified Role Security
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-white/65 leading-relaxed">
                       Passwords are verified with salted scrypt hashing and expiring HttpOnly cookies — never stored in local storage.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#1677F2]/15 border border-[#1677F2]/30 flex items-center justify-center shrink-0">
-                    <UserCheck className="w-4 h-4 text-[#38BDF8]" />
+                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#1677F2]/10 dark:bg-[#1677F2]/20 border border-[#1677F2]/20 dark:border-[#38BDF8]/30 flex items-center justify-center shrink-0">
+                    <UserCheck className="w-4 h-4 text-[#1677F2] dark:text-[#38BDF8]" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">Dedicated OPD Workspaces</p>
-                    <p className="text-xs text-white/60 leading-relaxed">
+                    <p className="text-sm font-semibold text-[#0F1E36] dark:text-white">
+                      Dedicated OPD Workspaces
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-white/65 leading-relaxed">
                       Automatic redirect to Reception Desk, Doctor Queue, or Admin Console based on your authorized role.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#16A36A]/15 border border-[#16A36A]/30 flex items-center justify-center shrink-0">
-                    <Ticket className="w-4 h-4 text-[#34D399]" />
+                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#16A36A]/10 dark:bg-[#16A36A]/18 border border-[#16A36A]/25 dark:border-[#34D399]/30 flex items-center justify-center shrink-0">
+                    <Ticket className="w-4 h-4 text-[#0F7D52] dark:text-[#34D399]" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">Patients Never Need a Login</p>
-                    <p className="text-xs text-white/60 leading-relaxed">
+                    <p className="text-sm font-semibold text-[#0F1E36] dark:text-white">
+                      Patients Never Need a Login
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-white/65 leading-relaxed">
                       Token registration and live queue tracking work directly with private QR links — no account required.
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Patient Shortcut & Emergency Link */}
+              {/* Patient Shortcut & Emergency Guidance */}
               <div className="pt-2 flex flex-wrap items-center gap-4">
                 <button
                   type="button"
@@ -293,17 +314,17 @@ export function StaffLoginView({
                     setActiveTab('patient');
                     patientTabRef.current?.focus();
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-white bg-[#1677F2]/20 hover:bg-[#1677F2]/35 border border-[#38BDF8]/35 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-[#123B66] dark:text-white bg-white/90 dark:bg-[#1677F2]/22 hover:bg-white dark:hover:bg-[#1677F2]/35 border border-slate-300/80 dark:border-[#38BDF8]/35 shadow-[0_1px_2px_rgba(11,20,40,0.05)] transition-colors cursor-pointer"
                 >
-                  <Ticket className="w-3.5 h-3.5 text-[#38BDF8]" />
-                  Login as Patient
+                  <Ticket className="w-3.5 h-3.5 text-[#1677F2] dark:text-[#38BDF8]" />
+                  Patient Queue Access
                 </button>
                 <button
                   type="button"
                   onClick={() => safeNavigate('emergency')}
-                  className="inline-flex items-center gap-2 text-left text-xs font-semibold text-[#FCA5A5] hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F52235] rounded"
+                  className="inline-flex items-center gap-2 text-left text-xs font-semibold text-[#C81E2E] dark:text-[#FCA5A5] hover:underline transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F52235] rounded"
                 >
-                  <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#F87171]" />
+                  <PhoneCall className="w-3.5 h-3.5 shrink-0 text-[#DC2626] dark:text-[#F87171]" />
                   <span>Emergency? View 112 / 108 guidance</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
@@ -312,19 +333,13 @@ export function StaffLoginView({
 
             {/* Right Authentication Card */}
             <div className="order-1 lg:order-2 lg:col-span-7 alb-hero-pop">
-              <div className="relative rounded-2xl bg-[#0B172E]/95 border border-white/[0.12] shadow-[0_24px_70px_rgba(0,0,0,0.52)] overflow-hidden backdrop-blur-xl">
-                {/* Subtle Electric Blue Top Accent Bar */}
-                <div
-                  aria-hidden="true"
-                  className="h-[3px] w-full bg-gradient-to-r from-[#1677F2] via-[#38BDF8] to-[#1677F2]"
-                />
-
+              <div className="relative rounded-2xl bg-white/95 dark:bg-[#0B172E]/94 border border-slate-200/90 dark:border-white/[0.12] shadow-[0_20px_60px_rgba(11,27,54,0.12)] dark:shadow-[0_24px_70px_rgba(0,0,0,0.52)] overflow-hidden backdrop-blur-xl transition-colors duration-200">
                 {/* Segmented Mode Switcher: Staff Sign In vs Patient Access */}
                 <div className="p-4 sm:p-5 pb-0">
                   <div
                     role="tablist"
                     aria-label="Choose portal access type"
-                    className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#060E1F] border border-white/[0.08]"
+                    className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F1F5FA] dark:bg-[#060E1F] border border-slate-200/80 dark:border-white/[0.08]"
                   >
                     <button
                       ref={staffTabRef}
@@ -335,10 +350,10 @@ export function StaffLoginView({
                       aria-controls="panel-staff"
                       onClick={() => setActiveTab('staff')}
                       onKeyDown={(e) => handleTabKeyDown(e, 'staff')}
-                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
+                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8] ${
                         activeTab === 'staff'
-                          ? 'bg-[#1677F2] text-white shadow-[0_6px_18px_rgba(22,119,242,0.35)]'
-                          : 'text-white/65 hover:text-white hover:bg-white/[0.05]'
+                          ? 'bg-[#1677F2] text-white shadow-[0_4px_14px_rgba(22,119,242,0.28)]'
+                          : 'text-[#475569] dark:text-white/65 hover:text-[#0F1E36] dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/[0.05]'
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -354,10 +369,10 @@ export function StaffLoginView({
                       aria-controls="panel-patient"
                       onClick={() => setActiveTab('patient')}
                       onKeyDown={(e) => handleTabKeyDown(e, 'patient')}
-                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
+                      className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8] ${
                         activeTab === 'patient'
-                          ? 'bg-[#1677F2] text-white shadow-[0_6px_18px_rgba(22,119,242,0.35)]'
-                          : 'text-white/65 hover:text-white hover:bg-white/[0.05]'
+                          ? 'bg-[#1677F2] text-white shadow-[0_4px_14px_rgba(22,119,242,0.28)]'
+                          : 'text-[#475569] dark:text-white/65 hover:text-[#0F1E36] dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/[0.05]'
                       }`}
                     >
                       <Ticket className="w-4 h-4 shrink-0" />
@@ -377,9 +392,9 @@ export function StaffLoginView({
                     {redirectReason && !user && (
                       <div
                         role="status"
-                        className="mb-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#1677F2]/12 border border-[#38BDF8]/30 text-sm text-[#BAE6FD]"
+                        className="mb-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#EAF3FF] dark:bg-[#1677F2]/14 border border-[#1677F2]/25 dark:border-[#38BDF8]/30 text-sm text-[#123B66] dark:text-[#BAE6FD]"
                       >
-                        <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#38BDF8]" />
+                        <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#1677F2] dark:text-[#38BDF8]" />
                         <span>{redirectReason}</span>
                       </div>
                     )}
@@ -387,20 +402,20 @@ export function StaffLoginView({
                     {/* Already Signed-In State */}
                     {user ? (
                       <div className="space-y-6 py-2">
-                        <div className="flex items-start gap-4 p-4 rounded-xl bg-[#16A36A]/10 border border-[#34D399]/30">
-                          <CheckCircle2 className="w-6 h-6 text-[#34D399] shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-4 p-4 rounded-xl bg-emerald-50 dark:bg-[#16A36A]/12 border border-emerald-200 dark:border-[#34D399]/30">
+                          <CheckCircle2 className="w-6 h-6 text-[#0F7D52] dark:text-[#34D399] shrink-0 mt-0.5" />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-[#6EE7B7]">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7D52] dark:text-[#6EE7B7]">
                               Active Staff Session
                             </p>
-                            <h2 className="font-display text-xl font-bold text-white mt-0.5 truncate">
+                            <h2 className="font-display text-xl font-bold text-[#0B1B36] dark:text-white mt-0.5 truncate">
                               {user.name}
                             </h2>
-                            <p className="text-sm text-white/75 mt-0.5 truncate">
+                            <p className="text-sm text-[#3B4F6B] dark:text-white/75 mt-0.5 truncate">
                               {user.role}
                               {user.department_name ? ` · ${user.department_name}` : ''}
                             </p>
-                            <p className="text-xs font-mono text-white/55 mt-1 truncate">
+                            <p className="text-xs font-mono text-[#64748B] dark:text-white/55 mt-1 truncate">
                               {user.email}
                             </p>
                           </div>
@@ -410,7 +425,7 @@ export function StaffLoginView({
                           <button
                             type="button"
                             onClick={() => safeNavigate(roleDashboard)}
-                            className="alb-btn-press inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#1677F2] hover:bg-[#1E88FF] shadow-[0_8px_22px_rgba(22,119,242,0.32)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                            className="alb-btn-press inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#1677F2] hover:bg-[#1262CA] shadow-[0_6px_18px_rgba(22,119,242,0.28)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8]"
                           >
                             Open {getWorkspaceLabel(roleDashboard)}
                             <ArrowRight className="w-4 h-4" />
@@ -420,7 +435,7 @@ export function StaffLoginView({
                             type="button"
                             disabled={loggingOut}
                             onClick={handleSignOut}
-                            className="alb-btn-press inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white/85 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                            className="alb-btn-press inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-[#123B66] dark:text-white/85 hover:text-[#0B1B36] dark:hover:text-white bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/[0.12] border border-slate-200 dark:border-white/15 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
                           >
                             {loggingOut ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -434,10 +449,10 @@ export function StaffLoginView({
                     ) : (
                       <>
                         <div className="mb-6">
-                          <h2 className="font-display text-2xl font-bold text-white">
+                          <h2 className="font-display text-2xl font-bold text-[#0B1B36] dark:text-white">
                             Staff Sign In
                           </h2>
-                          <p className="mt-1.5 text-sm text-white/65">
+                          <p className="mt-1.5 text-sm text-[#475569] dark:text-white/65">
                             Enter your hospital staff email and password to access your authorized dashboard.
                           </p>
                         </div>
@@ -446,9 +461,9 @@ export function StaffLoginView({
                           <div
                             role="alert"
                             aria-live="assertive"
-                            className="mb-5 flex items-start gap-2.5 p-3.5 rounded-xl border border-[#F52235]/40 bg-[#F52235]/12 text-sm text-[#FECACA]"
+                            className="mb-5 flex items-start gap-2.5 p-3.5 rounded-xl border border-red-200 dark:border-[#F52235]/40 bg-red-50 dark:bg-[#F52235]/12 text-sm text-[#991B1B] dark:text-[#FECACA]"
                           >
-                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#F87171]" />
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626] dark:text-[#F87171]" />
                             <span>{error}</span>
                           </div>
                         )}
@@ -458,14 +473,14 @@ export function StaffLoginView({
                           <div>
                             <label
                               htmlFor="login-email"
-                              className="block text-sm font-medium text-white/90 mb-1.5"
+                              className="block text-sm font-medium text-[#1E293B] dark:text-white/90 mb-1.5"
                             >
                               Staff Email
                             </label>
                             <div className="relative">
                               <Mail
                                 aria-hidden="true"
-                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
+                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-white/40"
                               />
                               <input
                                 ref={emailInputRef}
@@ -486,10 +501,10 @@ export function StaffLoginView({
                                   }
                                 }}
                                 placeholder="name@hospital.demo"
-                                className={`w-full pl-10 pr-4 py-3 rounded-xl bg-[#060E1F] border text-sm text-white placeholder:text-white/35 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1677F2]/60 disabled:opacity-60 ${
+                                className={`w-full pl-10 pr-4 py-3 rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border text-sm text-[#0F1E36] dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1677F2]/35 dark:focus:ring-[#1677F2]/60 disabled:opacity-60 ${
                                   fieldErrors.email
-                                    ? 'border-[#F87171] focus:border-[#F87171]'
-                                    : 'border-white/15 focus:border-[#38BDF8]'
+                                    ? 'border-[#DC2626] dark:border-[#F87171] focus:border-[#DC2626]'
+                                    : 'border-slate-300 dark:border-white/15 focus:border-[#1677F2] dark:focus:border-[#38BDF8]'
                                 }`}
                               />
                             </div>
@@ -497,24 +512,24 @@ export function StaffLoginView({
                               <p
                                 id="login-email-error"
                                 role="alert"
-                                className="mt-1.5 text-xs font-medium text-[#FCA5A5]"
+                                className="mt-1.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]"
                               >
                                 {fieldErrors.email}
                               </p>
                             )}
                           </div>
 
-                          {/* Password with Show/Hide Toggle & Caps Lock Hint */}
+                          {/* Password */}
                           <div>
                             <div className="flex items-center justify-between gap-2 mb-1.5">
                               <label
                                 htmlFor="login-password"
-                                className="block text-sm font-medium text-white/90"
+                                className="block text-sm font-medium text-[#1E293B] dark:text-white/90"
                               >
                                 Password
                               </label>
                               {capsLockOn && (
-                                <span className="text-[11px] font-medium text-[#FDBA74]">
+                                <span className="text-[11px] font-medium text-[#B45309] dark:text-[#FDBA74]">
                                   Caps Lock is on
                                 </span>
                               )}
@@ -522,7 +537,7 @@ export function StaffLoginView({
                             <div className="relative">
                               <Lock
                                 aria-hidden="true"
-                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
+                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-white/40"
                               />
                               <input
                                 ref={passwordInputRef}
@@ -546,10 +561,10 @@ export function StaffLoginView({
                                   }
                                 }}
                                 placeholder="Enter your staff password"
-                                className={`w-full pl-10 pr-12 py-3 rounded-xl bg-[#060E1F] border text-sm text-white placeholder:text-white/35 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1677F2]/60 disabled:opacity-60 ${
+                                className={`w-full pl-10 pr-12 py-3 rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border text-sm text-[#0F1E36] dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/35 transition-colors focus:outline-none focus:ring-2 focus:ring-[#1677F2]/35 dark:focus:ring-[#1677F2]/60 disabled:opacity-60 ${
                                   fieldErrors.password
-                                    ? 'border-[#F87171] focus:border-[#F87171]'
-                                    : 'border-white/15 focus:border-[#38BDF8]'
+                                    ? 'border-[#DC2626] dark:border-[#F87171] focus:border-[#DC2626]'
+                                    : 'border-slate-300 dark:border-white/15 focus:border-[#1677F2] dark:focus:border-[#38BDF8]'
                                 }`}
                               />
                               <button
@@ -557,7 +572,7 @@ export function StaffLoginView({
                                 onClick={() => setShowPassword((prev) => !prev)}
                                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                                 aria-pressed={showPassword}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-lg text-white/55 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#38BDF8]"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 dark:text-white/55 hover:text-[#0F1E36] dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8]"
                               >
                                 {showPassword ? (
                                   <EyeOff className="w-4 h-4" />
@@ -570,7 +585,7 @@ export function StaffLoginView({
                               <p
                                 id="login-password-error"
                                 role="alert"
-                                className="mt-1.5 text-xs font-medium text-[#FCA5A5]"
+                                className="mt-1.5 text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]"
                               >
                                 {fieldErrors.password}
                               </p>
@@ -580,7 +595,7 @@ export function StaffLoginView({
                           <button
                             type="submit"
                             disabled={loading}
-                            className="alb-btn-press w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#1677F2] hover:bg-[#2585FF] disabled:opacity-65 disabled:cursor-not-allowed shadow-[0_10px_26px_rgba(22,119,242,0.34)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                            className="alb-btn-press w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#1677F2] hover:bg-[#1262CA] dark:hover:bg-[#2585FF] disabled:opacity-65 disabled:cursor-not-allowed shadow-[0_8px_22px_rgba(22,119,242,0.28)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8]"
                           >
                             {loading && !demoLoadingEmail ? (
                               <>
@@ -596,49 +611,48 @@ export function StaffLoginView({
                           </button>
                         </form>
 
-                        {/* Honest Help Text (no fake password reset flow) */}
-                        <p className="mt-4 text-xs text-white/55 leading-relaxed">
-                          Need access or a password reset? Self-service recovery is not enabled in this prototype — please contact your hospital administrator.
+                        <p className="mt-4 text-xs text-[#64748B] dark:text-white/55 leading-relaxed">
+                          Need access or a password reset? Contact your hospital administrator.
                         </p>
 
-                        {/* Server-Controlled Demo Preview Panel (hidden automatically when disabled or using PostgreSQL) */}
+                        {/* Server-Controlled Demo Preview Panel */}
                         {demoInfo && (
-                          <div className="mt-6 pt-5 border-t border-white/10">
+                          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-white/10">
                             <button
                               type="button"
                               onClick={() => setDemoOpen((v) => !v)}
                               aria-expanded={demoOpen}
-                              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] rounded-lg py-1"
+                              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#38BDF8] rounded-lg py-1"
                             >
                               <div>
-                                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#FDBA74]">
+                                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#B45309] dark:text-[#FDBA74]">
                                   Demo Mode Preview Accounts
                                 </p>
-                                <p className="text-[11px] text-white/55 mt-0.5">
+                                <p className="text-[11px] text-[#64748B] dark:text-white/55 mt-0.5">
                                   Sample roles provided by the server for testing — disabled when a real database is connected.
                                 </p>
                               </div>
                               {demoOpen ? (
-                                <ChevronUp className="w-4 h-4 text-white/50 shrink-0" />
+                                <ChevronUp className="w-4 h-4 text-slate-500 dark:text-white/50 shrink-0" />
                               ) : (
-                                <ChevronDown className="w-4 h-4 text-white/50 shrink-0" />
+                                <ChevronDown className="w-4 h-4 text-slate-500 dark:text-white/50 shrink-0" />
                               )}
                             </button>
 
                             {demoOpen && (
-                              <div className="mt-3 divide-y divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#060E1F]/80 overflow-hidden">
+                              <div className="mt-3 divide-y divide-slate-200 dark:divide-white/[0.08] rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-[#060E1F]/80 overflow-hidden">
                                 {demoInfo.accounts.map((acct) => {
                                   const isBusy = demoLoadingEmail === acct.email;
                                   return (
                                     <div
                                       key={acct.email}
-                                      className="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                                      className="px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-slate-100/80 dark:hover:bg-white/[0.04] transition-colors"
                                     >
                                       <div className="min-w-0">
-                                        <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                                        <p className="text-xs sm:text-sm font-semibold text-[#0F1E36] dark:text-white truncate">
                                           {acct.label}
                                         </p>
-                                        <p className="text-[11px] font-mono text-white/55 truncate">
+                                        <p className="text-[11px] font-mono text-[#64748B] dark:text-white/55 truncate">
                                           {acct.email}
                                         </p>
                                       </div>
@@ -650,7 +664,7 @@ export function StaffLoginView({
                                           setFieldErrors({});
                                           void performLogin(acct.email, demoInfo.password, true);
                                         }}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#93C5FD] bg-[#1677F2]/15 hover:bg-[#1677F2]/25 border border-[#1677F2]/35 hover:text-white disabled:opacity-55 whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#1677F2] dark:text-[#93C5FD] bg-[#EAF3FF] dark:bg-[#1677F2]/18 hover:bg-[#1677F2] hover:text-white dark:hover:bg-[#1677F2]/35 border border-[#1677F2]/25 dark:border-[#1677F2]/40 disabled:opacity-55 whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2]"
                                       >
                                         {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
                                         {isBusy ? 'Signing In...' : `Enter as ${acct.role}`}
@@ -667,7 +681,7 @@ export function StaffLoginView({
                   </div>
                 )}
 
-                {/* Tab Panel 2: Login as Patient (Direct department selection + Get Token) */}
+                {/* Tab Panel 2: Patient Queue Access */}
                 {activeTab === 'patient' && (
                   <div
                     id="panel-patient"
@@ -676,30 +690,29 @@ export function StaffLoginView({
                     className="p-5 sm:p-8 space-y-6 alb-panel-enter"
                   >
                     <div>
-                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#34D399] mb-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F7D52] dark:text-[#34D399] mb-2">
                         <CheckCircle2 className="w-4 h-4" />
                         No Account or Password Required
                       </div>
-                      <h2 className="font-display text-2xl font-bold text-white">
+                      <h2 className="font-display text-2xl font-bold text-[#0B1B36] dark:text-white">
                         Patient Queue Access
                       </h2>
-                      <p className="mt-1.5 text-sm text-white/65 leading-relaxed">
+                      <p className="mt-1.5 text-sm text-[#475569] dark:text-white/65 leading-relaxed">
                         Select your department directly below to get a digital token right away, or track an existing queue slip.
                       </p>
                     </div>
 
-                    {/* Direct Department Selector inside Patient Login */}
                     {activeDepartments.length > 0 && (
-                      <div className="rounded-xl bg-[#060E1F] border border-white/10 p-4 space-y-3.5">
+                      <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border border-slate-200 dark:border-white/10 p-4 space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
                           <p
                             id="patient-dept-heading"
-                            className="text-xs font-semibold uppercase tracking-[0.1em] text-[#93C5FD]"
+                            className="text-xs font-semibold uppercase tracking-[0.1em] text-[#123B66] dark:text-[#93C5FD]"
                           >
                             Select Department
                           </p>
                           {chosenDept && (
-                            <span className="text-[11px] font-mono text-white/60">
+                            <span className="text-[11px] font-mono text-[#64748B] dark:text-white/60 tabular-nums">
                               Est. {formatWaitMins(chosenDept.estimated_wait_mins ?? 0)}
                             </span>
                           )}
@@ -719,12 +732,12 @@ export function StaffLoginView({
                                 onClick={() => setSelectedDeptId(dept.id)}
                                 className={`text-left px-3 py-2.5 rounded-lg border text-xs transition-all cursor-pointer ${
                                   selected
-                                    ? 'bg-[#1677F2]/20 border-[#38BDF8] text-white'
-                                    : 'bg-white/[0.03] border-white/10 text-white/75 hover:bg-white/[0.07] hover:text-white'
+                                    ? 'bg-[#EAF3FF] dark:bg-[#1677F2]/22 border-[#1677F2] dark:border-[#38BDF8] text-[#0B1B36] dark:text-white'
+                                    : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/10 text-[#334155] dark:text-white/75 hover:bg-slate-50 dark:hover:bg-white/[0.07]'
                                 }`}
                               >
                                 <span className="block font-semibold truncate">{dept.name}</span>
-                                <span className="block text-[11px] text-white/55 truncate mt-0.5">
+                                <span className="block text-[11px] text-[#64748B] dark:text-white/55 truncate mt-0.5">
                                   {dept.floor_room}
                                 </span>
                               </button>
@@ -741,7 +754,7 @@ export function StaffLoginView({
                               safeNavigate('register');
                             }
                           }}
-                          className="alb-btn-press w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 shadow-[0_8px_22px_rgba(255,138,31,0.34)] transition-all cursor-pointer"
+                          className="alb-btn-press w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-[#F97316] hover:bg-[#EA580C] shadow-[0_6px_18px_rgba(249,115,22,0.28)] transition-all cursor-pointer"
                         >
                           <Ticket className="w-4 h-4 shrink-0" />
                           <span>
@@ -757,70 +770,72 @@ export function StaffLoginView({
                         <button
                           type="button"
                           onClick={() => safeNavigate('register')}
-                          className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#1677F2]/12 hover:bg-[#1677F2]/20 border border-[#1677F2]/35 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                          className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#EAF3FF] dark:bg-[#1677F2]/14 hover:bg-[#DDEBFD] dark:hover:bg-[#1677F2]/22 border border-[#1677F2]/25 dark:border-[#1677F2]/35 flex items-center justify-between gap-4 transition-colors cursor-pointer"
                         >
                           <div className="flex items-start gap-3.5 min-w-0">
                             <div className="w-10 h-10 rounded-xl bg-[#1677F2] text-white flex items-center justify-center shrink-0">
                               <Ticket className="w-5 h-5" />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-white">
+                              <p className="text-sm font-semibold text-[#0B1B36] dark:text-white">
                                 Get a Digital OPD Token
                               </p>
-                              <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
+                              <p className="text-xs text-[#475569] dark:text-white/65 mt-0.5 leading-relaxed">
                                 Choose your department and receive a private QR tracking slip automatically.
                               </p>
                             </div>
                           </div>
-                          <ArrowRight className="w-4 h-4 text-[#93C5FD] shrink-0" />
+                          <ArrowRight className="w-4 h-4 text-[#1677F2] dark:text-[#93C5FD] shrink-0" />
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => safeNavigate('track')}
-                        className="alb-btn-press w-full text-left p-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/12 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                        className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#F8FAFC] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.09] border border-slate-200 dark:border-white/12 flex items-center justify-between gap-4 transition-colors cursor-pointer"
                       >
                         <div className="flex items-start gap-3.5 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#0D2144] border border-white/15 text-[#38BDF8] flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#EAF3FF] dark:bg-[#0D2144] border border-[#1677F2]/20 dark:border-white/15 text-[#1677F2] dark:text-[#38BDF8] flex items-center justify-center shrink-0">
                             <QrCode className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white">
+                            <p className="text-sm font-semibold text-[#0B1B36] dark:text-white">
                               Track an Existing Token
                             </p>
-                            <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
+                            <p className="text-xs text-[#475569] dark:text-white/65 mt-0.5 leading-relaxed">
                               Open your private QR link or look up your queue position by token number.
                             </p>
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-white/60 shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-slate-400 dark:text-white/60 shrink-0" />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => safeNavigate('find-place')}
-                        className="alb-btn-press w-full text-left p-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/12 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
+                        className="alb-btn-press w-full text-left p-4 rounded-xl bg-[#F8FAFC] dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.09] border border-slate-200 dark:border-white/12 flex items-center justify-between gap-4 transition-colors cursor-pointer"
                       >
                         <div className="flex items-start gap-3.5 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#0D2144] border border-white/15 text-[#FF8A1F] flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-[#0D2144] border border-orange-200 dark:border-white/15 text-[#EA580C] dark:text-[#FF8A1F] flex items-center justify-center shrink-0">
                             <MapPin className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white">
+                            <p className="text-sm font-semibold text-[#0B1B36] dark:text-white">
                               Find a Hospital Department
                             </p>
-                            <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
+                            <p className="text-xs text-[#475569] dark:text-white/65 mt-0.5 leading-relaxed">
                               Use the interactive indoor map for step-free directions across all floors.
                             </p>
                           </div>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-white/60 shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-slate-400 dark:text-white/60 shrink-0" />
                       </button>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-[#060E1F] border border-white/[0.08] text-xs text-white/60 leading-relaxed">
-                      <strong className="text-white/85 font-semibold">Privacy protection:</strong>{' '}
+                    <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border border-slate-200 dark:border-white/[0.08] text-xs text-[#475569] dark:text-white/60 leading-relaxed">
+                      <strong className="text-[#0F1E36] dark:text-white/85 font-semibold">
+                        Privacy protection:
+                      </strong>{' '}
                       Public token-number lookup hides phone numbers, personal details, and staff notes. Only your issued private QR tracking link displays full slip updates.
                     </div>
                   </div>

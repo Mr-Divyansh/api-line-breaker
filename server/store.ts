@@ -2,6 +2,19 @@ import { generateTrackingCredential, hashPassword } from './security.ts';
 
 export type UserRole = 'Patient' | 'Receptionist' | 'Doctor' | 'Admin';
 
+export type AccessRole =
+  | 'Super Admin'
+  | 'Hospital Admin'
+  | 'Reception Staff'
+  | 'Receptionist'
+  | 'Queue Manager'
+  | 'Doctor'
+  | 'Emergency Staff';
+
+export type AvailabilityStatus = 'Available' | 'In Clinic' | 'On Break' | 'Off Duty';
+
+export type AppointmentStatus = 'Scheduled' | 'Checked In' | 'Completed' | 'Cancelled' | 'No Show';
+
 export type TokenStatus =
   | 'Waiting'
   | 'Called'
@@ -27,10 +40,16 @@ export interface StoredUser {
   password_salt: string;
   password_hash: string;
   role: UserRole;
+  access_role?: AccessRole;
   designation: string;
+  specialization?: string | null;
+  schedule_summary?: string | null;
+  availability_status?: AvailabilityStatus;
+  phone?: string | null;
   department_id: string | null;
   room_label?: string;
   is_active: boolean;
+  is_demo?: boolean;
   created_at: string;
 }
 
@@ -44,6 +63,7 @@ export interface StoredDepartment {
   description: string;
   avg_consultation_mins: number;
   is_active: boolean;
+  is_demo?: boolean;
   last_token_seq: number;
 }
 
@@ -54,6 +74,7 @@ export interface StoredPatient {
   age: number;
   phone: string;
   visit_reason?: string;
+  is_demo?: boolean;
   created_at: string;
 }
 
@@ -78,6 +99,23 @@ export interface StoredToken {
   consultation_started_at: string | null;
   completed_at: string | null;
   registration_source: 'Self-Service' | 'Reception';
+  is_demo?: boolean;
+}
+
+export interface StoredAppointment {
+  id: string;
+  hospital_id: string;
+  patient_id: string;
+  department_id: string;
+  doctor_id: string | null;
+  scheduled_at: string;
+  status: AppointmentStatus;
+  reason?: string;
+  notes?: string;
+  linked_token_id?: string | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface StoredHistoryEntry {
@@ -151,19 +189,26 @@ export interface SessionEntry {
 export const DEMO_MODE_ENABLED = process.env.ENABLE_DEMO_ACCOUNTS !== 'false';
 export const DEMO_STAFF_PASSWORD = process.env.DEMO_STAFF_PASSWORD?.trim() || 'AlbDemo!2026#Opd';
 
-export const queueSettings = {
-  grace_period_seconds: 300, // 5 minutes default
-  default_extension_minutes: 5,
-  auto_no_show_enabled: true,
-  auto_advance_enabled: true,
-  demo_mode: DEMO_MODE_ENABLED,
-};
-
 export const HOSPITAL = {
   id: 'hosp-city-opd',
   name: 'City General Hospital — OPD Block',
   address: '140 Civic Health Avenue, Sector 4',
   contact: '+1 (555) 014-8200',
+};
+
+export const queueSettings = {
+  grace_period_seconds: 300, // 5 minutes default
+  default_extension_minutes: 5,
+  auto_no_show_enabled: true,
+  auto_advance_enabled: true,
+  auto_demo_arrivals_enabled: DEMO_MODE_ENABLED,
+  demo_arrival_interval_seconds: 45,
+  demo_mode: DEMO_MODE_ENABLED,
+  hospital_name: HOSPITAL.name,
+  hospital_address: HOSPITAL.address,
+  hospital_contact: HOSPITAL.contact,
+  token_prefix_mode: 'Department Code' as 'Department Code' | 'Sequential' | 'department-code' | 'opd-date',
+  allow_walk_in_self_service: true,
 };
 
 const now = Date.now();
@@ -179,6 +224,13 @@ function makeUser(
   designation: string,
   department_id: string | null,
   room_label?: string,
+  extras?: {
+    access_role?: AccessRole;
+    specialization?: string;
+    schedule_summary?: string;
+    availability_status?: AvailabilityStatus;
+    phone?: string;
+  },
 ): StoredUser {
   const { salt, hash } = hashPassword(password);
   return {
@@ -188,10 +240,22 @@ function makeUser(
     password_salt: salt,
     password_hash: hash,
     role,
+    access_role:
+      extras?.access_role ??
+      (role === 'Admin'
+        ? 'Hospital Admin'
+        : role === 'Doctor'
+          ? 'Doctor'
+          : 'Reception Staff'),
     designation,
+    specialization: extras?.specialization ?? null,
+    schedule_summary: extras?.schedule_summary ?? 'Mon–Sat · 09:00–17:00',
+    availability_status: extras?.availability_status ?? 'Available',
+    phone: extras?.phone ?? null,
     department_id,
     room_label,
     is_active: true,
+    is_demo: true,
     created_at: minsAgo(60 * 24 * 14),
   };
 }
@@ -209,6 +273,7 @@ function makeToken(
   }
   return {
     ...base,
+    is_demo: base.is_demo ?? true,
     tracking_token_hash: cred.hash,
   };
 }
@@ -385,79 +450,162 @@ export const departments: StoredDepartment[] = [
 ];
 
 export const users: StoredUser[] = [
-  makeUser('usr-rec-1', 'Priya Sharma', 'reception@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'Senior Front Desk Officer', null, 'REC-01'),
-  makeUser('usr-doc-gm', 'Dr. Arjun Mehta', 'dr.mehta@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Physician', 'dept-gm', 'Room 102'),
-  makeUser('usr-doc-gm2', 'Dr. Meera Iyer', 'dr.iyer@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Senior Resident (Medicine)', 'dept-gm', 'Room 103'),
-  makeUser('usr-doc-or', 'Dr. Rohan Kulkarni', 'dr.kulkarni@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Orthopaedic Surgeon', 'dept-or', 'Room 210'),
-  makeUser('usr-doc-pd', 'Dr. Kavita Nair', 'dr.nair@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Pediatric Specialist', 'dept-pd', 'Room 204'),
-  makeUser('usr-doc-cd', 'Dr. Vikram Rao', 'dr.rao@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Cardiologist', 'dept-cd', 'Room 301'),
-  makeUser('usr-admin-1', 'Ananya Verma', 'admin@hospital.demo', DEMO_STAFF_PASSWORD, 'Admin', 'Hospital Operations Administrator', null, 'Admin Block'),
+  makeUser('usr-rec-1', 'Priya Sharma', 'reception@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'Senior Front Desk Officer', null, 'REC-01', {
+    access_role: 'Reception Staff',
+    schedule_summary: 'Mon–Sat · 08:00–16:00',
+    availability_status: 'Available',
+    phone: '555-0201',
+  }),
+  makeUser('usr-rec-2', 'Siddharth Kapoor', 'desk2@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'Patient Intake Coordinator', null, 'REG-01', {
+    access_role: 'Reception Staff',
+    schedule_summary: 'Mon–Sat · 10:00–18:00',
+    availability_status: 'Available',
+    phone: '555-0202',
+  }),
+  makeUser('usr-qm-1', 'Nandini Rao', 'queue.manager@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'OPD Queue Coordinator', null, 'Central Hub', {
+    access_role: 'Queue Manager',
+    schedule_summary: 'Mon–Sat · 08:30–16:30',
+    availability_status: 'Available',
+    phone: '555-0203',
+  }),
+  makeUser('usr-emg-1', 'Karan Malhotra', 'triage@hospital.demo', DEMO_STAFF_PASSWORD, 'Receptionist', 'Emergency Desk Officer', null, 'EMG-01', {
+    access_role: 'Emergency Staff',
+    schedule_summary: 'Rotational · 24/7 Shift',
+    availability_status: 'In Clinic',
+    phone: '555-0204',
+  }),
+  makeUser('usr-doc-gm', 'Dr. Arjun Mehta', 'dr.mehta@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Physician', 'dept-gm', 'Room 102', {
+    access_role: 'Doctor',
+    specialization: 'Internal Medicine',
+    schedule_summary: 'Mon–Fri · 09:00–15:00',
+    availability_status: 'In Clinic',
+    phone: '555-0211',
+  }),
+  makeUser('usr-doc-gm2', 'Dr. Meera Iyer', 'dr.iyer@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Senior Resident (Medicine)', 'dept-gm', 'Room 103', {
+    access_role: 'Doctor',
+    specialization: 'Family & Primary Care',
+    schedule_summary: 'Mon–Sat · 11:00–17:00',
+    availability_status: 'Available',
+    phone: '555-0212',
+  }),
+  makeUser('usr-doc-or', 'Dr. Rohan Kulkarni', 'dr.kulkarni@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Orthopaedic Surgeon', 'dept-or', 'Room 210', {
+    access_role: 'Doctor',
+    specialization: 'Joint & Spine Care',
+    schedule_summary: 'Mon–Sat · 09:30–16:00',
+    availability_status: 'In Clinic',
+    phone: '555-0213',
+  }),
+  makeUser('usr-doc-pd', 'Dr. Kavita Nair', 'dr.nair@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Pediatric Specialist', 'dept-pd', 'Room 204', {
+    access_role: 'Doctor',
+    specialization: 'Neonatal & Child Care',
+    schedule_summary: 'Mon–Fri · 09:00–14:30',
+    availability_status: 'In Clinic',
+    phone: '555-0214',
+  }),
+  makeUser('usr-doc-cd', 'Dr. Vikram Rao', 'dr.rao@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'Consultant Cardiologist', 'dept-cd', 'Room 301', {
+    access_role: 'Doctor',
+    specialization: 'Preventive Cardiology',
+    schedule_summary: 'Tue–Sat · 10:00–16:30',
+    availability_status: 'In Clinic',
+    phone: '555-0215',
+  }),
+  makeUser('usr-doc-ent', 'Dr. Sneha Joshi', 'dr.joshi@hospital.demo', DEMO_STAFF_PASSWORD, 'Doctor', 'ENT Consultant', 'dept-ent', 'Room 105', {
+    access_role: 'Doctor',
+    specialization: 'Otolaryngology',
+    schedule_summary: 'Mon–Sat · 10:00–15:30',
+    availability_status: 'On Break',
+    phone: '555-0216',
+  }),
+  makeUser('usr-admin-1', 'Ananya Verma', 'admin@hospital.demo', DEMO_STAFF_PASSWORD, 'Admin', 'Hospital Operations Administrator', null, 'Admin Block', {
+    access_role: 'Super Admin',
+    schedule_summary: 'Mon–Sat · 08:30–17:30',
+    availability_status: 'Available',
+    phone: '555-0299',
+  }),
 ];
 
 export const patients: StoredPatient[] = [
-  { id: 'pat-01', patient_reference: 'PT-2041', full_name: 'Ramesh Iyer', age: 54, phone: '555-0101', visit_reason: 'Follow-up blood pressure check', created_at: minsAgo(95) },
-  { id: 'pat-02', patient_reference: 'PT-2042', full_name: 'Meena Patel', age: 41, phone: '555-0102', visit_reason: 'Seasonal fever and fatigue', created_at: minsAgo(82) },
-  { id: 'pat-03', patient_reference: 'PT-2043', full_name: 'Suresh Rao', age: 62, phone: '555-0103', visit_reason: 'Routine medication renewal', created_at: minsAgo(74) },
-  { id: 'pat-04', patient_reference: 'PT-2044', full_name: 'Neha Gupta', age: 29, phone: '555-0104', visit_reason: 'Persistent cough', created_at: minsAgo(64) },
-  { id: 'pat-05', patient_reference: 'PT-2045', full_name: 'Vikram Singh', age: 47, phone: '555-0105', visit_reason: 'General checkup', created_at: minsAgo(44) },
-  { id: 'pat-06', patient_reference: 'PT-2046', full_name: 'Sunita Joshi', age: 36, phone: '555-0106', visit_reason: 'Wellness consultation', created_at: minsAgo(30) },
-  { id: 'pat-07', patient_reference: 'PT-2047', full_name: 'Deepak Das', age: 58, phone: '555-0107', visit_reason: 'Dizziness episodes', created_at: minsAgo(22) },
-  { id: 'pat-08', patient_reference: 'PT-2048', full_name: 'Kiran Desai', age: 33, phone: '555-0108', visit_reason: 'Annual physical', created_at: minsAgo(15) },
-  { id: 'pat-09', patient_reference: 'PT-2049', full_name: 'Harish Kumar', age: 49, phone: '555-0109', visit_reason: 'Migraine follow-up', created_at: minsAgo(8) },
+  { id: 'pat-01', patient_reference: 'PT-2041', full_name: 'Ramesh Iyer', age: 54, phone: '555-0101', visit_reason: 'Follow-up blood pressure check', is_demo: true, created_at: minsAgo(95) },
+  { id: 'pat-02', patient_reference: 'PT-2042', full_name: 'Meena Patel', age: 41, phone: '555-0102', visit_reason: 'Seasonal fever and fatigue', is_demo: true, created_at: minsAgo(82) },
+  { id: 'pat-03', patient_reference: 'PT-2043', full_name: 'Suresh Rao', age: 62, phone: '555-0103', visit_reason: 'Routine medication renewal', is_demo: true, created_at: minsAgo(74) },
+  { id: 'pat-04', patient_reference: 'PT-2044', full_name: 'Neha Gupta', age: 29, phone: '555-0104', visit_reason: 'Persistent cough', is_demo: true, created_at: minsAgo(64) },
+  { id: 'pat-05', patient_reference: 'PT-2045', full_name: 'Vikram Singh', age: 47, phone: '555-0105', visit_reason: 'General checkup', is_demo: true, created_at: minsAgo(44) },
+  { id: 'pat-06', patient_reference: 'PT-2046', full_name: 'Sunita Joshi', age: 36, phone: '555-0106', visit_reason: 'Wellness consultation', is_demo: true, created_at: minsAgo(30) },
+  { id: 'pat-07', patient_reference: 'PT-2047', full_name: 'Deepak Das', age: 58, phone: '555-0107', visit_reason: 'Dizziness episodes', is_demo: true, created_at: minsAgo(22) },
+  { id: 'pat-08', patient_reference: 'PT-2048', full_name: 'Kiran Desai', age: 33, phone: '555-0108', visit_reason: 'Annual physical', is_demo: true, created_at: minsAgo(15) },
+  { id: 'pat-09', patient_reference: 'PT-2049', full_name: 'Harish Kumar', age: 49, phone: '555-0109', visit_reason: 'Migraine follow-up', is_demo: true, created_at: minsAgo(8) },
   // Orthopaedics
-  { id: 'pat-10', patient_reference: 'PT-2050', full_name: 'Rajesh Nair', age: 52, phone: '555-0110', visit_reason: 'Knee stiffness', created_at: minsAgo(70) },
-  { id: 'pat-11', patient_reference: 'PT-2051', full_name: 'Pooja Bhat', age: 31, phone: '555-0111', visit_reason: 'Wrist sprain', created_at: minsAgo(42) },
-  { id: 'pat-12', patient_reference: 'PT-2052', full_name: 'Arvind Chawla', age: 60, phone: '555-0112', visit_reason: 'Lower back pain', created_at: minsAgo(24) },
-  { id: 'pat-13', patient_reference: 'PT-2053', full_name: 'Gaurav Malik', age: 28, phone: '555-0113', visit_reason: 'Ankle X-ray review', created_at: minsAgo(11) },
+  { id: 'pat-10', patient_reference: 'PT-2050', full_name: 'Rajesh Nair', age: 52, phone: '555-0110', visit_reason: 'Knee stiffness', is_demo: true, created_at: minsAgo(70) },
+  { id: 'pat-11', patient_reference: 'PT-2051', full_name: 'Pooja Bhat', age: 31, phone: '555-0111', visit_reason: 'Wrist sprain', is_demo: true, created_at: minsAgo(42) },
+  { id: 'pat-12', patient_reference: 'PT-2052', full_name: 'Arvind Chawla', age: 60, phone: '555-0112', visit_reason: 'Lower back pain', is_demo: true, created_at: minsAgo(24) },
+  { id: 'pat-13', patient_reference: 'PT-2053', full_name: 'Gaurav Malik', age: 28, phone: '555-0113', visit_reason: 'Ankle X-ray review', is_demo: true, created_at: minsAgo(11) },
   // Radiology
-  { id: 'pat-14', patient_reference: 'PT-2054', full_name: 'Amit Saxena', age: 35, phone: '555-0114', visit_reason: 'Chest X-Ray referral', created_at: minsAgo(62) },
-  { id: 'pat-15', patient_reference: 'PT-2055', full_name: 'Rekha Pillai', age: 42, phone: '555-0115', visit_reason: 'Knee X-Ray', created_at: minsAgo(36) },
-  { id: 'pat-16', patient_reference: 'PT-2056', full_name: 'Manish Tiwari', age: 38, phone: '555-0116', visit_reason: 'Abdominal ultrasound', created_at: minsAgo(19) },
-  { id: 'pat-17', patient_reference: 'PT-2057', full_name: 'Farah Khan', age: 27, phone: '555-0117', visit_reason: 'Follow-up imaging', created_at: minsAgo(10) },
+  { id: 'pat-14', patient_reference: 'PT-2054', full_name: 'Amit Saxena', age: 35, phone: '555-0114', visit_reason: 'Chest X-Ray referral', is_demo: true, created_at: minsAgo(62) },
+  { id: 'pat-15', patient_reference: 'PT-2055', full_name: 'Rekha Pillai', age: 42, phone: '555-0115', visit_reason: 'Knee X-Ray', is_demo: true, created_at: minsAgo(36) },
+  { id: 'pat-16', patient_reference: 'PT-2056', full_name: 'Manish Tiwari', age: 38, phone: '555-0116', visit_reason: 'Abdominal ultrasound', is_demo: true, created_at: minsAgo(19) },
+  { id: 'pat-17', patient_reference: 'PT-2057', full_name: 'Farah Khan', age: 27, phone: '555-0117', visit_reason: 'Follow-up imaging', is_demo: true, created_at: minsAgo(10) },
   // Pediatrics
-  { id: 'pat-18', patient_reference: 'PT-2058', full_name: 'Aarav Menon', age: 6, phone: '555-0118', visit_reason: 'Vaccination check', created_at: minsAgo(75) },
-  { id: 'pat-19', patient_reference: 'PT-2059', full_name: 'Diya Kapoor', age: 4, phone: '555-0119', visit_reason: 'Earache and cold', created_at: minsAgo(40) },
-  { id: 'pat-20', patient_reference: 'PT-2060', full_name: 'Kabir Shah', age: 8, phone: '555-0120', visit_reason: 'Mild fever', created_at: minsAgo(20) },
+  { id: 'pat-18', patient_reference: 'PT-2058', full_name: 'Aarav Menon', age: 6, phone: '555-0118', visit_reason: 'Vaccination check', is_demo: true, created_at: minsAgo(75) },
+  { id: 'pat-19', patient_reference: 'PT-2059', full_name: 'Diya Kapoor', age: 4, phone: '555-0119', visit_reason: 'Earache and cold', is_demo: true, created_at: minsAgo(40) },
+  { id: 'pat-20', patient_reference: 'PT-2060', full_name: 'Kabir Shah', age: 8, phone: '555-0120', visit_reason: 'Mild fever', is_demo: true, created_at: minsAgo(20) },
   // Cardiology
-  { id: 'pat-21', patient_reference: 'PT-2061', full_name: 'Devendra Bose', age: 65, phone: '555-0121', visit_reason: 'ECG follow-up', created_at: minsAgo(72) },
-  { id: 'pat-22', patient_reference: 'PT-2062', full_name: 'Lata Menon', age: 59, phone: '555-0122', visit_reason: 'Lipid profile review', created_at: minsAgo(38) },
-  { id: 'pat-23', patient_reference: 'PT-2063', full_name: 'Prakash Sen', age: 57, phone: '555-0123', visit_reason: 'Hypertension consult', created_at: minsAgo(16) },
+  { id: 'pat-21', patient_reference: 'PT-2061', full_name: 'Devendra Bose', age: 65, phone: '555-0121', visit_reason: 'ECG follow-up', is_demo: true, created_at: minsAgo(72) },
+  { id: 'pat-22', patient_reference: 'PT-2062', full_name: 'Lata Menon', age: 59, phone: '555-0122', visit_reason: 'Lipid profile review', is_demo: true, created_at: minsAgo(38) },
+  { id: 'pat-23', patient_reference: 'PT-2063', full_name: 'Prakash Sen', age: 57, phone: '555-0123', visit_reason: 'Hypertension consult', is_demo: true, created_at: minsAgo(16) },
   // Laboratory
-  { id: 'pat-24', patient_reference: 'PT-2064', full_name: 'Savitri Devi', age: 66, phone: '555-0124', visit_reason: 'Fasting blood test', created_at: minsAgo(55) },
-  { id: 'pat-25', patient_reference: 'PT-2065', full_name: 'Tanvi Arora', age: 23, phone: '555-0125', visit_reason: 'CBC panel', created_at: minsAgo(25) },
-  { id: 'pat-26', patient_reference: 'PT-2066', full_name: 'Vivek Chopra', age: 51, phone: '555-0126', visit_reason: 'Thyroid screen', created_at: minsAgo(12) },
+  { id: 'pat-24', patient_reference: 'PT-2064', full_name: 'Savitri Devi', age: 66, phone: '555-0124', visit_reason: 'Fasting blood test', is_demo: true, created_at: minsAgo(55) },
+  { id: 'pat-25', patient_reference: 'PT-2065', full_name: 'Tanvi Arora', age: 23, phone: '555-0125', visit_reason: 'CBC panel', is_demo: true, created_at: minsAgo(25) },
+  { id: 'pat-26', patient_reference: 'PT-2066', full_name: 'Vivek Chopra', age: 51, phone: '555-0126', visit_reason: 'Thyroid screen', is_demo: true, created_at: minsAgo(12) },
 ];
 
 export const tokens: StoredToken[] = [
   // General Medicine (A-012 .. A-017)
-  makeToken({ id: 'tok-a-012', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-01', token_number: 'A-012', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(95), called_at: minsAgo(88), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(86), completed_at: minsAgo(78), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-a-013', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-02', token_number: 'A-013', queue_status: 'No Show', priority: 'Standard', status_reason: 'Did not arrive within 5-minute grace period', issued_at: minsAgo(82), called_at: minsAgo(68), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: minsAgo(63), registration_source: 'Self-Service' }),
-  makeToken({ id: 'tok-a-014', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-05', token_number: 'A-014', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(44), called_at: minsAgo(16), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(12), completed_at: null, registration_source: 'Self-Service' }, true),
-  makeToken({ id: 'tok-a-015', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-06', token_number: 'A-015', queue_status: 'Called', priority: 'Standard', issued_at: minsAgo(30), called_at: minsAgo(1), grace_expires_at: secsFromNow(240), extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }, true),
-  makeToken({ id: 'tok-a-016', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-07', token_number: 'A-016', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(22), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }, true),
-  makeToken({ id: 'tok-a-017', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', patient_id: 'pat-08', token_number: 'A-017', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(15), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-a-012', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-01', token_number: 'A-012', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(95), called_at: minsAgo(88), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(86), completed_at: minsAgo(78), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-a-013', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-02', token_number: 'A-013', queue_status: 'No Show', priority: 'Standard', status_reason: 'Did not arrive within 5-minute grace period', issued_at: minsAgo(82), called_at: minsAgo(68), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: minsAgo(63), registration_source: 'Self-Service', is_demo: true }),
+  makeToken({ id: 'tok-a-014', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-05', token_number: 'A-014', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(44), called_at: minsAgo(16), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(12), completed_at: null, registration_source: 'Self-Service', is_demo: true }, true),
+  makeToken({ id: 'tok-a-015', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-06', token_number: 'A-015', queue_status: 'Called', priority: 'Standard', issued_at: minsAgo(30), called_at: minsAgo(1), grace_expires_at: secsFromNow(240), extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }, true),
+  makeToken({ id: 'tok-a-016', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm', patient_id: 'pat-07', token_number: 'A-016', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(22), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception', is_demo: true }, true),
+  makeToken({ id: 'tok-a-017', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', patient_id: 'pat-08', token_number: 'A-017', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(15), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }),
+  makeToken({ id: 'tok-a-018', hospital_id: HOSPITAL.id, department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', patient_id: 'pat-09', token_number: 'A-018', queue_status: 'Skipped', priority: 'Standard', status_reason: 'Patient stepped out for blood pressure chart', issued_at: minsAgo(52), called_at: minsAgo(39), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: minsAgo(35), registration_source: 'Reception', is_demo: true }),
   // Orthopaedics (B-007 .. B-010)
-  makeToken({ id: 'tok-b-007', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-10', token_number: 'B-007', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(70), called_at: minsAgo(58), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(55), completed_at: minsAgo(42), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-b-008', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-11', token_number: 'B-008', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(42), called_at: minsAgo(18), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(14), completed_at: null, registration_source: 'Self-Service' }, true),
-  makeToken({ id: 'tok-b-009', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-12', token_number: 'B-009', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(24), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }),
-  makeToken({ id: 'tok-b-010', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-13', token_number: 'B-010', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(11), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-b-007', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-10', token_number: 'B-007', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(70), called_at: minsAgo(58), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(55), completed_at: minsAgo(42), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-b-008', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-11', token_number: 'B-008', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(42), called_at: minsAgo(18), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(14), completed_at: null, registration_source: 'Self-Service', is_demo: true }, true),
+  makeToken({ id: 'tok-b-009', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-12', token_number: 'B-009', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(24), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-b-010', hospital_id: HOSPITAL.id, department_id: 'dept-or', doctor_id: 'usr-doc-or', patient_id: 'pat-13', token_number: 'B-010', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(11), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }),
   // Radiology (C-002 .. C-005)
-  makeToken({ id: 'tok-c-002', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-14', token_number: 'C-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(62), called_at: minsAgo(52), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(50), completed_at: minsAgo(38), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-c-003', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-15', token_number: 'C-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(36), called_at: minsAgo(14), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(11), completed_at: null, registration_source: 'Self-Service' }),
-  makeToken({ id: 'tok-c-004', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-16', token_number: 'C-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(19), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }, true),
-  makeToken({ id: 'tok-c-005', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-17', token_number: 'C-005', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(10), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception' }),
+  makeToken({ id: 'tok-c-002', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-14', token_number: 'C-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(62), called_at: minsAgo(52), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(50), completed_at: minsAgo(38), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-c-003', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-15', token_number: 'C-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(36), called_at: minsAgo(14), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(11), completed_at: null, registration_source: 'Self-Service', is_demo: true }),
+  makeToken({ id: 'tok-c-004', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-16', token_number: 'C-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(19), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }, true),
+  makeToken({ id: 'tok-c-005', hospital_id: HOSPITAL.id, department_id: 'dept-rad', doctor_id: null, patient_id: 'pat-17', token_number: 'C-005', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(10), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Reception', is_demo: true }),
   // Pediatrics
-  makeToken({ id: 'tok-pd-004', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-18', token_number: 'PD-004', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(75), called_at: minsAgo(64), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(61), completed_at: minsAgo(50), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-pd-005', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-19', token_number: 'PD-005', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(40), called_at: minsAgo(11), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(8), completed_at: null, registration_source: 'Self-Service' }),
-  makeToken({ id: 'tok-pd-006', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-20', token_number: 'PD-006', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(20), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-pd-004', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-18', token_number: 'PD-004', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(75), called_at: minsAgo(64), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(61), completed_at: minsAgo(50), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-pd-005', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-19', token_number: 'PD-005', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(40), called_at: minsAgo(11), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(8), completed_at: null, registration_source: 'Self-Service', is_demo: true }),
+  makeToken({ id: 'tok-pd-006', hospital_id: HOSPITAL.id, department_id: 'dept-pd', doctor_id: 'usr-doc-pd', patient_id: 'pat-20', token_number: 'PD-006', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(20), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }),
   // Cardiology
-  makeToken({ id: 'tok-cd-002', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-21', token_number: 'CD-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(72), called_at: minsAgo(60), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(58), completed_at: minsAgo(43), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-cd-003', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-22', token_number: 'CD-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(38), called_at: minsAgo(15), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(13), completed_at: null, registration_source: 'Reception' }),
-  makeToken({ id: 'tok-cd-004', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-23', token_number: 'CD-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(16), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-cd-002', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-21', token_number: 'CD-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(72), called_at: minsAgo(60), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(58), completed_at: minsAgo(43), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-cd-003', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-22', token_number: 'CD-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(38), called_at: minsAgo(15), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(13), completed_at: null, registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-cd-004', hospital_id: HOSPITAL.id, department_id: 'dept-cd', doctor_id: 'usr-doc-cd', patient_id: 'pat-23', token_number: 'CD-004', queue_status: 'Waiting', priority: 'Emergency', priority_note: 'Elevated BP follow-up', issued_at: minsAgo(16), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }),
   // Laboratory
-  makeToken({ id: 'tok-lb-002', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-24', token_number: 'LB-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(55), called_at: minsAgo(47), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(45), completed_at: minsAgo(39), registration_source: 'Reception' }),
-  makeToken({ id: 'tok-lb-003', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-25', token_number: 'LB-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(25), called_at: minsAgo(9), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(6), completed_at: null, registration_source: 'Self-Service' }),
-  makeToken({ id: 'tok-lb-004', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-26', token_number: 'LB-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(12), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service' }),
+  makeToken({ id: 'tok-lb-002', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-24', token_number: 'LB-002', queue_status: 'Completed', priority: 'Standard', issued_at: minsAgo(55), called_at: minsAgo(47), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(45), completed_at: minsAgo(39), registration_source: 'Reception', is_demo: true }),
+  makeToken({ id: 'tok-lb-003', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-25', token_number: 'LB-003', queue_status: 'In Consultation', priority: 'Standard', issued_at: minsAgo(25), called_at: minsAgo(9), grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: minsAgo(6), completed_at: null, registration_source: 'Self-Service', is_demo: true }),
+  makeToken({ id: 'tok-lb-004', hospital_id: HOSPITAL.id, department_id: 'dept-lab', doctor_id: null, patient_id: 'pat-26', token_number: 'LB-004', queue_status: 'Waiting', priority: 'Standard', issued_at: minsAgo(12), called_at: null, grace_expires_at: null, extension_minutes: 0, extension_reason: null, extended_by_name: null, consultation_started_at: null, completed_at: null, registration_source: 'Self-Service', is_demo: true }),
+];
+
+const minsFromNow = (m: number) => new Date(now + m * 60_000).toISOString();
+
+export const appointments: StoredAppointment[] = [
+  { id: 'apt-101', hospital_id: HOSPITAL.id, patient_id: 'pat-01', department_id: 'dept-gm', doctor_id: 'usr-doc-gm', scheduled_at: minsAgo(90), status: 'Completed', reason: 'Blood pressure follow-up', notes: 'Prescription renewed', linked_token_id: 'tok-a-012', is_demo: true, created_at: minsAgo(180), updated_at: minsAgo(78) },
+  { id: 'apt-102', hospital_id: HOSPITAL.id, patient_id: 'pat-05', department_id: 'dept-gm', doctor_id: 'usr-doc-gm', scheduled_at: minsAgo(35), status: 'Checked In', reason: 'General annual checkup', linked_token_id: 'tok-a-014', is_demo: true, created_at: minsAgo(160), updated_at: minsAgo(44) },
+  { id: 'apt-103', hospital_id: HOSPITAL.id, patient_id: 'pat-07', department_id: 'dept-gm', doctor_id: 'usr-doc-gm2', scheduled_at: minsFromNow(25), status: 'Scheduled', reason: 'Dizziness assessment', is_demo: true, created_at: minsAgo(120), updated_at: minsAgo(120) },
+  { id: 'apt-104', hospital_id: HOSPITAL.id, patient_id: 'pat-12', department_id: 'dept-or', doctor_id: 'usr-doc-or', scheduled_at: minsFromNow(40), status: 'Scheduled', reason: 'Lower back pain review', is_demo: true, created_at: minsAgo(110), updated_at: minsAgo(110) },
+  { id: 'apt-105', hospital_id: HOSPITAL.id, patient_id: 'pat-13', department_id: 'dept-or', doctor_id: 'usr-doc-or', scheduled_at: minsFromNow(90), status: 'Scheduled', reason: 'Ankle X-ray follow-up', is_demo: true, created_at: minsAgo(100), updated_at: minsAgo(100) },
+  { id: 'apt-106', hospital_id: HOSPITAL.id, patient_id: 'pat-18', department_id: 'dept-pd', doctor_id: 'usr-doc-pd', scheduled_at: minsAgo(70), status: 'Completed', reason: 'Vaccination check', linked_token_id: 'tok-pd-004', is_demo: true, created_at: minsAgo(200), updated_at: minsAgo(50) },
+  { id: 'apt-107', hospital_id: HOSPITAL.id, patient_id: 'pat-20', department_id: 'dept-pd', doctor_id: 'usr-doc-pd', scheduled_at: minsFromNow(55), status: 'Checked In', reason: 'Mild fever & follow-up', linked_token_id: 'tok-pd-006', is_demo: true, created_at: minsAgo(140), updated_at: minsAgo(20) },
+  { id: 'apt-108', hospital_id: HOSPITAL.id, patient_id: 'pat-22', department_id: 'dept-cd', doctor_id: 'usr-doc-cd', scheduled_at: minsAgo(25), status: 'Checked In', reason: 'Lipid profile review', linked_token_id: 'tok-cd-003', is_demo: true, created_at: minsAgo(190), updated_at: minsAgo(38) },
+  { id: 'apt-109', hospital_id: HOSPITAL.id, patient_id: 'pat-23', department_id: 'dept-cd', doctor_id: 'usr-doc-cd', scheduled_at: minsFromNow(120), status: 'Scheduled', reason: 'Hypertension consult', is_demo: true, created_at: minsAgo(80), updated_at: minsAgo(80) },
+  { id: 'apt-110', hospital_id: HOSPITAL.id, patient_id: 'pat-04', department_id: 'dept-ent', doctor_id: 'usr-doc-ent', scheduled_at: minsFromNow(150), status: 'Scheduled', reason: 'Persistent sinus congestion', is_demo: true, created_at: minsAgo(90), updated_at: minsAgo(90) },
+  { id: 'apt-111', hospital_id: HOSPITAL.id, patient_id: 'pat-17', department_id: 'dept-rad', doctor_id: null, scheduled_at: minsAgo(15), status: 'Cancelled', reason: 'Rescheduled by patient', notes: 'Patient requested afternoon slot', is_demo: true, created_at: minsAgo(240), updated_at: minsAgo(55) },
+  { id: 'apt-112', hospital_id: HOSPITAL.id, patient_id: 'pat-26', department_id: 'dept-lab', doctor_id: null, scheduled_at: minsFromNow(30), status: 'Scheduled', reason: 'Thyroid screening panel', is_demo: true, created_at: minsAgo(60), updated_at: minsAgo(60) },
 ];
 
 export const statusHistory: StoredHistoryEntry[] = [

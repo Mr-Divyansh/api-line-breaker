@@ -1,9 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Check, Copy, RefreshCw, Search, UserPlus } from 'lucide-react';
+import { CalendarClock, Check, Copy, RefreshCw, Search, UserPlus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
-import type { Department, PatientRecord, QueueToken } from '../types';
+import { useQueueRealtime } from '../lib/realtime';
+import type {
+  AppointmentRecord,
+  AuthUser,
+  AvailabilityStatus,
+  Department,
+  PatientRecord,
+  QueueToken,
+} from '../types';
 
 interface IssuedWalkInSlip {
   token_number: string;
@@ -23,15 +31,23 @@ interface StaffQueueResponse {
 }
 
 interface ReceptionDashboardProps {
+  user?: AuthUser;
   departments: Department[];
   onRefreshDepartments: () => void;
 }
 
+const AVAILABILITY_OPTIONS: AvailabilityStatus[] = ['Available', 'In Clinic', 'On Break', 'Off Duty'];
+
 export function ReceptionDashboard({
+  user,
   departments,
   onRefreshDepartments,
 }: ReceptionDashboardProps) {
   const [queueData, setQueueData] = useState<StaffQueueResponse | null>(null);
+  const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
+  const [availability, setAvailability] = useState<AvailabilityStatus>(
+    user?.availability_status || 'Available',
+  );
   const [selectedFilterDept, setSelectedFilterDept] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PatientRecord[]>([]);
@@ -44,25 +60,49 @@ export function ReceptionDashboard({
   const [visitReason, setVisitReason] = useState('');
   const [deptId, setDeptId] = useState(departments[0]?.id || 'dept-gm');
   const [submitting, setSubmitting] = useState(false);
+  const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [issuedSlip, setIssuedSlip] = useState<IssuedWalkInSlip | null>(null);
   const [copiedSlip, setCopiedSlip] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadQueue = useCallback(async () => {
     try {
-      const qs = selectedFilterDept ? `?department_id=${encodeURIComponent(selectedFilterDept)}` : '';
-      const data = await apiRequest<StaffQueueResponse>(`/staff/queues${qs}`);
+      const qs = selectedFilterDept
+        ? `?department_id=${encodeURIComponent(selectedFilterDept)}`
+        : '';
+      const [data, apts] = await Promise.all([
+        apiRequest<StaffQueueResponse>(`/staff/queues${qs}`),
+        apiRequest<AppointmentRecord[]>('/appointments?status=Scheduled'),
+      ]);
       setQueueData(data);
+      setAppointments(apts);
     } catch {
       // handled silently on auto refresh
     }
   }, [selectedFilterDept]);
 
+  const { connected: liveConnected } = useQueueRealtime({
+    enabled: true,
+    onEvent: (event) => {
+      void loadQueue();
+      onRefreshDepartments();
+      if (event.type === 'token:created' && event.token_number) {
+        const isDemoEvent = event.is_demo === true || event.reason === 'demo_arrival';
+        setNotice({
+          type: 'ok',
+          text: isDemoEvent
+            ? `Demo patient arrived: token ${event.token_number} added to the queue.`
+            : `New patient arrived: token ${event.token_number} added to the queue.`,
+        });
+      }
+    },
+  });
+
   useEffect(() => {
     loadQueue();
-    const id = setInterval(loadQueue, 6000);
+    const id = setInterval(loadQueue, liveConnected ? 15000 : 6000);
     return () => clearInterval(id);
-  }, [loadQueue]);
+  }, [loadQueue, liveConnected]);
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -85,6 +125,22 @@ export function ReceptionDashboard({
     return () => clearTimeout(t);
   }, [searchQuery]);
 
+  const handleAvailabilityChange = async (next: AvailabilityStatus) => {
+    try {
+      await apiRequest('/staff/me/availability', {
+        method: 'PATCH',
+        body: JSON.stringify({ availability_status: next }),
+      });
+      setAvailability(next);
+      setNotice({ type: 'ok', text: `Desk availability updated to ${next}.` });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Unable to update status.',
+      });
+    }
+  };
+
   const handleWalkInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -99,13 +155,16 @@ export function ReceptionDashboard({
           visit_reason: visitReason.trim() || undefined,
         }),
       });
-      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>('/queues/tokens', {
-        method: 'POST',
-        body: JSON.stringify({
-          patient_id: patient.id,
-          department_id: deptId,
-        }),
-      });
+      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>(
+        '/queues/tokens',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            patient_id: patient.id,
+            department_id: deptId,
+          }),
+        },
+      );
       setIssuedSlip({
         token_number: token.token_number,
         patient_name: patient.full_name,
@@ -137,13 +196,16 @@ export function ReceptionDashboard({
   const handleQuickIssue = async (patient: PatientRecord) => {
     setNotice(null);
     try {
-      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>('/queues/tokens', {
-        method: 'POST',
-        body: JSON.stringify({
-          patient_id: patient.id,
-          department_id: deptId,
-        }),
-      });
+      const token = await apiRequest<QueueToken & { tracking_token: string; tracking_path: string }>(
+        '/queues/tokens',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            patient_id: patient.id,
+            department_id: deptId,
+          }),
+        },
+      );
       setIssuedSlip({
         token_number: token.token_number,
         patient_name: patient.full_name,
@@ -168,6 +230,42 @@ export function ReceptionDashboard({
     }
   };
 
+  const handleAppointmentCheckIn = async (apt: AppointmentRecord) => {
+    setCheckingInId(apt.id);
+    setNotice(null);
+    try {
+      const res = await apiRequest<
+        AppointmentRecord & { issued_token?: QueueToken; tracking_token?: string }
+      >(`/appointments/${encodeURIComponent(apt.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'Checked In', check_in_token: true }),
+      });
+      if (res.issued_token && res.tracking_token) {
+        setIssuedSlip({
+          token_number: res.issued_token.token_number,
+          patient_name: apt.patient_name,
+          department_name: res.issued_token.department_name,
+          floor_room: res.issued_token.floor_room,
+          tracking_token: res.tracking_token,
+          tracking_path: `/?track=${encodeURIComponent(res.tracking_token)}`,
+        });
+      }
+      setNotice({
+        type: 'ok',
+        text: `Checked in ${apt.patient_name}${res.issued_token ? ` · Token ${res.issued_token.token_number} issued` : ''}.`,
+      });
+      loadQueue();
+      onRefreshDepartments();
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Check-in failed.',
+      });
+    } finally {
+      setCheckingInId(null);
+    }
+  };
+
   const activeTokens = [
     ...(queueData?.in_consultation ?? []),
     ...(queueData?.called ?? []),
@@ -178,24 +276,44 @@ export function ReceptionDashboard({
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#123B66]">
-            Reception & Assisted Registration
+          <h1 className="font-display text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC]">
+            Reception &amp; Assisted Registration
           </h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Register walk-in patients, look up existing records, and issue department-wise tokens.
+          <p className="text-sm text-[#64748B] dark:text-[#9FB0C7] mt-1">
+            Register walk-in patients, check in scheduled appointments, and issue private tokens.
+            {' · '}
+            <span className={liveConnected ? 'text-[#16A36A] dark:text-[#4ADE80]' : 'text-[#64748B] dark:text-[#9FB0C7]'}>
+              {liveConnected ? 'Live updates connected' : 'Auto-refresh active'}
+            </span>
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            loadQueue();
-            onRefreshDepartments();
-          }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh Queues
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {user && (
+            <select
+              aria-label="Desk availability"
+              value={availability}
+              onChange={(e) => handleAvailabilityChange(e.target.value as AvailabilityStatus)}
+              className="px-3 py-2 text-xs font-semibold bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg text-[#123B66] dark:text-[#F3F6FC]"
+            >
+              {AVAILABILITY_OPTIONS.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              loadQueue();
+              onRefreshDepartments();
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Refresh Queues
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -203,8 +321,8 @@ export function ReceptionDashboard({
           role="status"
           className={`p-4 rounded-lg border text-sm font-medium ${
             notice.type === 'ok'
-              ? 'border-[#16A36A]/30 bg-[#16A36A]/10 text-[#0F6E47]'
-              : 'border-[#DC4545]/30 bg-[#DC4545]/5 text-[#DC4545]'
+              ? 'border-[#16A36A]/30 bg-[#16A36A]/10 text-[#0F6E47] dark:text-[#6EE7B7]'
+              : 'border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-[#DC4545] dark:text-[#FCA5A5]'
           }`}
         >
           {notice.text}
@@ -212,7 +330,7 @@ export function ReceptionDashboard({
       )}
 
       {issuedSlip && (
-        <div className="bg-[#EAF3FF]/70 border border-[#1769E0]/25 rounded-xl p-5 flex flex-wrap items-center justify-between gap-5">
+        <div className="bg-[#EAF3FF]/70 dark:bg-[#13294B]/70 border border-[#1769E0]/25 dark:border-[#38BDF8]/30 rounded-xl p-5 flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
               <QRCodeSVG
@@ -227,9 +345,13 @@ export function ReceptionDashboard({
               />
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-[#1769E0]">PRIVATE PATIENT SLIP</p>
-              <p className="font-mono text-2xl font-bold text-[#123B66] tabular-nums">{issuedSlip.token_number}</p>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-[11px] font-semibold text-[#1769E0] dark:text-[#60A5FA]">
+                PRIVATE PATIENT SLIP
+              </p>
+              <p className="font-mono text-2xl font-bold text-[#123B66] dark:text-[#F3F6FC] tabular-nums">
+                {issuedSlip.token_number}
+              </p>
+              <p className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
                 {issuedSlip.patient_name} · {issuedSlip.department_name} ({issuedSlip.floor_room})
               </p>
             </div>
@@ -250,22 +372,26 @@ export function ReceptionDashboard({
                   // ignore clipboard restriction
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-white dark:bg-[#131F33] border border-slate-300 dark:border-[#2B3B52] rounded-lg hover:bg-slate-50 dark:hover:bg-[#1B2B45] cursor-pointer"
             >
-              {copiedSlip ? <Check className="w-3.5 h-3.5 text-[#16A36A]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedSlip ? (
+                <Check className="w-3.5 h-3.5 text-[#16A36A]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
               {copiedSlip ? 'Link Copied' : 'Copy Private Link'}
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#123B66] rounded-lg hover:bg-[#1769E0] cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#123B66] dark:bg-[#1769E0] rounded-lg hover:bg-[#1769E0] cursor-pointer"
             >
               Print Slip
             </button>
             <button
               type="button"
               onClick={() => setIssuedSlip(null)}
-              className="px-2.5 py-2 text-xs text-[#64748B] hover:text-[#123B66] cursor-pointer"
+              className="px-2.5 py-2 text-xs text-[#64748B] dark:text-[#9FB0C7] hover:text-[#123B66] dark:hover:text-white cursor-pointer"
             >
               Dismiss
             </button>
@@ -277,15 +403,15 @@ export function ReceptionDashboard({
         {/* Walk-in Registration Form */}
         <form
           onSubmit={handleWalkInSubmit}
-          className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          className="lg:col-span-5 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl p-6 space-y-4"
         >
-          <div className="flex items-center gap-2 text-[#123B66] font-display font-bold text-base">
-            <UserPlus className="w-4 h-4 text-[#1769E0]" />
+          <div className="flex items-center gap-2 text-[#123B66] dark:text-[#F3F6FC] font-display font-bold text-base">
+            <UserPlus className="w-4 h-4 text-[#1769E0] dark:text-[#60A5FA]" />
             Walk-In Registration
           </div>
 
           <div>
-            <label htmlFor="rec-name" className="block text-xs font-semibold text-[#123B66] mb-1">
+            <label htmlFor="rec-name" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
               Patient Full Name
             </label>
             <input
@@ -295,13 +421,13 @@ export function ReceptionDashboard({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g., Kiran Desai"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="rec-age" className="block text-xs font-semibold text-[#123B66] mb-1">
+              <label htmlFor="rec-age" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
                 Age
               </label>
               <input
@@ -313,11 +439,11 @@ export function ReceptionDashboard({
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 placeholder="42"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
               />
             </div>
             <div>
-              <label htmlFor="rec-phone" className="block text-xs font-semibold text-[#123B66] mb-1">
+              <label htmlFor="rec-phone" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
                 Phone
               </label>
               <input
@@ -326,21 +452,21 @@ export function ReceptionDashboard({
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="555-0188"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                placeholder="+91 98200 00000"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="rec-dept" className="block text-xs font-semibold text-[#123B66] mb-1">
+            <label htmlFor="rec-dept" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
               Department
             </label>
             <select
               id="rec-dept"
               value={deptId}
               onChange={(e) => setDeptId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
             >
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -351,7 +477,7 @@ export function ReceptionDashboard({
           </div>
 
           <div>
-            <label htmlFor="rec-reason" className="block text-xs font-semibold text-[#123B66] mb-1">
+            <label htmlFor="rec-reason" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
               Visit Reason (Optional)
             </label>
             <input
@@ -360,7 +486,7 @@ export function ReceptionDashboard({
               value={visitReason}
               onChange={(e) => setVisitReason(e.target.value)}
               placeholder="e.g., Follow-up consultation"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
             />
           </div>
 
@@ -373,34 +499,40 @@ export function ReceptionDashboard({
           </button>
 
           {/* Existing Patient Quick Lookup */}
-          <div className="pt-5 border-t border-slate-200">
-            <label htmlFor="rec-search" className="block text-xs font-semibold text-[#123B66] mb-1.5">
+          <div className="pt-5 border-t border-slate-200 dark:border-[#2B3B52]">
+            <label htmlFor="rec-search" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1.5">
               Quick Lookup Existing Patient
             </label>
             <div className="relative">
-              <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#9FB0C7] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="rec-search"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, phone, or PT-ref..."
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
               />
             </div>
-            {searching && <p className="mt-2 text-xs text-[#64748B]">Searching...</p>}
+            {searching && (
+              <p className="mt-2 text-xs text-[#64748B] dark:text-[#9FB0C7]">Searching...</p>
+            )}
             {searchResults.length > 0 && (
-              <div className="mt-2 divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-48 overflow-y-auto">
+              <div className="mt-2 divide-y divide-slate-100 dark:divide-[#24344C] border border-slate-200 dark:border-[#2B3B52] rounded-lg max-h-48 overflow-y-auto bg-white dark:bg-[#0E192A]">
                 {searchResults.map((p) => (
                   <div key={p.id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#123B66] truncate">{p.full_name}</p>
-                      <p className="text-[#64748B] font-mono">{p.patient_reference} · {p.phone}</p>
+                      <p className="font-semibold text-[#123B66] dark:text-[#F3F6FC] truncate">
+                        {p.full_name}
+                      </p>
+                      <p className="text-[#64748B] dark:text-[#9FB0C7] font-mono">
+                        {p.patient_reference} · {p.phone}
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleQuickIssue(p)}
-                      className="px-2.5 py-1 text-xs font-semibold text-[#1769E0] hover:bg-[#EAF3FF] rounded whitespace-nowrap cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-semibold text-[#1769E0] dark:text-[#60A5FA] hover:bg-[#EAF3FF] dark:hover:bg-[#1B2B45] rounded whitespace-nowrap cursor-pointer"
                     >
                       Issue Token
                     </button>
@@ -411,71 +543,147 @@ export function ReceptionDashboard({
           </div>
         </form>
 
-        {/* Active Queues Table */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display font-bold text-[#123B66]">Active Queue Tokens</h2>
-              <p className="text-xs text-[#64748B]">{activeTokens.length} active across selected scope</p>
+        {/* Right Column: Active Queues + Scheduled Appointments Check-In */}
+        <div className="lg:col-span-7 space-y-6">
+          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                  Active Queue Tokens
+                </h2>
+                <p className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                  {activeTokens.length} active across selected scope
+                </p>
+              </div>
+              <select
+                aria-label="Filter by department"
+                value={selectedFilterDept}
+                onChange={(e) => setSelectedFilterDept(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B3B52] text-xs font-medium bg-white dark:bg-[#0E192A] text-[#123B66] dark:text-[#F3F6FC]"
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <select
-              aria-label="Filter by department"
-              value={selectedFilterDept}
-              onChange={(e) => setSelectedFilterDept(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white text-[#123B66]"
-            >
-              <option value="">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-[#2B3B52] bg-[#F8FAFC] dark:bg-[#0E192A] text-xs font-semibold text-[#64748B] dark:text-[#9FB0C7]">
+                    <th className="py-3 px-4">Token</th>
+                    <th className="py-3 px-4">Patient</th>
+                    <th className="py-3 px-4">Department</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Issued</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-[#24344C]">
+                  {activeTokens.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#182740]">
+                      <td className="py-3 px-4 font-mono font-bold text-[#123B66] dark:text-[#F3F6FC] tabular-nums whitespace-nowrap">
+                        {t.token_number}
+                        {t.priority === 'Emergency' && (
+                          <span className="ml-1.5 font-sans text-[11px] font-semibold text-[#DC4545] dark:text-[#FCA5A5]">
+                            Priority
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-[#172B4D] dark:text-[#E2EEFF]">
+                            {t.patient_name}
+                          </span>
+                          {t.is_demo && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                              DEMO
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[#64748B] dark:text-[#9FB0C7] font-mono">
+                          {t.patient_reference} · {t.registration_source}
+                        </div>
+                        {t.priority === 'Emergency' && t.priority_note && (
+                          <div className="text-[11px] font-medium text-[#DC4545] dark:text-[#FCA5A5] mt-0.5">
+                            Triage: {t.priority_note}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-[#64748B] dark:text-[#9FB0C7] whitespace-nowrap">
+                        {t.department_name}
+                      </td>
+                      <td className={`py-3 px-4 font-semibold whitespace-nowrap ${statusTextClass(t.queue_status)}`}>
+                        {t.queue_status}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums whitespace-nowrap">
+                        {formatTime(t.issued_at)}
+                      </td>
+                    </tr>
+                  ))}
+                  {activeTokens.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
+                        No active tokens waiting in this view.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
-                  <th className="py-3 px-4">Token</th>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Department</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Issued</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeTokens.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 font-mono font-bold text-[#123B66] tabular-nums whitespace-nowrap">
-                      {t.token_number}
-                      {t.priority === 'Emergency' && (
-                        <span className="ml-1.5 font-sans text-[11px] font-semibold text-[#DC4545]">
-                          Priority
+
+          {/* Upcoming Scheduled Appointments for Quick Check-In */}
+          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#1769E0] dark:text-[#60A5FA]" />
+                <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                  Scheduled Appointments Check-In
+                </h2>
+              </div>
+              <span className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                {appointments.length} pending
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-[#24344C]">
+              {appointments.slice(0, 6).map((apt) => (
+                <div
+                  key={apt.id}
+                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#182740]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-[#123B66] dark:text-[#F3F6FC] truncate">
+                        {apt.patient_name}
+                      </p>
+                      {apt.is_demo && (
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          DEMO
                         </span>
                       )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-[#172B4D]">{t.patient_name}</div>
-                      <div className="text-xs text-[#64748B] font-mono">{t.patient_reference} · {t.registration_source}</div>
-                    </td>
-                    <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">{t.department_name}</td>
-                    <td className={`py-3 px-4 font-semibold whitespace-nowrap ${statusTextClass(t.queue_status)}`}>
-                      {t.queue_status}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-xs text-[#64748B] tabular-nums whitespace-nowrap">
-                      {formatTime(t.issued_at)}
-                    </td>
-                  </tr>
-                ))}
-                {activeTokens.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="py-10 text-center text-sm text-[#64748B]">
-                      No active tokens waiting in this view.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    </div>
+                    <p className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                      {apt.department_name} · {apt.reason} · {formatTime(apt.scheduled_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingInId === apt.id}
+                    onClick={() => handleAppointmentCheckIn(apt)}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg disabled:opacity-55 cursor-pointer whitespace-nowrap"
+                  >
+                    {checkingInId === apt.id ? 'Checking In...' : 'Check In & Issue Token'}
+                  </button>
+                </div>
+              ))}
+              {appointments.length === 0 && (
+                <p className="px-5 py-8 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
+                  No pending scheduled appointments right now.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </div>

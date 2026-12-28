@@ -65,6 +65,41 @@ export function sortWaitingTokens<T extends Pick<StoredToken, 'priority' | 'issu
   });
 }
 
+/**
+ * Ensures only one active "In Consultation" token exists in a department at a time
+ * (and prevents a doctor from starting two concurrent consultations).
+ */
+export function findActiveConsultationConflict<
+  T extends Pick<StoredToken, 'id' | 'department_id' | 'doctor_id' | 'queue_status' | 'token_number'>,
+>(tokens: T[], candidate: Pick<StoredToken, 'id' | 'department_id'>, doctorId?: string | null): T | null {
+  return (
+    tokens.find(
+      (t) =>
+        t.id !== candidate.id &&
+        t.queue_status === 'In Consultation' &&
+        (t.department_id === candidate.department_id || (Boolean(doctorId) && t.doctor_id === doctorId)),
+    ) ?? null
+  );
+}
+
+/**
+ * Prevents duplicate active queue entries (Waiting, Called, or In Consultation) for the same
+ * patient within the same department when issuing, re-queuing, or re-calling a token.
+ */
+export function findDuplicateActiveTokenForPatient<
+  T extends Pick<StoredToken, 'id' | 'patient_id' | 'department_id' | 'queue_status' | 'token_number'>,
+>(tokens: T[], candidate: Pick<StoredToken, 'id' | 'patient_id' | 'department_id'>): T | null {
+  return (
+    tokens.find(
+      (t) =>
+        t.id !== candidate.id &&
+        t.patient_id === candidate.patient_id &&
+        t.department_id === candidate.department_id &&
+        ACTIVE_STATUSES.has(t.queue_status),
+    ) ?? null
+  );
+}
+
 // =====================================================================
 // CONCURRENCY MUTEX (serializes critical queue mutations in-process)
 // =====================================================================

@@ -8,10 +8,10 @@ import heroHospitalBuilding from '../assets/images/hero_hospital_building.webp';
  * Key behavior:
  * - At scrollY = 0, the ambulance stands DEAD-STRAIGHT (180°) outside the hospital doors.
  * - On scroll DOWN, it smoothly tracks the screen right below the floating navbar,
- *   rounds the U-curve, and drives straight UNDER the white "The Problem" section
- *   (no early stopping, no mid-air fade-out).
+ *   rounds the U-curve, and drives straight UNDER the white "The Problem" section.
  * - On scroll UP, it smoothly rotates 180° with damped inertia and drives back UP
  *   along the exact road centerline to the hospital entrance.
+ * - Zero per-frame React re-renders; dynamically respects prefers-reduced-motion.
  */
 
 const ROAD_PATH_VISUAL =
@@ -92,9 +92,11 @@ export function HeroRoadAmbulance() {
     const heroSection = containerEl?.closest('section');
     if (!containerEl || !routeEl || !ambEl || !heroSection) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReduced = motionQuery?.matches ?? false;
 
     const totalLen = routeEl.getTotalLength();
 
@@ -165,8 +167,6 @@ export function HeroRoadAmbulance() {
       const desiredScreenY = Math.max(naturalParkedScreenY, 248);
       const rawSvgY = (desiredScreenY - (rect.top + HEADER_TOP_OFFSET)) / scale;
 
-      // Once the hero scrolls near the end, let the van accelerate gently straight
-      // past the bottom edge so it disappears cleanly UNDER "#problem".
       const scrollProgress = Math.max(0, Math.min(1, -rect.top / cachedHeroH));
       const exitBoostSvgY = scrollProgress > 0.72 ? ((scrollProgress - 0.72) / 0.28) * 340 : 0;
 
@@ -176,7 +176,7 @@ export function HeroRoadAmbulance() {
     };
 
     let lastScrollY = window.scrollY || 0;
-    let facingForward = true; // true = pointing DOWN road, false = smoothly rotated UP road
+    let facingForward = true;
     let targetDist = computeTargetDist();
     let currentDist = targetDist;
     let currentAngle = samplePoseAtDist(currentDist).forwardAngle;
@@ -212,7 +212,6 @@ export function HeroRoadAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // High-response frame-rate-independent tracking (no double-damping lag behind smooth scroll)
       const posAlpha = 1 - Math.exp(-24 * dtSec);
       const rotAlpha = 1 - Math.exp(-12 * dtSec);
 
@@ -251,7 +250,6 @@ export function HeroRoadAmbulance() {
       const delta = y - lastScrollY;
       lastScrollY = y;
 
-      // Sustained hysteresis prevents jittery flips on micro trackpad movements
       if (delta > 1.2) {
         facingForward = true;
       } else if (delta < -1.2) {
@@ -269,6 +267,18 @@ export function HeroRoadAmbulance() {
       syncDims();
       targetDist = computeTargetDist();
       kick();
+    };
+
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+      targetDist = computeTargetDist();
+      if (prefersReduced) {
+        currentDist = minDist;
+        currentAngle = 180;
+        applyTransform(currentDist, currentAngle);
+      } else {
+        kick();
+      }
     };
 
     const onVisibilityChange = () => {
@@ -290,11 +300,13 @@ export function HeroRoadAmbulance() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
+    motionQuery?.addEventListener?.('change', onMotionChange);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      motionQuery?.removeEventListener?.('change', onMotionChange);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -385,7 +397,6 @@ export function HeroRoadAmbulance() {
             <stop offset="55%" stopColor="#22D3EE" stopOpacity="0.16" />
             <stop offset="100%" stopColor="#22D3EE" stopOpacity="0" />
           </linearGradient>
-
 
           <linearGradient id="albRightFade" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#071020" stopOpacity="0" />

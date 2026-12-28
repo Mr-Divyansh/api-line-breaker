@@ -3,6 +3,7 @@ import { ArrowLeft, Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { apiRequest } from '../lib/api';
 import { formatTime, formatWaitMins } from '../lib/format';
+import { useQueueRealtime } from '../lib/realtime';
 import type { DisplayDepartmentCard } from '../types';
 
 interface DisplayResponse {
@@ -30,15 +31,22 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
     }
   }, []);
 
+  const { connected: liveConnected } = useQueueRealtime({
+    enabled: true,
+    onEvent: () => {
+      void load();
+    },
+  });
+
   useEffect(() => {
     load();
-    const pollId = setInterval(load, 4000);
+    const pollId = setInterval(load, liveConnected ? 15000 : 4000);
     const clockId = setInterval(() => setClock(new Date()), 1000);
     return () => {
       clearInterval(pollId);
       clearInterval(clockId);
     };
-  }, [load]);
+  }, [load, liveConnected]);
 
   const toggleFullscreen = () => {
     if (typeof document === 'undefined') return;

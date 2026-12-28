@@ -56,6 +56,7 @@ import {
   getTokenStatusMeta,
   isTerminalStatus,
 } from './track/TrackTokenUtils';
+import { useQueueRealtime } from '../lib/realtime';
 import smartHospitalHero from '../assets/images/smart_hospital_hero_1798365599373.jpg';
 
 interface TrackTokenViewProps {
@@ -377,9 +378,23 @@ export function TrackTokenView({
     return () => clearInterval(id);
   }, [shouldTickCountdown]);
 
-  // Single clean polling loop — stops automatically for terminal tokens & unmounts
+  const isLiveTrackable = Boolean(activeToken && activeStatus && !isTerminalStatus(activeStatus));
+
+  const { connected: sseConnected } = useQueueRealtime({
+    enabled: isLiveTrackable,
+    departmentId: activeToken?.department_id ?? null,
+    onEvent: () => {
+      if (privateResult && trackingToken) {
+        void loadPrivateSlip(trackingToken, 'poll');
+      } else if (publicResult) {
+        void loadPublicStatus(publicResult.token_number, 'poll');
+      }
+    },
+  });
+
+  // Single clean polling loop (relaxed when SSE is live) — stops automatically for terminal tokens & unmounts
   useEffect(() => {
-    if (!activeToken || !activeStatus || isTerminalStatus(activeStatus)) return;
+    if (!isLiveTrackable) return;
 
     const timer = setInterval(() => {
       if (privateResult && trackingToken) {
@@ -387,12 +402,12 @@ export function TrackTokenView({
       } else if (publicResult) {
         void loadPublicStatus(publicResult.token_number, 'poll');
       }
-    }, POLL_INTERVAL_MS);
+    }, sseConnected ? 15000 : POLL_INTERVAL_MS);
 
     return () => clearInterval(timer);
   }, [
-    activeToken,
-    activeStatus,
+    isLiveTrackable,
+    sseConnected,
     privateResult,
     publicResult,
     trackingToken,

@@ -72,6 +72,18 @@ export function HomeView({
     };
   }, [heroError]);
 
+  useEffect(() => {
+    if (!qrOpen && !confirmCallOpen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setQrOpen(false);
+        setConfirmCallOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [qrOpen, confirmCallOpen]);
+
   const qrUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/?action=register`
@@ -578,6 +590,9 @@ export function HomeView({
           role="dialog"
           aria-modal="true"
           aria-label="Confirm emergency call to 112"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmCallOpen(false);
+          }}
         >
           <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -627,6 +642,9 @@ export function HomeView({
           role="dialog"
           aria-modal="true"
           aria-label="QR Code Patient Registration"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQrOpen(false);
+          }}
         >
           <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">

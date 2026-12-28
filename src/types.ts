@@ -1,5 +1,18 @@
 export type UserRole = 'Patient' | 'Receptionist' | 'Doctor' | 'Admin';
 
+export type AccessRole =
+  | 'Super Admin'
+  | 'Hospital Admin'
+  | 'Reception Staff'
+  | 'Receptionist'
+  | 'Queue Manager'
+  | 'Doctor'
+  | 'Emergency Staff';
+
+export type AvailabilityStatus = 'Available' | 'In Clinic' | 'On Break' | 'Off Duty';
+
+export type AppointmentStatus = 'Scheduled' | 'Checked In' | 'Completed' | 'Cancelled' | 'No Show';
+
 export type TokenStatus =
   | 'Waiting'
   | 'Called'
@@ -31,20 +44,36 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  access_role?: AccessRole;
   designation: string;
+  specialization?: string | null;
+  schedule_summary?: string | null;
+  availability_status?: AvailabilityStatus;
+  phone?: string | null;
+  room_label?: string | null;
   department_id: string | null;
   department_name: string | null;
   is_active: boolean;
+  is_demo?: boolean;
 }
 
 export interface DoctorInfo {
   id: string;
   name: string;
+  email?: string;
   designation: string;
+  specialization?: string | null;
+  schedule_summary?: string | null;
+  availability_status?: AvailabilityStatus;
+  phone?: string | null;
   department_id: string;
   department_name: string;
   room_label: string;
   is_active: boolean;
+  is_demo?: boolean;
+  waiting_count?: number;
+  active_count?: number;
+  appointments_count?: number;
 }
 
 export interface Department {
@@ -57,10 +86,12 @@ export interface Department {
   description: string;
   avg_consultation_mins: number;
   is_active: boolean;
+  is_demo?: boolean;
   waiting_count?: number;
   active_count?: number;
   completed_today?: number;
   no_show_today?: number;
+  doctor_count?: number;
   currently_serving?: string | null;
   next_token?: string | null;
   estimated_wait_mins?: number;
@@ -73,7 +104,76 @@ export interface PatientRecord {
   age: number;
   phone: string;
   visit_reason?: string;
+  is_demo?: boolean;
   created_at: string;
+  latest_token_number?: string | null;
+  latest_status?: TokenStatus | null;
+  latest_department_name?: string | null;
+  latest_department_id?: string | null;
+  total_tokens?: number;
+}
+
+export interface PatientDetail {
+  patient: PatientRecord;
+  tokens: QueueToken[];
+  appointments: AppointmentRecord[];
+}
+
+export interface AppointmentRecord {
+  id: string;
+  hospital_id: string;
+  patient_id: string;
+  patient_reference: string;
+  patient_name: string;
+  department_id: string;
+  department_name: string;
+  doctor_id: string | null;
+  doctor_name: string | null;
+  scheduled_at: string;
+  status: AppointmentStatus;
+  reason?: string;
+  notes?: string;
+  linked_token_id?: string | null;
+  linked_token_number?: string | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminOverviewStats {
+  storage: StorageStatus;
+  hospital: {
+    id: string;
+    name: string;
+    address: string;
+    contact: string;
+  };
+  total_patients: number;
+  demo_patients: number;
+  real_patients: number;
+  total_departments: number;
+  active_departments: number;
+  total_doctors: number;
+  available_doctors: number;
+  total_staff: number;
+  active_staff: number;
+  total_tokens: number;
+  active_tokens: number;
+  waiting_tokens: number;
+  called_tokens: number;
+  in_consultation_tokens: number;
+  completed_tokens: number;
+  skipped_tokens: number;
+  no_show_tokens: number;
+  total_appointments?: number;
+  scheduled_appointments?: number;
+  checked_in_appointments?: number;
+  appointments_total?: number;
+  appointments_pending?: number;
+  avg_wait_mins?: number;
+  avg_consultation_mins?: number;
+  realtime_clients: number;
+  recent_audits: AuditLogEntry[];
 }
 
 export interface QueueToken {
@@ -113,7 +213,9 @@ export interface QueueToken {
   waiting_count_in_dept?: number;
   avg_consultation_mins?: number;
   queue_updated_at?: string;
+  message_count?: number;
   is_demo_data?: boolean;
+  is_demo?: boolean;
   registration_source: 'Self-Service' | 'Reception';
 }
 
@@ -134,6 +236,7 @@ export interface QueueMessage {
   sender_name: string;
   body: string;
   simulated: boolean;
+  delivery_status?: 'saved_in_app';
   created_at: string;
 }
 
@@ -142,7 +245,14 @@ export interface QueueSettings {
   default_extension_minutes: number;
   auto_no_show_enabled: boolean;
   auto_advance_enabled: boolean;
+  auto_demo_arrivals_enabled?: boolean;
+  demo_arrival_interval_seconds?: number;
   demo_mode: boolean;
+  hospital_name?: string;
+  hospital_address?: string;
+  hospital_contact?: string;
+  token_prefix_mode?: 'Department Code' | 'Sequential' | 'department-code' | 'opd-date';
+  allow_walk_in_self_service?: boolean;
 }
 
 export interface AuditLogEntry {
@@ -162,10 +272,17 @@ export interface StaffMember {
   name: string;
   email: string;
   role: UserRole;
+  access_role?: AccessRole;
   designation: string;
+  specialization?: string | null;
+  schedule_summary?: string | null;
+  availability_status?: AvailabilityStatus;
+  phone?: string | null;
+  room_label?: string | null;
   department_id: string | null;
   department_name: string | null;
   is_active: boolean;
+  is_demo?: boolean;
   created_at: string;
 }
 
