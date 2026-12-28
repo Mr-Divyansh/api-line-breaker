@@ -100,6 +100,15 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
     }
   }, [initialFromCode, initialToCode]);
 
+  useEffect(() => {
+    if (!showCallModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCallModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCallModal]);
+
   const destination = useMemo(
     () => (selectedDestId ? getLocationById(selectedDestId) ?? null : null),
     [selectedDestId],
@@ -615,7 +624,7 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
             </div>
           </div>
         </div>
-        <div className="mx-auto mt-8 max-w-[1280px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-500 sm:px-6 lg:px-8">
+        <div className="mx-auto mt-8 max-w-[1280px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-400 sm:px-6 lg:px-8">
           © {new Date().getFullYear()} API Line Breaker · Smart Hospital Prototype
         </div>
       </footer>
@@ -626,6 +635,9 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="call-112-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCallModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">

@@ -65,3 +65,12 @@ test('getTrackingPath and resolveViewFromLocation support /track/<credential> ro
     deptId: null,
   });
 });
+
+test('extractTrackingRefFromQr rejects personal data payloads (phone, email, full name)', () => {
+  assert.equal(extractTrackingRefFromQr('+91 98200 00000'), null);
+  assert.equal(extractTrackingRefFromQr('9820000000'), null);
+  assert.equal(extractTrackingRefFromQr('patient@hospital.demo'), null);
+  assert.equal(extractTrackingRefFromQr('Ramesh Iyer A-015'), null);
+  assert.equal(extractTrackingRefFromQr('https://evil.example/track/' + VALID_CRED), null);
+});
+

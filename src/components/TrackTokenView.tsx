@@ -136,6 +136,7 @@ export function TrackTokenView({
   const [showCallModal, setShowCallModal] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [downloadingTicket, setDownloadingTicket] = useState(false);
+  const [downloadTicketError, setDownloadTicketError] = useState<string | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   // Refs to guarantee single non-overlapping polling & prevent stale responses overwriting fresh state
@@ -162,6 +163,16 @@ export function TrackTokenView({
     const t = setTimeout(() => setToast(null), 7000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Allow dismissing the emergency call confirmation modal with Escape
+  useEffect(() => {
+    if (!showCallModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCallModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCallModal]);
 
   const evaluateTransitionNotification = useCallback((nextToken: QueueToken) => {
     const prev = prevSnapshotRef.current;
@@ -485,6 +496,7 @@ export function TrackTokenView({
     const token = privateResult?.token;
     if (!token) return;
     setDownloadingTicket(true);
+    setDownloadTicketError(null);
     try {
       await downloadTicketPng({
         tokenNumber: token.token_number,
@@ -499,6 +511,8 @@ export function TrackTokenView({
             : undefined,
         qrContainerEl: qrPlateRef.current,
       });
+    } catch {
+      setDownloadTicketError('Could not save the PNG ticket. Please try Print Slip or a screenshot.');
     } finally {
       setDownloadingTicket(false);
     }
@@ -1044,6 +1058,11 @@ export function TrackTokenView({
                           Print Slip
                         </button>
                       </div>
+                      {downloadTicketError && (
+                        <p role="alert" className="mt-2.5 text-[11.5px] font-medium text-amber-800 dark:text-amber-300">
+                          {downloadTicketError}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -1074,7 +1093,9 @@ export function TrackTokenView({
                   <span className="font-medium text-slate-400">
                     {isTerminal
                       ? 'Auto-refresh stopped (closed token)'
-                      : 'Auto-refreshing every 4 seconds'}
+                      : sseConnected
+                        ? 'Live updates connected'
+                        : 'Auto-refreshing every 4 seconds'}
                   </span>
                 </div>
               </div>
@@ -1331,13 +1352,13 @@ export function TrackTokenView({
                           value={msgText}
                           onChange={(e) => setMsgText(e.target.value)}
                           placeholder="Write a message to staff…"
-                          className="flex-1 rounded-xl border border-sky-200 px-3 py-2 text-[12.5px] focus:border-blue-500 focus:outline-none"
+                          className="min-w-0 flex-1 rounded-xl border border-sky-200 px-3 py-2 text-[12.5px] focus:border-blue-500 focus:outline-none"
                         />
                         <button
                           type="submit"
                           disabled={sendingMsg || !msgText.trim()}
                           aria-label="Send message"
-                          className="rounded-xl bg-[#0F2B5B] px-3.5 py-2 text-white transition-colors hover:bg-[#173d80] disabled:opacity-50"
+                          className="shrink-0 rounded-xl bg-[#0F2B5B] px-3.5 py-2 text-white transition-colors hover:bg-[#173d80] disabled:opacity-50"
                         >
                           <Send className="h-4 w-4" />
                         </button>
@@ -1705,7 +1726,7 @@ export function TrackTokenView({
             </div>
           </div>
         </div>
-        <div className="mx-auto mt-8 max-w-[1160px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-500 sm:px-6 lg:px-8">
+        <div className="mx-auto mt-8 max-w-[1160px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-400 sm:px-6 lg:px-8">
           © {new Date().getFullYear()} API Line Breaker · Smart Hospital Prototype
         </div>
       </footer>
@@ -1716,6 +1737,9 @@ export function TrackTokenView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="track-call-112-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCallModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">

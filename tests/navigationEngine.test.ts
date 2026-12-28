@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { computeIndoorRoute } from '../server/navigationEngine';
 import { navigationEdges as edges, hospitalLocations as locations } from '../server/store';
 
@@ -85,3 +86,24 @@ test('every seeded hospital location is reachable from Main Entrance (ENT-01)', 
     assert.equal(res.ok, true, `Location ${loc.code} (${loc.name}) should be reachable from ENT-01`);
   }
 });
+
+test('server and client indoor routes include Devanagari Hindi instructions', () => {
+  const serverRoute = computeIndoorRoute({
+    fromCode: 'ENT-01',
+    toCode: 'LAB-01',
+    locations,
+    edges,
+    accessibleOnly: true,
+  });
+  assert.equal(serverRoute.ok, true);
+  if (serverRoute.ok) {
+    assert.equal(serverRoute.route.uses_lift, true);
+    for (const step of serverRoute.route.steps) {
+      assert.match(step.instruction_hi, /[\u0900-\u097F]/);
+    }
+  }
+  const mapSource = fs.readFileSync('src/data/hospitalMapData.ts', 'utf8');
+  const hiMatches = mapSource.match(/textHi:\s*`[^`]*[\u0900-\u097F][^`]*`/g) ?? [];
+  assert.ok(hiMatches.length >= 8, `Expected at least 8 Devanagari textHi templates, found ${hiMatches.length}`);
+});
+

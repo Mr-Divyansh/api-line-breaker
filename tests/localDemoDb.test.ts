@@ -182,3 +182,64 @@ test('Doctor queue workflow: Complete -> Start next moves patient cleanly into I
   });
   assert.equal(cancelled.queue_status, 'Cancelled');
 });
+
+test('lookupPublicStatus prefers newest active token over historical closed collision', () => {
+  const engine = new LocalDemoEngine();
+  const snap = engine.getSnapshot();
+  const base = snap.tokens[0];
+  // Inject a newer active duplicate token with the same token_number as an older Skipped token
+  const olderSkipped = snap.tokens.find((t) => t.queue_status === 'Skipped') ?? base;
+  const newerActive = {
+    ...olderSkipped,
+    id: 'tok-collision-new',
+    queue_status: 'Waiting' as const,
+    issued_at: new Date(Date.now() + 60_000).toISOString(),
+  };
+  snap.tokens.unshift(newerActive);
+
+  const res = engine.lookupPublicStatus(olderSkipped.token_number);
+  assert.equal(res.token.id, 'tok-collision-new');
+  assert.equal(res.token.queue_status, 'Waiting');
+});
+
+test('getDisplayBoard never exposes patient personal information or tracking credentials', () => {
+  const engine = new LocalDemoEngine();
+  const snap = engine.getSnapshot();
+  const serialized = JSON.stringify(engine.getDisplayBoard());
+
+  for (const pat of snap.patients) {
+    assert.equal(serialized.includes(pat.full_name), false, `Display leaked name: ${pat.full_name}`);
+    assert.equal(serialized.includes(pat.phone), false, `Display leaked phone: ${pat.phone}`);
+  }
+  for (const tok of snap.tokens) {
+    assert.equal(serialized.includes(tok.tracking_token), false, 'Display leaked tracking credential');
+  }
+});
+
+test('demo patient list maps cleanly without exposing phone numbers or tracking credentials', () => {
+  const engine = new LocalDemoEngine();
+  const snap = engine.getSnapshot();
+  const patients = engine.listDemoAccountsByRole('Patient');
+  assert.ok(patients.length >= 1);
+  const serialized = JSON.stringify(
+    patients.map((acc) => {
+      const tok = snap.tokens
+        .filter((t) => t.patient_id === acc.patient_id)
+        .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime())[0];
+      return {
+        id: acc.id,
+        name: acc.name,
+        email: acc.email,
+        token_number: tok?.token_number ?? null,
+        queue_status: tok?.queue_status ?? null,
+      };
+    }),
+  );
+  for (const tok of snap.tokens) {
+    assert.equal(serialized.includes(tok.tracking_token), false);
+  }
+  for (const pat of snap.patients) {
+    assert.equal(serialized.includes(pat.phone), false);
+  }
+});
+

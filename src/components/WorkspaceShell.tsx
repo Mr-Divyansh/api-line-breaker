@@ -149,7 +149,7 @@ export function WorkspaceShell({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto min-w-0 max-w-full">
             <div className="lg:hidden flex items-center gap-1">
               {navItems
                 .filter((i) => i.visible && ['reception', 'doctor', 'admin'].includes(i.view))
@@ -186,7 +186,7 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
           {children}
         </main>
       </div>

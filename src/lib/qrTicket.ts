@@ -47,13 +47,12 @@ export function extractTrackingRefFromQr(raw: string): ParsedQrTicket | null {
 
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
 
-      // Require same origin for full http(s) URLs so unrelated QR links are rejected
-      if (/^https?:\/\//i.test(trimmed) && typeof window !== 'undefined' && window.location?.origin) {
-        if (parsed.origin !== window.location.origin) {
-          // Allow our own known live deployment path only if path clearly matches /track/<token>
-          const knownHost = parsed.hostname === 'api-line-breaker.vercel.app';
-          if (!knownHost) return null;
-        }
+      // Require same origin (or our known live deployment host) for full http(s) URLs
+      if (/^https?:\/\//i.test(trimmed)) {
+        const hasBrowserOrigin = typeof window !== 'undefined' && Boolean(window.location?.origin);
+        const sameOrigin = hasBrowserOrigin && parsed.origin === window.location.origin;
+        const knownHost = parsed.hostname === 'api-line-breaker.vercel.app';
+        if (!sameOrigin && !knownHost) return null;
       }
 
       const queryTrack = parsed.searchParams.get('track');

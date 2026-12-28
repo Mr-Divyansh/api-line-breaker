@@ -34,6 +34,7 @@ import {
 } from './emergency/emergencyContactsData';
 import { EmergencyCallDialog } from './emergency/EmergencyCallDialog';
 import { EmergencyMapPreview } from './emergency/EmergencyMapPreview';
+import emergencyBayHero from '../assets/images/emergency_bay_photo_1798490491737.jpg';
 
 interface EmergencyViewProps {
   onOpenRoute: (fromCode: string, toCode: string) => void;
@@ -109,6 +110,7 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
     name: string;
     phone: string;
   } | null>(null);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const contactsRef = useRef<HTMLElement>(null);
   const facilitiesRef = useRef<HTMLElement>(null);
@@ -133,27 +135,42 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F7FAFF] to-[#EEF4FC] text-slate-800">
       {/* ===================== 2. EMERGENCY HERO SECTION ===================== */}
-      <section className="relative overflow-hidden border-b border-rose-200/40 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#132E5C] pb-16 pt-10 text-white sm:pt-12">
+      <section className="alb-emergency-hero relative overflow-hidden border-b border-rose-200/40 bg-gradient-to-br from-[#071D44] via-[#0F2B5B] to-[#132E5C] pb-20 pt-12 text-white sm:pb-20 sm:pt-14">
+        {!heroImgFailed && (
+          <img
+            src={emergencyBayHero}
+            alt="Modern hospital emergency department entrance and ambulance bay at blue hour dusk"
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="alb-emergency-hero-img pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-[74%_48%] sm:object-[68%_46%]"
+          />
+        )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-16 h-80 w-80 rounded-full bg-rose-500/20 blur-3xl"
+          className="alb-emergency-hero-scrim pointer-events-none absolute inset-0"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-20 bottom-0 h-64 w-64 rounded-full bg-cyan-500/15 blur-3xl"
+          className="alb-emergency-hero-bottom pointer-events-none absolute inset-x-0 bottom-0 h-20"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-20 h-72 w-72 rounded-full bg-rose-500/16 blur-3xl"
         />
 
         <div className="relative z-10 mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-rose-400/40 bg-rose-500/20 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-rose-100">
+              <span className="inline-flex items-center gap-2 rounded-full border border-rose-400/45 bg-[#071D44]/60 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-rose-100 backdrop-blur-sm">
                 <Siren className="h-3.5 w-3.5 text-rose-300" />
                 Emergency Assistance
               </span>
-              <h1 className="mt-4 text-[32px] font-extrabold leading-[1.08] tracking-tight text-white sm:text-[44px]">
+              <h1 className="mt-4 text-[32px] font-extrabold leading-[1.08] tracking-tight text-white text-balance sm:text-[46px]">
                 Need Immediate <span className="text-rose-400">Help?</span>
               </h1>
-              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-sky-100/90 sm:text-[16px]">
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-sky-50/92 sm:text-[16px]">
                 For immediate emergencies, contact emergency services. Find essential hospital emergency facilities and assistance information here.
               </p>
 
@@ -164,33 +181,33 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
                   onClick={() =>
                     openCallDialog('National Emergency Services', '112')
                   }
-                  className="inline-flex items-center justify-center gap-2.5 rounded-full bg-rose-600 px-7 py-4 text-[15px] font-extrabold tracking-wide text-white shadow-[0_12px_30px_rgba(225,29,72,0.42)] transition-colors hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-300/60"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-full bg-rose-600 px-6 sm:px-7 py-3.5 text-[14.5px] sm:text-[15px] font-extrabold tracking-wide text-white shadow-[0_12px_30px_rgba(225,29,72,0.44)] transition-colors hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/70 cursor-pointer"
                 >
-                  <PhoneCall className="h-5 w-5" />
+                  <PhoneCall className="h-5 w-5 shrink-0" />
                   CALL EMERGENCY — 112
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onOpenRoute('REC-01', 'EMG-01')}
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 py-4 text-[14px] font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-cyan-300/40"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full border border-white/35 bg-[#071D44]/45 px-5 sm:px-6 py-3.5 text-[13.5px] sm:text-[14px] font-bold text-white backdrop-blur-md transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-300/50 cursor-pointer"
                 >
-                  <Navigation className="h-4 w-4 text-cyan-300" />
+                  <Navigation className="h-4 w-4 shrink-0 text-cyan-300" />
                   FIND EMERGENCY DEPARTMENT
                 </button>
               </div>
             </div>
 
             {/* Honest Prototype Non-Dispatch Notice */}
-            <div className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-md lg:max-w-[330px]">
+            <div className="rounded-2xl border border-white/20 bg-[#071D44]/58 p-5 shadow-[0_14px_34px_rgba(7,16,32,0.34)] backdrop-blur-md lg:max-w-[330px]">
               <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-cyan-200">
                 <Info className="h-4 w-4 shrink-0 text-cyan-300" />
                 Important Notice
               </div>
-              <p className="mt-2.5 text-[13px] leading-relaxed text-sky-100/90">
+              <p className="mt-2.5 text-[13px] leading-relaxed text-sky-50/92">
                 This prototype does <strong>not</strong> place calls automatically or dispatch ambulances. Selecting Call 112 opens your device dialer only after you confirm.
               </p>
-              <p className="mt-2.5 text-[11.5px] font-medium text-sky-200/80">
+              <p className="mt-2.5 text-[11.5px] font-medium text-sky-200/85">
                 No login required · Accessible 24/7
               </p>
             </div>
@@ -631,7 +648,7 @@ export function EmergencyView({ onOpenRoute, onNavigate }: EmergencyViewProps) {
             </div>
           </div>
         </div>
-        <div className="mx-auto mt-8 max-w-[1200px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-500 sm:px-6 lg:px-8">
+        <div className="mx-auto mt-8 max-w-[1200px] border-t border-white/10 px-4 pt-5 text-center text-[11.5px] text-slate-400 sm:px-6 lg:px-8">
           © {new Date().getFullYear()} API Line Breaker · Smart Hospital Prototype
         </div>
       </footer>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, RotateCcw, X } from 'lucide-react';
 
 interface DemoDataResetButtonProps {
@@ -15,6 +15,17 @@ export function DemoDataResetButton({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, busy]);
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -55,6 +66,9 @@ export function DemoDataResetButton({
           role="dialog"
           aria-modal="true"
           aria-labelledby="demo-reset-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setOpen(false);
+          }}
           className="fixed inset-0 z-[120] bg-[#050C1A]/70 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] p-6 shadow-2xl space-y-4 text-[#172B4D] dark:text-[#F3F6FC]">

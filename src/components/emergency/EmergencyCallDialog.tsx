@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, PhoneCall, ShieldAlert, X } from 'lucide-react';
 
 interface EmergencyCallDialogProps {
@@ -15,6 +15,15 @@ export const EmergencyCallDialog: React.FC<EmergencyCallDialogProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -33,6 +42,9 @@ export const EmergencyCallDialog: React.FC<EmergencyCallDialogProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="emergency-call-dialog-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#071D44]/60 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-md rounded-3xl border border-rose-100 bg-white p-6 shadow-2xl">

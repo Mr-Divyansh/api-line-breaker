@@ -93,6 +93,7 @@ export function RegisterTokenView({
   const [issuedResult, setIssuedResult] = useState<RegisterTokenResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const qrPlateRef = useRef<HTMLDivElement | null>(null);
 
@@ -182,6 +183,7 @@ export function RegisterTokenView({
   const handleDownloadTicket = async () => {
     if (!issuedResult || downloading) return;
     setDownloading(true);
+    setDownloadError(null);
     try {
       await downloadTicketPng({
         tokenNumber: issuedResult.token.token_number,
@@ -193,6 +195,8 @@ export function RegisterTokenView({
         queueHint: `Est. ${formatWaitMins(issuedResult.token.estimated_wait_mins)}`,
         qrContainerEl: qrPlateRef.current,
       });
+    } catch {
+      setDownloadError('Could not save the PNG ticket. You can use Print Slip or take a screenshot instead.');
     } finally {
       setDownloading(false);
     }
@@ -569,6 +573,15 @@ export function RegisterTokenView({
               </p>
             </div>
           </div>
+
+          {downloadError && (
+            <div
+              role="alert"
+              className="mt-5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs font-medium text-amber-900 print:hidden"
+            >
+              {downloadError}
+            </div>
+          )}
 
           <div className="mt-8 pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 print:hidden">
             <div className="flex flex-wrap items-center gap-2.5">

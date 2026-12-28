@@ -1691,7 +1691,7 @@ export function calculateIndoorRoute(
           kind: 'arrive',
           distanceM: 0,
           textEn: `You are already at ${from.name} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)}).`,
-          textHi: `Aap pehle se hi ${from.name} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)}) par hain.`,
+          textHi: `आप पहले से ही ${from.name} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)}) पर हैं।`,
           fromNodeId: startNode.id,
           toNodeId: startNode.id,
         },
@@ -1822,7 +1822,7 @@ export function calculateIndoorRoute(
     kind: 'start',
     distanceM: 0,
     textEn: `Start from ${from.shortName} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)})`,
-    textHi: `${from.shortName} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)}) se shuru karein`,
+    textHi: `${from.shortName} (${getBuildingShort(from.buildingId)}, ${getFloorLabel(from.floor)}) से शुरुआत करें`,
     fromNodeId: nodes[0].id,
     toNodeId: nodes[0].id,
   });
@@ -1843,7 +1843,7 @@ export function calculateIndoorRoute(
         kind: 'turn-left',
         distanceM: rounded,
         textEn: `Turn left and walk about ${rounded} m along the corridor`,
-        textHi: `Bayein mudein aur corridor mein lagbhag ${rounded} m seedhe chalein`,
+        textHi: `बाएँ मुड़ें और गलियारे में लगभग ${rounded} मीटर सीधे चलें`,
         fromNodeId: walkStartNode.id,
         toNodeId: endNode.id,
       });
@@ -1854,7 +1854,7 @@ export function calculateIndoorRoute(
         kind: 'turn-right',
         distanceM: rounded,
         textEn: `Turn right and walk about ${rounded} m along the corridor`,
-        textHi: `Dayein mudein aur corridor mein lagbhag ${rounded} m seedhe chalein`,
+        textHi: `दाएँ मुड़ें और गलियारे में लगभग ${rounded} मीटर सीधे चलें`,
         fromNodeId: walkStartNode.id,
         toNodeId: endNode.id,
       });
@@ -1865,7 +1865,7 @@ export function calculateIndoorRoute(
         kind: 'walk',
         distanceM: rounded,
         textEn: `Go straight along the corridor for about ${rounded} m`,
-        textHi: `Corridor mein lagbhag ${rounded} m seedhe chalein`,
+        textHi: `गलियारे में लगभग ${rounded} मीटर सीधे चलें`,
         fromNodeId: walkStartNode.id,
         toNodeId: endNode.id,
       });
@@ -1891,7 +1891,7 @@ export function calculateIndoorRoute(
         kind: 'lift',
         distanceM: edge.distanceM,
         textEn: `Take ${liftLabel} to ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)})`,
-        textHi: `${liftLabel} lekar ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)}) jayein`,
+        textHi: `${liftLabel} लेकर ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)}) जाएँ`,
         fromNodeId: a.id,
         toNodeId: b.id,
       });
@@ -1909,7 +1909,7 @@ export function calculateIndoorRoute(
         kind: 'stairs',
         distanceM: edge.distanceM,
         textEn: `Use ${stairLabel} to reach ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)})`,
-        textHi: `${stairLabel} se ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)}) jayein`,
+        textHi: `${stairLabel} से ${getFloorLabel(b.floor)} (${getBuildingShort(b.buildingId)}) जाएँ`,
         fromNodeId: a.id,
         toNodeId: b.id,
       });
@@ -1926,7 +1926,7 @@ export function calculateIndoorRoute(
         kind: 'bridge',
         distanceM: edge.distanceM,
         textEn: `Cross the indoor skyway bridge into ${getBuildingShort(b.buildingId)} (${getFloorLabel(b.floor)})`,
-        textHi: `Indoor skyway bridge cross karke ${getBuildingShort(b.buildingId)} (${getFloorLabel(b.floor)}) mein pravesh karein`,
+        textHi: `इनडोर स्काईवे ब्रिज पार करके ${getBuildingShort(b.buildingId)} (${getFloorLabel(b.floor)}) में प्रवेश करें`,
         fromNodeId: a.id,
         toNodeId: b.id,
       });
@@ -1961,7 +1961,7 @@ export function calculateIndoorRoute(
     kind: 'arrive',
     distanceM: 0,
     textEn: `You will reach ${to.name} (${to.roomNumber})`,
-    textHi: `Aap ${to.name} (${to.roomNumber}) pahunch jayenge`,
+    textHi: `आप ${to.name} (${to.roomNumber}) पहुँच जाएँगे`,
     fromNodeId: nodes[nodes.length - 1].id,
     toNodeId: nodes[nodes.length - 1].id,
   });

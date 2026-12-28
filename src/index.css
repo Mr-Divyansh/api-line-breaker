@@ -1407,6 +1407,59 @@ html.dark .alb-dev-hero-bottom {
   );
 }
 
+/* ============================================================================
+   Emergency Hero — Blue-Hour Hospital Emergency Bay Photo & Dual-Theme Scrims
+   ============================================================================ */
+.alb-emergency-hero-img {
+  filter: brightness(0.95) contrast(1.05) saturate(0.96);
+  transition: filter 0.35s ease;
+}
+
+.alb-emergency-hero-scrim {
+  background: linear-gradient(
+    102deg,
+    rgba(6, 24, 58, 0.94) 0%,
+    rgba(11, 35, 77, 0.82) 44%,
+    rgba(15, 43, 91, 0.42) 76%,
+    rgba(7, 29, 68, 0.52) 100%
+  );
+}
+
+.alb-emergency-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(6, 24, 58, 0.62) 0%,
+    transparent 100%
+  );
+}
+
+html.dark .alb-emergency-hero {
+  background-color: #0B1220 !important;
+  border-color: var(--alb-border-default) !important;
+}
+
+html.dark .alb-emergency-hero-img {
+  filter: brightness(0.78) contrast(1.08) saturate(0.88);
+}
+
+html.dark .alb-emergency-hero-scrim {
+  background: linear-gradient(
+    104deg,
+    rgba(9, 16, 30, 0.95) 0%,
+    rgba(11, 22, 42, 0.84) 44%,
+    rgba(14, 28, 52, 0.46) 76%,
+    rgba(9, 16, 30, 0.66) 100%
+  );
+}
+
+html.dark .alb-emergency-hero-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(11, 18, 32, 0.9) 0%,
+    transparent 100%
+  );
+}
+
 /* Secondary white outline buttons stay elevated & visibly distinct on dark cards */
 html.dark main button.bg-white:not(.text-\[\#0A2558\]):not(.text-\[\#0B1428\]) {
   background-color: var(--alb-surface-elevated) !important;

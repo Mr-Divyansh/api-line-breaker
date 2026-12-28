@@ -387,7 +387,7 @@ export function MobileNavDrawer({
             ) : (
               <LogIn className="w-[17px] h-[17px] shrink-0" strokeWidth={2.1} />
             )}
-            <span>{user ? 'Staff Portal' : 'Login'}</span>
+            <span>{user ? (user.role === 'Patient' ? 'Patient Portal' : 'Staff Portal') : 'Login'}</span>
           </button>
         </div>
       </aside>

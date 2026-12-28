@@ -7,6 +7,7 @@ import {
   Keyboard,
   Loader2,
   QrCode,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import { extractTrackingRefFromQr, type ParsedQrTicket } from '../lib/qrTicket';
@@ -25,9 +26,15 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const handledRef = useRef(false);
+  const lastInvalidQrRef = useRef<string | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onDetectedRef = useRef(onDetected);
+  onCloseRef.current = onClose;
+  onDetectedRef.current = onDetected;
 
   const [camState, setCamState] = useState<CamState>('starting');
   const [camMessage, setCamMessage] = useState<string>('');
+  const [retryCount, setRetryCount] = useState(0);
   const [manualInput, setManualInput] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
 
@@ -35,6 +42,7 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
     if (!open) return;
 
     handledRef.current = false;
+    lastInvalidQrRef.current = null;
     setManualError(null);
     setCamMessage('');
 
@@ -69,33 +77,41 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
     let cancelled = false;
     setCamState('starting');
 
+    const MAX_SCAN_DIM = 640;
+
     const scanLoop = () => {
       if (cancelled || handledRef.current) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (video && canvas && video.readyState >= video.HAVE_ENOUGH_DATA) {
-        const w = video.videoWidth;
-        const h = video.videoHeight;
-        if (w > 0 && h > 0) {
-          canvas.width = w;
-          canvas.height = h;
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        if (vw > 0 && vh > 0) {
+          const scale = Math.min(1, MAX_SCAN_DIM / Math.max(vw, vh));
+          const w = Math.max(1, Math.round(vw * scale));
+          const h = Math.max(1, Math.round(vh * scale));
+          if (canvas.width !== w) canvas.width = w;
+          if (canvas.height !== h) canvas.height = h;
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           if (ctx) {
             ctx.drawImage(video, 0, 0, w, h);
             const imgData = ctx.getImageData(0, 0, w, h);
-            const code = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+            const code = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
             if (code?.data) {
               const parsed = extractTrackingRefFromQr(code.data);
               if (parsed) {
                 handledRef.current = true;
                 stopCamera();
-                onDetected(parsed);
-                onClose();
+                onDetectedRef.current(parsed);
+                onCloseRef.current();
                 return;
               }
-              setManualError(
-                'That QR code is not a valid API Line Breaker ticket. Please scan the hospital token QR or enter the code below.',
-              );
+              if (lastInvalidQrRef.current !== code.data) {
+                lastInvalidQrRef.current = code.data;
+                setManualError(
+                  'That QR code is not a valid API Line Breaker ticket. Please scan the hospital token QR or enter the code below.',
+                );
+              }
             }
           }
         }
@@ -142,11 +158,33 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
         }
       });
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        cancelled = true;
+        stopCamera();
+        onCloseRef.current();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+      } else if (!cancelled && !handledRef.current && streamRef.current && rafRef.current === null) {
+        rafRef.current = requestAnimationFrame(scanLoop);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       stopCamera();
     };
-  }, [open, onClose, onDetected]);
+  }, [open, retryCount]);
 
   if (!open) return null;
 
@@ -169,6 +207,9 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-scanner-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-[#2B3B52] dark:bg-[#111C2E]">
@@ -233,6 +274,16 @@ export function QrScannerModal({ open, onClose, onDetected }: QrScannerModalProp
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-5 text-center text-sky-100">
                 <CameraOff className="h-8 w-8 text-amber-300" />
                 <p className="text-xs leading-relaxed text-sky-100/90">{camMessage}</p>
+                {(camState === 'denied' || camState === 'error') && (
+                  <button
+                    type="button"
+                    onClick={() => setRetryCount((c) => c + 1)}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-sky-300/40 bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry Camera
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -34,7 +34,7 @@ test('getDashboardViewForRole maps every role to the correct dashboard', () => {
   assert.equal(getDashboardViewForRole('Admin'), 'admin');
   assert.equal(getDashboardViewForRole('Doctor'), 'doctor');
   assert.equal(getDashboardViewForRole('Receptionist'), 'reception');
-  assert.equal(getDashboardViewForRole('Patient'), 'home');
+  assert.equal(getDashboardViewForRole('Patient'), 'patient');
 });
 
 test('canAccessWorkspaceView enforces role boundaries', () => {
@@ -49,6 +49,11 @@ test('canAccessWorkspaceView enforces role boundaries', () => {
   assert.equal(canAccessWorkspaceView('Receptionist', 'reception'), true);
   assert.equal(canAccessWorkspaceView('Receptionist', 'doctor'), false);
   assert.equal(canAccessWorkspaceView('Receptionist', 'admin'), false);
+
+  assert.equal(canAccessWorkspaceView('Patient', 'patient'), true);
+  assert.equal(canAccessWorkspaceView('Patient', 'doctor'), false);
+  assert.equal(canAccessWorkspaceView('Patient', 'reception'), false);
+  assert.equal(canAccessWorkspaceView('Patient', 'admin'), false);
 });
 
 test('mapAuthErrorMessage returns safe user-friendly errors', () => {

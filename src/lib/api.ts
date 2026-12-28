@@ -37,6 +37,14 @@ export function savePatientSlip(slip: SavedPatientSlip) {
   }
 }
 
+export function clearSavedPatientSlips() {
+  try {
+    sessionStorage.removeItem(PATIENT_SLIPS_KEY);
+  } catch {
+    // Ignore storage errors in restricted iframes
+  }
+}
+
 export class ApiError extends Error {
   code: string;
   status: number;

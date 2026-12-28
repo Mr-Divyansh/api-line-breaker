@@ -2208,6 +2208,17 @@ export async function commitLocalDemoMutation<T>(
 export async function resetDemoDatabase(): Promise<void> {
   const engine = await getLocalDemoEngine();
   const fresh = engine.reset();
+  const pointer = readDemoSessionPointer();
+  if (pointer && !engine.getAccountById(pointer.accountId)) {
+    writeDemoSessionPointer(null);
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('alb_patient_slips_v1');
+    }
+  } catch {
+    // Ignore storage access errors in restricted iframes
+  }
   const db = await openDatabase();
   if (db) {
     await persistSnapshotToIdb(db, fresh);

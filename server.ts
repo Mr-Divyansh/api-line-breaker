@@ -834,6 +834,36 @@ app.get('/api/v1/public/demo-slips', (_req, res) => {
   res.json({ success: true, data: slips });
 });
 
+// Demo-only endpoint listing synthetic patient portal accounts (no phone/address/tracking secrets)
+app.get('/api/v1/public/demo-patients', (_req, res) => {
+  if (!DEMO_MODE_ENABLED || getDatabaseStatus().mode === 'postgres' || process.env.NODE_ENV === 'production') {
+    return apiError(res, 404, 'NOT_FOUND', 'Demo patient accounts are disabled in this environment.');
+  }
+  const demoPatients = [
+    { id: 'usr-pat-06', name: 'Sunita Joshi', email: 'patient.sunita@hospital.demo', defaultToken: 'A-015' },
+    { id: 'usr-pat-07', name: 'Deepak Das', email: 'patient.deepak@hospital.demo', defaultToken: 'A-016' },
+    { id: 'usr-pat-12', name: 'Arvind Chawla', email: 'patient.arvind@hospital.demo', defaultToken: 'B-009' },
+    { id: 'usr-pat-20', name: 'Kabir Shah', email: 'patient.kabir@hospital.demo', defaultToken: 'PD-006' },
+    { id: 'usr-pat-23', name: 'Prakash Sen', email: 'patient.prakash@hospital.demo', defaultToken: 'CD-004' },
+  ].map((entry) => {
+    const tok = tokens
+      .filter((t) => t.token_number === entry.defaultToken)
+      .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime())[0];
+    const dept = tok ? departments.find((d) => d.id === tok.department_id) : undefined;
+    const doc = tok?.doctor_id ? users.find((u) => u.id === tok.doctor_id) : undefined;
+    return {
+      id: entry.id,
+      name: entry.name,
+      email: entry.email,
+      token_number: tok?.token_number ?? entry.defaultToken,
+      queue_status: tok?.queue_status ?? null,
+      department_name: dept?.name ?? null,
+      doctor_name: doc?.name ?? null,
+    };
+  });
+  res.json({ success: true, data: demoPatients });
+});
+
 // =====================================================================
 // DEPARTMENTS & DOCTORS (Public read-only, no PII)
 // =====================================================================

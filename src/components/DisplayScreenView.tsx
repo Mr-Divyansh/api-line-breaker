@@ -18,29 +18,37 @@ interface DisplayScreenViewProps {
 
 export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
   const [data, setData] = useState<DisplayResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [clock, setClock] = useState(() => new Date());
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
     try {
       const res = await apiRequest<DisplayResponse>('/display');
       setData(res);
+      setLoadError(null);
     } catch {
-      // retain last good data
+      setLoadError('Unable to reach the live queue display right now.');
+    } finally {
+      setLoading(false);
+      if (isManual) setRefreshing(false);
     }
   }, []);
 
   const { connected: liveConnected } = useQueueRealtime({
     enabled: true,
     onEvent: () => {
-      void load();
+      void load(false);
     },
   });
 
   useEffect(() => {
-    load();
-    const pollId = setInterval(load, liveConnected ? 15000 : 4000);
+    void load(false);
+    const pollId = setInterval(() => void load(false), liveConnected ? 15000 : 4000);
     const clockId = setInterval(() => setClock(new Date()), 1000);
     return () => {
       clearInterval(pollId);
@@ -48,14 +56,35 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
     };
   }, [load, liveConnected]);
 
-  const toggleFullscreen = () => {
+  useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-      setIsFullscreen(false);
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    handleFsChange();
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+    };
+  }, []);
+
+  const fullscreenSupported =
+    typeof document !== 'undefined' &&
+    typeof document.documentElement?.requestFullscreen === 'function';
+
+  const toggleFullscreen = async () => {
+    if (typeof document === 'undefined') return;
+    try {
+      if (!document.fullscreenElement) {
+        if (fullscreenSupported) {
+          await document.documentElement.requestFullscreen();
+        }
+      } else if (typeof document.exitFullscreen === 'function') {
+        await document.exitFullscreen();
+      }
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    } catch {
+      setIsFullscreen(Boolean(document.fullscreenElement));
     }
   };
 
@@ -64,47 +93,63 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
 
   return (
     <div className="min-h-screen bg-[#0D2A4A] text-white flex flex-col">
-      <div className="border-b border-white/15 px-6 lg:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-5">
+      <div className="border-b border-white/15 px-4 sm:px-6 lg:px-10 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-white/75 hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-white/75 hover:text-white cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             Exit
           </button>
           <div className="h-5 w-px bg-white/20 hidden sm:block" />
-          <div>
+          <div className="min-w-0">
             <BrandLogo size="sm" inverted />
-            <p className="text-[11px] text-white/60 mt-0.5">
+            <p className="text-[11px] text-white/60 mt-0.5 truncate">
               Public Waiting-Area Display · Token numbers only (no personal information)
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
           <div className="text-right">
-            <p className="font-mono text-xl font-bold tabular-nums leading-none">
+            <p className="font-mono text-lg sm:text-xl font-bold tabular-nums leading-none">
               {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </p>
-            <p className="text-[11px] text-white/60 mt-1">Updated {formatTime(data?.updated_at)}</p>
+            <p className="text-[11px] text-white/60 mt-1">
+              {liveConnected ? 'Live' : 'Auto-refresh'} · {formatTime(data?.updated_at)}
+            </p>
           </div>
-          <button type="button" onClick={load} aria-label="Refresh display" className="p-2 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer">
-            <RefreshCw className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            disabled={refreshing}
+            aria-label="Refresh display"
+            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
-          <button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" className="p-2 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer">
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+          {fullscreenSupported && (
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-pressed={isFullscreen}
+              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          )}
         </div>
       </div>
 
       {data && (
-        <div className="px-6 lg:px-10 py-3 border-b border-white/10 flex flex-wrap items-center gap-2">
+        <div className="px-4 sm:px-6 lg:px-10 py-3 border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setSelectedDept('all')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
               selectedDept === 'all' ? 'bg-[#1769E0] text-white' : 'text-white/70 hover:bg-white/10'
             }`}
           >
@@ -115,7 +160,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
               key={d.department_id}
               type="button"
               onClick={() => setSelectedDept(d.department_id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                 selectedDept === d.department_id ? 'bg-[#1769E0] text-white' : 'text-white/70 hover:bg-white/10'
               }`}
             >
@@ -125,35 +170,72 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
         </div>
       )}
 
-      <div className="flex-1 p-6 lg:p-10">
+      <div className="flex-1 p-4 sm:p-6 lg:p-10">
+        {loading && !data && (
+          <div className="flex flex-col items-center justify-center py-24 gap-3 text-white/75">
+            <RefreshCw className="w-7 h-7 animate-spin text-cyan-300" />
+            <p className="text-sm font-medium">Loading live queue board…</p>
+          </div>
+        )}
+        {!loading && !data && loadError && (
+          <div className="max-w-md mx-auto mt-16 rounded-2xl border border-rose-400/35 bg-rose-950/40 p-6 text-center space-y-3">
+            <p className="text-sm font-semibold text-rose-100">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                void load(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1769E0] hover:bg-[#1E88FF] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry Connection
+            </button>
+          </div>
+        )}
+        {data && loadError && (
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-amber-400/35 bg-amber-950/35 px-4 py-2.5 text-xs text-amber-100 flex items-center justify-between gap-3"
+          >
+            <span>{loadError} Showing last received queue snapshot.</span>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              className="font-bold underline shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <div
-          className={`grid gap-6 ${
+          className={`grid gap-4 sm:gap-6 ${
             visibleDepartments.length === 1
               ? 'grid-cols-1 max-w-3xl mx-auto'
               : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
           }`}
         >
           {visibleDepartments.map((dept) => (
-            <div key={dept.department_id} className="bg-white/5 border border-white/15 rounded-xl p-6 flex flex-col justify-between">
+            <div key={dept.department_id} className="bg-white/5 border border-white/15 rounded-xl p-5 sm:p-6 flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-2xl font-bold text-white">{dept.department_name}</h2>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-white break-words">{dept.department_name}</h2>
                     <p className="text-sm text-white/65 mt-0.5">{dept.floor_room}</p>
                   </div>
-                  <span className="font-mono text-sm font-semibold text-white/60">{dept.department_code}</span>
+                  <span className="font-mono text-sm font-semibold text-white/60 shrink-0">{dept.department_code}</span>
                 </div>
 
-                <div className="mt-6 py-5 border-y border-white/15 grid grid-cols-12 gap-4 items-end">
-                  <div className="col-span-7">
+                <div className="mt-5 sm:mt-6 py-4 sm:py-5 border-y border-white/15 grid grid-cols-12 gap-3 sm:gap-4 items-end">
+                  <div className="col-span-7 min-w-0">
                     <p className="text-xs font-medium text-white/65">NOW SERVING</p>
-                    <p className="mt-1 font-mono text-5xl font-bold text-[#4ADE80] tabular-nums tracking-tight leading-none">
+                    <p className="mt-1 font-mono text-4xl sm:text-5xl font-bold text-[#4ADE80] tabular-nums tracking-tight leading-none">
                       {dept.currently_serving?.token_number ?? 'Ready'}
                     </p>
                   </div>
-                  <div className="col-span-5 text-right">
+                  <div className="col-span-5 text-right min-w-0">
                     <p className="text-xs font-medium text-[#FCD34D]">NEXT</p>
-                    <p className="mt-1 font-mono text-3xl font-bold text-[#FCD34D] tabular-nums leading-none">
+                    <p className="mt-1 font-mono text-2xl sm:text-3xl font-bold text-[#FCD34D] tabular-nums leading-none">
                       {dept.next_token?.token_number ?? '—'}
                     </p>
                   </div>

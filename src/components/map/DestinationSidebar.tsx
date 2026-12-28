@@ -71,6 +71,11 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
 }) => {
   const [voiceLang, setVoiceLang] = useState<'en' | 'hi'>('en');
   const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof window.SpeechSynthesisUtterance === 'function';
 
   const commonStarts = MAP_LOCATIONS.filter(
     (l) => l.isCommonStart || l.id === selectedStartId,
@@ -79,8 +84,17 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
   // Web Speech API voice playback when user explicitly enables it in navigation mode
   useEffect(() => {
     if (!isNavigating || !voiceOn || !route) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const step = route.steps[activeStepIndex];
+    if (!speechSupported) {
+      setVoiceOn(false);
+      setVoiceNotice(
+        voiceLang === 'hi'
+          ? 'इस ब्राउज़र में वॉइस नेविगेशन उपलब्ध नहीं है।'
+          : 'Voice guidance is not supported in this browser.',
+      );
+      return;
+    }
+    const safeIdx = Math.min(Math.max(0, activeStepIndex), route.steps.length - 1);
+    const step = route.steps[safeIdx];
     if (!step) return;
     try {
       window.speechSynthesis.cancel();
@@ -100,7 +114,7 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
         // Ignore cleanup errors
       }
     };
-  }, [isNavigating, voiceOn, voiceLang, activeStepIndex, route]);
+  }, [isNavigating, voiceOn, voiceLang, activeStepIndex, route, speechSupported]);
 
   if (!destination) {
     return (
@@ -147,11 +161,25 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
 
   // ===================== FOCUSED STEP-BY-STEP NAVIGATION MODE =====================
   if (isNavigating && route) {
-    const step = route.steps[activeStepIndex] ?? route.steps[0];
-    const nextStep = route.steps[activeStepIndex + 1] ?? null;
+    const safeStepIndex = Math.min(Math.max(0, activeStepIndex), route.steps.length - 1);
+    const step = route.steps[safeStepIndex] ?? route.steps[0];
+    const nextStep = route.steps[safeStepIndex + 1] ?? null;
     const progressPct = Math.round(
-      ((activeStepIndex + 1) / route.steps.length) * 100,
+      ((safeStepIndex + 1) / route.steps.length) * 100,
     );
+
+    const handleVoiceToggle = () => {
+      if (!speechSupported) {
+        setVoiceNotice(
+          voiceLang === 'hi'
+            ? 'इस ब्राउज़र में वॉइस नेविगेशन उपलब्ध नहीं है। नीचे लिखित निर्देश पढ़ें।'
+            : 'Voice guidance is not supported in this browser. Follow the written steps below.',
+        );
+        return;
+      }
+      setVoiceNotice(null);
+      setVoiceOn((v) => !v);
+    };
 
     return (
       <div className="flex h-full flex-col justify-between rounded-2xl border border-blue-200 bg-gradient-to-b from-sky-50/70 to-white p-4">
@@ -159,25 +187,35 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-white">
               <Navigation className="h-3 w-3" />
-              Step {activeStepIndex + 1} of {route.steps.length}
+              {voiceLang === 'hi'
+                ? `चरण ${safeStepIndex + 1} / ${route.steps.length}`
+                : `Step ${safeStepIndex + 1} of ${route.steps.length}`}
             </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setVoiceLang((l) => (l === 'en' ? 'hi' : 'en'))}
-                className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-700 hover:bg-sky-50"
-                title="Switch voice language"
+                onClick={() => {
+                  setVoiceLang((l) => (l === 'en' ? 'hi' : 'en'));
+                  setVoiceNotice(null);
+                }}
+                className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-700 hover:bg-sky-50 cursor-pointer"
+                title="Switch voice and instruction language"
+                aria-label="Switch instruction language between English and Hindi"
               >
-                {voiceLang.toUpperCase()}
+                {voiceLang === 'hi' ? 'हिन्दी' : 'EN'}
               </button>
               <button
                 type="button"
-                onClick={() => setVoiceOn((v) => !v)}
+                onClick={handleVoiceToggle}
                 aria-label={voiceOn ? 'Mute voice guidance' : 'Enable voice guidance'}
-                className={`rounded-lg border p-1.5 transition-colors ${
-                  voiceOn
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-sky-200 bg-white text-slate-600 hover:bg-sky-50'
+                aria-pressed={voiceOn}
+                title={speechSupported ? 'Toggle voice guidance' : 'Voice guidance unavailable in this browser'}
+                className={`rounded-lg border p-1.5 transition-colors cursor-pointer ${
+                  !speechSupported
+                    ? 'border-slate-200 bg-slate-100 text-slate-400'
+                    : voiceOn
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-sky-200 bg-white text-slate-600 hover:bg-sky-50'
                 }`}
               >
                 {voiceOn ? (
@@ -190,12 +228,21 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
                 type="button"
                 onClick={onExitNavigation}
                 aria-label="Exit navigation"
-                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
+
+          {voiceNotice && (
+            <p
+              role="status"
+              className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800"
+            >
+              {voiceNotice}
+            </p>
+          )}
 
           {/* Progress Bar */}
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-sky-100">
@@ -244,34 +291,36 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={activeStepIndex === 0}
-              onClick={() => onStepChange(Math.max(0, activeStepIndex - 1))}
-              className="inline-flex items-center justify-center gap-1 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-[12.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={safeStepIndex === 0}
+              onClick={() => onStepChange(Math.max(0, safeStepIndex - 1))}
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-[12.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
-              Previous
+              {voiceLang === 'hi' ? 'पिछला' : 'Previous'}
             </button>
             <button
               type="button"
-              disabled={activeStepIndex >= route.steps.length - 1}
+              disabled={safeStepIndex >= route.steps.length - 1}
               onClick={() =>
-                onStepChange(Math.min(route.steps.length - 1, activeStepIndex + 1))
+                onStepChange(Math.min(route.steps.length - 1, safeStepIndex + 1))
               }
-              className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0F2B5B] px-3 py-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#173a78] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0F2B5B] px-3 py-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#173a78] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
             >
-              Next Step
+              {voiceLang === 'hi' ? 'अगला चरण' : 'Next Step'}
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
           <button
             type="button"
             onClick={onExitNavigation}
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 cursor-pointer"
           >
-            Exit Navigation
+            {voiceLang === 'hi' ? 'नेविगेशन बंद करें' : 'Exit Navigation'}
           </button>
           <p className="text-center text-[10.5px] text-slate-400">
-            Manual step-by-step guidance (no live indoor GPS)
+            {voiceLang === 'hi'
+              ? 'मैनुअल चरण-दर-चरण मार्गदर्शन (लाइव GPS नहीं)'
+              : 'Manual step-by-step guidance (no live indoor GPS)'}
           </p>
         </div>
       </div>

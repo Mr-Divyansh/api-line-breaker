@@ -387,13 +387,18 @@ export function ReceptionDashboard({
               onClick={async () => {
                 setDownloadingSlip(true);
                 try {
-                  await downloadTicketPng({
+                  const ok = await downloadTicketPng({
                     tokenNumber: issuedSlip.token_number,
                     departmentName: issuedSlip.department_name,
                     floorRoom: issuedSlip.floor_room,
                     status: 'Issued',
                     qrContainerEl: slipQrRef.current,
                   });
+                  if (!ok) {
+                    setNotice({ type: 'err', text: 'Could not generate PNG ticket. Use Print Slip instead.' });
+                  }
+                } catch {
+                  setNotice({ type: 'err', text: 'Could not download PNG ticket. Please try Print Slip.' });
                 } finally {
                   setDownloadingSlip(false);
                 }
@@ -447,7 +452,7 @@ export function ReceptionDashboard({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="rec-age" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
                 Age

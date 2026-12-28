@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { apiRequest } from './lib/api';
+import { apiRequest, clearSavedPatientSlips } from './lib/api';
 import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
 import {
@@ -32,7 +32,7 @@ import { ReceptionDashboard } from './components/ReceptionDashboard';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
 import { PatientPortalView } from './components/PatientPortalView';
-import { resetDemoDatabase } from './lib/localDemoDb';
+import { getCurrentDemoUser, resetDemoDatabase } from './lib/localDemoDb';
 
 const SMOOTH_PUBLIC_VIEWS: AppView[] = [
   'home',
@@ -181,6 +181,16 @@ export default function App() {
 
   const handleResetDemoData = async () => {
     await resetDemoDatabase();
+    clearSavedPatientSlips();
+    setTrackingTokenParam(null);
+    const activeDemoUser = await getCurrentDemoUser();
+    if (user && !activeDemoUser) {
+      setUser(null);
+      setView('login');
+      syncUrl('login');
+    } else if (activeDemoUser) {
+      setUser(activeDemoUser);
+    }
     await loadDepartments();
   };
 

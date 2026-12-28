@@ -182,14 +182,14 @@ export function PatientPortalView({
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header Bar */}
       <div className="rounded-2xl bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-[#1769E0] dark:text-[#60A5FA]">
             Patient Portal · Local Demo Database (IndexedDB)
           </p>
-          <h1 className="font-display text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC] mt-1">
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC] mt-1 break-words">
             Welcome, {data?.patient.full_name || user.name}
           </h1>
-          <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-1 font-mono">
+          <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mt-1 font-mono break-all sm:break-normal">
             Ref {data?.patient.patient_reference} · {user.email} · Private view (your records only)
           </p>
         </div>
@@ -374,24 +374,24 @@ export function PatientPortalView({
                       return (
                         <div
                           key={m.id}
-                          className={`rounded-xl border p-3.5 text-sm ${
+                          className={`rounded-xl border p-3 sm:p-3.5 text-sm ${
                             isPatient
-                              ? 'ml-8 bg-[#EAF3FF]/80 dark:bg-[#13294B] border-[#1769E0]/25 dark:border-[#38BDF8]/30'
-                              : 'mr-8 bg-emerald-50/75 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/50'
+                              ? 'ml-4 sm:ml-8 bg-[#EAF3FF]/80 dark:bg-[#13294B] border-[#1769E0]/25 dark:border-[#38BDF8]/30'
+                              : 'mr-4 sm:mr-8 bg-emerald-50/75 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/50'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-xs font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1">
+                            <span className="text-xs font-bold text-[#123B66] dark:text-[#F3F6FC] break-words">
                               {isPatient ? 'You' : m.sender_name}{' '}
                               <span className="font-normal text-[10px] text-[#64748B] dark:text-[#9FB0C7]">
                                 ({m.sender_role})
                               </span>
                             </span>
-                            <span className="font-mono text-[10px] text-[#64748B] dark:text-[#9FB0C7]">
+                            <span className="font-mono text-[10px] text-[#64748B] dark:text-[#9FB0C7] shrink-0">
                               {formatTime(m.created_at)}
                             </span>
                           </div>
-                          <p className="text-[#172B4D] dark:text-[#E2EEFF] leading-relaxed">{m.body}</p>
+                          <p className="text-[#172B4D] dark:text-[#E2EEFF] leading-relaxed break-words">{m.body}</p>
                         </div>
                       );
                     })
@@ -451,15 +451,15 @@ export function PatientPortalView({
                         value={msgText}
                         onChange={(e) => setMsgText(e.target.value)}
                         placeholder={`Write a message to ${activeToken.doctor_name || 'your doctor'}…`}
-                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-sm text-[#172B4D] dark:text-[#F3F6FC] focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+                        className="min-w-0 flex-1 px-3 sm:px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-sm text-[#172B4D] dark:text-[#F3F6FC] focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
                       />
                       <button
                         type="submit"
                         disabled={sending || !msgText.trim()}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1769E0] hover:bg-[#123B66] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#1769E0] hover:bg-[#123B66] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
                       >
                         {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                        Send
+                        <span>Send</span>
                       </button>
                     </form>
                     <p className="text-[11px] text-[#64748B] dark:text-[#9FB0C7]">

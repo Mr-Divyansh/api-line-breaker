@@ -727,7 +727,7 @@ export function AdminDashboard({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/75 dark:bg-[#0E192A] border border-transparent dark:border-[#24344C] rounded-xl w-fit">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 p-1 bg-slate-200/75 dark:bg-[#0E192A] border border-transparent dark:border-[#24344C] rounded-xl w-fit max-w-full overflow-x-auto">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -967,7 +967,7 @@ export function AdminDashboard({
       {tab === 'patients' && (
         <div className="space-y-4">
           <div className={`${cardCls} p-4 flex flex-wrap items-center gap-3`}>
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
               <Search className="w-4 h-4 text-[#64748B] dark:text-[#9FB0C7] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1066,7 +1066,7 @@ export function AdminDashboard({
       {tab === 'queue' && (
         <div className="space-y-4">
           <div className={`${cardCls} p-4 flex flex-wrap items-center gap-3`}>
-            <div className="relative flex-1 min-w-[180px]">
+            <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
               <Search className="w-4 h-4 text-[#64748B] dark:text-[#9FB0C7] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
