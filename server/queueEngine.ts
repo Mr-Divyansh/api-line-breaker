@@ -1,4 +1,9 @@
 import type { StoredToken, TokenStatus } from './store.ts';
+import {
+  DEFAULT_PRIORITY_RULES,
+  sortTokensSmartPriority,
+  type PriorityRulesConfig,
+} from '../src/lib/queueIntelligence.ts';
 
 // =====================================================================
 // STRICT QUEUE STATE MACHINE
@@ -52,17 +57,10 @@ export function validateStatusTransition(
   return { ok: true };
 }
 
-export function sortWaitingTokens<T extends Pick<StoredToken, 'priority' | 'issued_at' | 'token_number'>>(
-  list: T[],
-): T[] {
-  return [...list].sort((a, b) => {
-    if (a.priority !== b.priority) {
-      return a.priority === 'Emergency' ? -1 : 1;
-    }
-    const diff = new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
-    if (diff !== 0) return diff;
-    return a.token_number.localeCompare(b.token_number);
-  });
+export function sortWaitingTokens<
+  T extends Pick<StoredToken, 'priority' | 'priority_category' | 'issued_at' | 'token_number'>,
+>(list: T[], rules: PriorityRulesConfig = DEFAULT_PRIORITY_RULES, nowMs = Date.now()): T[] {
+  return sortTokensSmartPriority(list, rules, nowMs);
 }
 
 /**
@@ -131,9 +129,10 @@ export function evaluateGraceExpiryAndProgression(params: {
   gracePeriodSeconds: number;
   autoNoShowEnabled: boolean;
   autoAdvanceEnabled: boolean;
+  priorityRules?: PriorityRulesConfig;
   nowMs?: number;
 }): SweepTransitionResult {
-  const { tokens, gracePeriodSeconds, autoNoShowEnabled, autoAdvanceEnabled } = params;
+  const { tokens, gracePeriodSeconds, autoNoShowEnabled, autoAdvanceEnabled, priorityRules } = params;
   const nowMs = params.nowMs ?? Date.now();
   const expiredTokens: SweepTransitionResult['expiredTokens'] = [];
   const autoCalledTokens: SweepTransitionResult['autoCalledTokens'] = [];
@@ -178,6 +177,8 @@ export function evaluateGraceExpiryAndProgression(params: {
 
       const waiting = sortWaitingTokens(
         tokens.filter((t) => t.department_id === deptId && t.queue_status === 'Waiting'),
+        priorityRules,
+        nowMs,
       );
       const nextToken = waiting[0];
       if (!nextToken) continue;

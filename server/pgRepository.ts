@@ -116,6 +116,8 @@ export async function pgIssueTokenTransactional(
     doctorId: string | null;
     trackingTokenHash: string;
     priority?: 'Standard' | 'Emergency';
+    priorityCategory?: 'Standard' | 'Priority' | 'Senior Citizen' | 'Maternity' | 'Pediatric' | 'Emergency';
+    priorityWeight?: number;
     priorityNote?: string | null;
     registrationSource?: 'Self-Service' | 'Reception';
     isDemo?: boolean;
@@ -170,14 +172,17 @@ export async function pgIssueTokenTransactional(
       const seq = Number(ctr.rows[0].last_number);
       const tokenNumber = `${String(deptCode)}-${String(seq).padStart(3, '0')}`;
 
-      // 4. Insert token row storing SHA-256 hash only (never raw tracking credential)
+      const resolvedCategory =
+        params.priority === 'Emergency'
+          ? 'Emergency'
+          : (params.priorityCategory ?? 'Standard');
       const ins = await client.query(
         `INSERT INTO queue_tokens (
            hospital_id, department_id, doctor_id, patient_id, service_date,
-           token_number, tracking_token_hash, queue_status, priority, priority_note,
-           registration_source, is_demo
+           token_number, tracking_token_hash, queue_status, priority, priority_category,
+           priority_weight, priority_note, registration_source, is_demo
          )
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date, $5, $6, 'Waiting', $7, $8, $9, $10)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date, $5, $6, 'Waiting', $7, $8, $9, $10, $11, $12)
          RETURNING id, token_number, queue_status, issued_at`,
         [
           params.hospitalId,
@@ -187,6 +192,8 @@ export async function pgIssueTokenTransactional(
           tokenNumber,
           params.trackingTokenHash,
           params.priority ?? 'Standard',
+          resolvedCategory,
+          params.priorityWeight ?? 0,
           params.priorityNote ?? null,
           params.registrationSource ?? 'Self-Service',
           Boolean(params.isDemo),
@@ -239,7 +246,7 @@ export async function pgLookupTokenByTrackingHash(
     // Strictly omit patient full_name, age, phone, visit_reason, and priority_note
     const res = await pool.query(
       `SELECT qt.id, qt.hospital_id, qt.department_id, qt.doctor_id, qt.token_number,
-              qt.queue_status, qt.priority, qt.status_reason, qt.issued_at, qt.called_at,
+              qt.queue_status, qt.priority, qt.priority_category, qt.status_reason, qt.issued_at, qt.called_at,
               qt.grace_expires_at, qt.extension_minutes, qt.extension_reason,
               qt.consultation_started_at, qt.completed_at, qt.registration_source, qt.is_demo,
               d.name AS department_name, d.code AS department_code, d.floor_room, d.location_code,
@@ -266,7 +273,7 @@ export async function pgLookupPublicTokenStatus(
   try {
     // Minimal board-only fields: no patient_reference, no phone, no name, no notes
     const res = await pool.query(
-      `SELECT qt.department_id, qt.token_number, qt.queue_status, qt.priority,
+      `SELECT qt.department_id, qt.token_number, qt.queue_status, qt.priority, qt.priority_category,
               qt.issued_at, qt.called_at, qt.grace_expires_at, qt.completed_at,
               d.name AS department_name, d.code AS department_code, d.floor_room, d.location_code
        FROM queue_tokens qt
@@ -500,18 +507,20 @@ export async function pgPersistTokenStatus(
       `UPDATE queue_tokens
        SET queue_status = $1,
            priority = $2,
-           priority_note = $3,
-           status_reason = $4,
-           called_at = $5,
-           grace_expires_at = $6,
-           extension_minutes = $7,
-           extension_reason = $8,
-           consultation_started_at = $9,
-           completed_at = $10
-       WHERE tracking_token_hash = $11`,
+           priority_category = $3,
+           priority_note = $4,
+           status_reason = $5,
+           called_at = $6,
+           grace_expires_at = $7,
+           extension_minutes = $8,
+           extension_reason = $9,
+           consultation_started_at = $10,
+           completed_at = $11
+       WHERE tracking_token_hash = $12`,
       [
         token.queue_status,
         token.priority,
+        token.priority === 'Emergency' ? 'Emergency' : (token.priority_category ?? 'Standard'),
         token.priority_note ?? null,
         token.status_reason ?? null,
         token.called_at,
@@ -915,4 +924,83 @@ export async function pgMarkMessagesRead(
     return false;
   }
 }
+
+export async function pgDeletePushSubscription(
+  userId: string,
+  endpointHash: string,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    const res = await pool.query(
+      `DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint_hash = $2`,
+      [userId, endpointHash],
+    );
+    return (res.rowCount ?? 0) > 0;
+  } catch (err) {
+    logSyncError('push subscription delete', err);
+    return false;
+  }
+}
+
+export async function pgPersistPriorityRules(
+  hospitalId: string,
+  rules: {
+    weights: Record<string, number>;
+    fairness_wait_threshold_mins: number;
+    fairness_boost_per_min: number;
+    fairness_max_boost: number;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    await pool.query(
+      `INSERT INTO priority_rules (
+         hospital_id, weights, fairness_wait_threshold_mins,
+         fairness_boost_per_min, fairness_max_boost, updated_at
+       )
+       VALUES ($1::uuid, $2::jsonb, $3, $4, $5, now())
+       ON CONFLICT (hospital_id) DO UPDATE
+       SET weights = EXCLUDED.weights,
+           fairness_wait_threshold_mins = EXCLUDED.fairness_wait_threshold_mins,
+           fairness_boost_per_min = EXCLUDED.fairness_boost_per_min,
+           fairness_max_boost = EXCLUDED.fairness_max_boost,
+           updated_at = now()`,
+      [
+        hospitalId,
+        JSON.stringify(rules.weights),
+        rules.fairness_wait_threshold_mins,
+        rules.fairness_boost_per_min,
+        rules.fairness_max_boost,
+      ],
+    );
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('priority rules upsert', err) };
+  }
+}
+
+export async function pgLoadPriorityRules(
+  hospitalId: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<Record<string, unknown> | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT weights, fairness_wait_threshold_mins, fairness_boost_per_min, fairness_max_boost
+       FROM priority_rules
+       WHERE hospital_id = $1::uuid
+       LIMIT 1`,
+      [hospitalId],
+    );
+    return { ok: true, data: res.rows[0] ?? null };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('priority rules read', err) };
+  }
+}
+
 

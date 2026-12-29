@@ -1,46 +1,52 @@
-name: Lighthouse Audit
+name: Lighthouse CI
 
 on:
   push:
-    branches:
-      - "chore/**"
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: "30 4 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
-  group: lighthouse-production-audit
+  group: lighthouse-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  lighthouse:
-    name: Audit production frontend
+  audit:
+    name: Audit Built App with Lighthouse
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
 
-      - name: Install Lighthouse CI
-        run: npm install --global @lhci/cli
+      - name: Setup Bun (matches bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
-      - name: Run Lighthouse audits
-        run: lhci autorun --config=./lighthouserc.json
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
-      - name: Upload Lighthouse reports
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Run Lighthouse CI audit
+        run: npx --yes @lhci/cli@0.15.x autorun --config=./lighthouserc.json
+
+      - name: Upload Lighthouse report artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lighthouse-production-report
-          path: .lighthouseci/
+          name: lighthouse-report
+          path: .lighthouseci
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

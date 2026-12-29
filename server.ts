@@ -79,6 +79,7 @@ import {
 } from './server/demoArrivals.ts';
 import {
   pgCreateSession,
+  pgDeletePushSubscription,
   pgDeleteSession,
   pgGetSession,
   pgMarkMessagesRead,
@@ -89,6 +90,7 @@ import {
   pgPersistNotification,
   pgPersistNotificationPreferences,
   pgPersistPatient,
+  pgPersistPriorityRules,
   pgPersistPushSubscription,
   pgPersistReassignment,
   pgPersistStaffAvailability,
@@ -103,8 +105,13 @@ import {
 } from './server/store.ts';
 import { validateEnvironment } from './server/envValidation.ts';
 import {
+  type DeliveryStatus,
+  dispatchWebPushToUser,
   getPublicPushStatus,
+  hashSubscriptionEndpoint,
+  isPushAllowedByPreferences,
   isValidPushEndpoint,
+  isValidPushKeys,
   listUserPushSubscriptions,
   removePushSubscription,
   savePushSubscription,
@@ -114,6 +121,7 @@ import {
   detectPeakHours,
   estimateSmartWaitTime,
   findBestReplacementDoctor,
+  type PriorityCategory,
   resolvePriorityCategory,
 } from './src/lib/queueIntelligence.ts';
 
@@ -265,6 +273,7 @@ function applyGraceSweepSync() {
     gracePeriodSeconds: queueSettings.grace_period_seconds,
     autoNoShowEnabled: queueSettings.auto_no_show_enabled,
     autoAdvanceEnabled: queueSettings.auto_advance_enabled,
+    priorityRules,
   });
 
   const nowIso = new Date().toISOString();
@@ -369,7 +378,10 @@ function sanitizeUser(u: StoredUser) {
 
 function getDeptSummary(dept: StoredDepartment) {
   const deptTokens = tokens.filter((t) => t.department_id === dept.id);
-  const waiting = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const waiting = sortWaitingTokens(
+    deptTokens.filter((t) => t.queue_status === 'Waiting'),
+    priorityRules,
+  );
   const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
   const called = deptTokens.find((t) => t.queue_status === 'Called');
   const completedToday = deptTokens.filter((t) => t.queue_status === 'Completed').length;
@@ -407,7 +419,10 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
   const doc = token.doctor_id ? users.find((u) => u.id === token.doctor_id) : null;
   const patient = patients.find((p) => p.id === token.patient_id);
   const deptTokens = tokens.filter((t) => t.department_id === token.department_id);
-  const waiting = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const waiting = sortWaitingTokens(
+    deptTokens.filter((t) => t.queue_status === 'Waiting'),
+    priorityRules,
+  );
   const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
   const called = deptTokens.find((t) => t.queue_status === 'Called');
   const serving = inConsult ?? called ?? null;
@@ -582,6 +597,7 @@ function issueTokenInternal(params: {
   patientId: string;
   doctorId: string | null;
   priority: 'Standard' | 'Emergency';
+  priorityCategory?: PriorityCategory;
   priorityNote?: string;
   source: 'Self-Service' | 'Reception';
   actorLabel: string;
@@ -591,6 +607,10 @@ function issueTokenInternal(params: {
   const tokenNumber = `${params.dept.code}-${String(params.dept.last_token_seq).padStart(3, '0')}`;
   const cred = generateTrackingCredential();
   const nowIso = new Date().toISOString();
+  const resolvedCategory: PriorityCategory =
+    params.priority === 'Emergency'
+      ? 'Emergency'
+      : (params.priorityCategory ?? 'Standard');
 
   const newToken: StoredToken = {
     id: nextId('tok'),
@@ -602,6 +622,7 @@ function issueTokenInternal(params: {
     tracking_token_hash: cred.hash,
     queue_status: 'Waiting',
     priority: params.priority,
+    priority_category: resolvedCategory,
     priority_note: params.priorityNote,
     issued_at: nowIso,
     called_at: null,
@@ -1379,11 +1400,21 @@ app.patch('/api/v1/patients/:id', requireRoles('Receptionist', 'Admin'), (req: A
 // =====================================================================
 // STAFF QUEUE & TOKENS (/api/v1/queues & /api/v1/display)
 // =====================================================================
+const PRIORITY_CATEGORY_VALUES = [
+  'Standard',
+  'Priority',
+  'Senior Citizen',
+  'Maternity',
+  'Pediatric',
+  'Emergency',
+] as const;
+
 const generateTokenSchema = z.object({
   department_id: z.string().min(1),
   patient_id: z.string().min(1),
   doctor_id: z.string().nullable().optional(),
   priority: z.enum(['Standard', 'Emergency']).optional(),
+  priority_category: z.enum(PRIORITY_CATEGORY_VALUES).optional(),
   priority_note: z.string().max(200).optional(),
 });
 
@@ -1420,8 +1451,11 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
     }
 
     let priority: 'Standard' | 'Emergency' = 'Standard';
+    let priorityCategory: PriorityCategory = 'Standard';
     let priorityNote: string | undefined;
-    if (parsed.data.priority === 'Emergency') {
+    const wantsEmergency =
+      parsed.data.priority === 'Emergency' || parsed.data.priority_category === 'Emergency';
+    if (wantsEmergency) {
       if (user.role !== 'Doctor' && user.role !== 'Admin') {
         return {
           ok: false as const,
@@ -1431,7 +1465,12 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
         };
       }
       priority = 'Emergency';
+      priorityCategory = 'Emergency';
       priorityNote = parsed.data.priority_note || 'Authorized triage escalation';
+    } else if (parsed.data.priority_category) {
+      priorityCategory = parsed.data.priority_category;
+      priorityNote =
+        priorityCategory !== 'Standard' ? parsed.data.priority_note || undefined : undefined;
     }
 
     const validDoctor = parsed.data.doctor_id
@@ -1443,6 +1482,7 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       patientId: patient.id,
       doctorId: validDoctor?.id ?? null,
       priority,
+      priorityCategory,
       priorityNote,
       source: 'Reception',
       actorLabel: `${user.name} (${user.role})`,
@@ -1624,7 +1664,10 @@ app.get('/api/v1/queues/departments/:id', (req, res) => {
   const dept = departments.find((d) => d.id === req.params.id);
   if (!dept) return apiError(res, 404, 'NOT_FOUND', 'Department not found.');
   const deptTokens = tokens.filter((t) => t.department_id === dept.id);
-  const active = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+  const active = sortWaitingTokens(
+    deptTokens.filter((t) => t.queue_status === 'Waiting'),
+    priorityRules,
+  );
   const called = deptTokens.filter((t) => t.queue_status === 'Called');
   const inConsult = deptTokens.filter((t) => t.queue_status === 'In Consultation');
 
@@ -1647,7 +1690,10 @@ app.get('/api/v1/display', (_req, res) => {
       const deptTokens = tokens.filter((t) => t.department_id === dept.id);
       const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
       const calledList = deptTokens.filter((t) => t.queue_status === 'Called');
-      const waitingList = sortWaitingTokens(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+      const waitingList = sortWaitingTokens(
+        deptTokens.filter((t) => t.queue_status === 'Waiting'),
+        priorityRules,
+      );
       const serving = inConsult ?? calledList[0] ?? null;
       const nextTok = inConsult ? (calledList[0] ?? waitingList[0] ?? null) : (waitingList[0] ?? null);
       return {
@@ -1693,6 +1739,7 @@ app.get('/api/v1/display', (_req, res) => {
 const statusUpdateSchema = z.object({
   queue_status: z.enum(['Waiting', 'Called', 'In Consultation', 'Completed', 'Skipped', 'Cancelled', 'No Show']).optional(),
   priority: z.enum(['Standard', 'Emergency']).optional(),
+  priority_category: z.enum(PRIORITY_CATEGORY_VALUES).optional(),
   priority_note: z.string().max(200).optional(),
   note: z.string().max(200).optional(),
 });
@@ -1745,19 +1792,39 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
       };
     }
 
-    if (parsed.data.priority && parsed.data.priority !== token.priority) {
+    if (
+      (parsed.data.priority && parsed.data.priority !== token.priority) ||
+      (parsed.data.priority_category &&
+        parsed.data.priority_category !== resolvePriorityCategory(token))
+    ) {
       if (!ACTIVE_STATUSES.has(token.queue_status)) {
         return { ok: false as const, status: 409, code: 'TOKEN_CLOSED', message: 'Priority can only be changed on active tokens.' };
       }
-      token.priority = parsed.data.priority;
-      const suppliedNote = parsed.data.priority_note?.trim();
-      token.priority_note =
-        parsed.data.priority === 'Emergency'
-          ? suppliedNote || undefined
-          : undefined;
+      const wantsEmergency =
+        parsed.data.priority === 'Emergency' || parsed.data.priority_category === 'Emergency';
+      if (wantsEmergency && user.role !== 'Doctor' && user.role !== 'Admin') {
+        return {
+          ok: false as const,
+          status: 403,
+          code: 'EMERGENCY_AUTH_REQUIRED',
+          message: 'Only doctors or administrators can assign emergency priority.',
+        };
+      }
+      if (wantsEmergency) {
+        token.priority = 'Emergency';
+        token.priority_category = 'Emergency';
+        token.priority_note = parsed.data.priority_note?.trim() || undefined;
+      } else {
+        token.priority = 'Standard';
+        token.priority_category = parsed.data.priority_category ?? 'Standard';
+        token.priority_note =
+          token.priority_category !== 'Standard'
+            ? parsed.data.priority_note?.trim() || undefined
+            : undefined;
+      }
       recordAudit(
         user,
-        `Set token ${token.token_number} priority to ${token.priority}${token.priority_note ? ` (${token.priority_note})` : ''}`,
+        `Set token ${token.token_number} priority to ${token.priority_category}${token.priority_note ? ` (${token.priority_note})` : ''}`,
         'QueueToken',
         token.id,
       );
@@ -1937,6 +2004,7 @@ app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Adm
 
     const waiting = sortWaitingTokens(
       tokens.filter((t) => t.department_id === dept.id && t.queue_status === 'Waiting'),
+      priorityRules,
     );
     if (waiting.length === 0) {
       return { ok: false as const, status: 409, code: 'QUEUE_EMPTY', message: `No waiting tokens in ${dept.name}.` };
@@ -1978,6 +2046,17 @@ app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Adm
     });
     recordAudit(user, `Called next token ${nextToken.token_number} in ${dept.name}`, 'QueueToken', nextToken.id);
     void pgPersistTokenStatus(nextToken);
+    void createAndDispatchNotification({
+      recipientRole: 'Patient',
+      recipientId: nextToken.patient_id,
+      departmentId: dept.id,
+      tokenId: nextToken.id,
+      tokenNumber: nextToken.token_number,
+      title: `Token ${nextToken.token_number} called`,
+      body: `Please proceed to ${dept.floor_room} (${dept.name}).`,
+      kind: 'status',
+      url: `/track/${encodeURIComponent(nextToken.token_number)}`,
+    });
     broadcastQueueEvent({
       type: 'queue:updated',
       department_id: dept.id,
@@ -2058,7 +2137,10 @@ app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'),
     const scopedDeptId = user.role === 'Doctor' ? user.department_id : requestedDeptId;
 
     const list = scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens;
-    const active = sortWaitingTokens(list.filter((t) => t.queue_status === 'Waiting'));
+    const active = sortWaitingTokens(
+      list.filter((t) => t.queue_status === 'Waiting'),
+      priorityRules,
+    );
     const called = list
       .filter((t) => t.queue_status === 'Called')
       .sort((a, b) => new Date(a.called_at ?? a.issued_at).getTime() - new Date(b.called_at ?? b.issued_at).getTime());
@@ -2835,6 +2917,7 @@ app.patch('/api/v1/settings/priority-rules', requireRoles('Admin'), (req: Authed
   if (d.weights) {
     Object.assign(priorityRules.weights, d.weights);
   }
+  void pgPersistPriorityRules(HOSPITAL.id, priorityRules);
   recordAudit(req.user!, 'Updated configurable priority queue rules', 'Settings', 'priority-rules');
   broadcastQueueEvent({ type: 'settings:updated', reason: 'priority_rules_updated' });
   res.json({ success: true, data: priorityRules });
@@ -2916,23 +2999,18 @@ function executeReassignment(params: {
   queueReassignments.unshift(reassignmentRecord);
   void pgPersistReassignment(reassignmentRecord);
 
-  const notif = {
-    id: nextId('notif'),
-    recipient_role: 'Patient' as const,
-    recipient_id: params.token.patient_id,
-    department_id: params.token.department_id,
-    token_id: params.token.id,
-    token_number: params.token.token_number,
+  void pgPersistTokenStatus(params.token);
+  void createAndDispatchNotification({
+    recipientRole: 'Patient',
+    recipientId: params.token.patient_id,
+    departmentId: params.token.department_id,
+    tokenId: params.token.id,
+    tokenNumber: params.token.token_number,
     title: `Token ${params.token.token_number} reassigned`,
     body: `Your consultation has been reassigned to ${chosen.name} in the same department.`,
-    kind: 'reassignment' as const,
-    delivery_status: 'saved_in_app' as const,
-    is_read: false,
-    created_at: nowIso,
-  };
-  notifications.unshift(notif);
-  void pgPersistNotification(notif);
-  void pgPersistTokenStatus(params.token);
+    kind: 'reassignment',
+    url: `/track/${encodeURIComponent(params.token.token_number)}`,
+  });
 
   recordAudit(
     params.actor,
@@ -3041,6 +3119,9 @@ app.get('/api/v1/appointments/reminders', requireRoles('Receptionist', 'Doctor',
 app.post('/api/v1/appointments/:id/remind', requireRoles('Receptionist', 'Doctor', 'Admin'), async (req: AuthedRequest, res) => {
   const appt = appointments.find((a) => a.id === req.params.id);
   if (!appt) return apiError(res, 404, 'NOT_FOUND', 'Appointment not found.');
+  if (req.user!.role === 'Doctor' && req.user!.department_id && appt.department_id !== req.user!.department_id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only send reminders for appointments in their assigned department.');
+  }
   if (appt.status === 'Cancelled' || appt.status === 'Completed') {
     return apiError(res, 409, 'APPOINTMENT_CLOSED', 'Reminders cannot be sent for closed appointments.');
   }
@@ -3061,39 +3142,37 @@ app.post('/api/v1/appointments/:id/remind', requireRoles('Receptionist', 'Doctor
   }
 
   const nowIso = new Date().toISOString();
-  const pushStatus = getPublicPushStatus();
+  const dept = departments.find((d) => d.id === appt.department_id);
+  const notifResult = await createAndDispatchNotification({
+    recipientRole: 'Patient',
+    recipientId: appt.patient_id,
+    departmentId: appt.department_id,
+    tokenId: appt.linked_token_id ?? null,
+    title: `Appointment Reminder (${dept?.name ?? 'OPD'})`,
+    body: `Upcoming appointment scheduled for ${new Date(appt.scheduled_at).toLocaleString()}.`,
+    kind: 'appointment',
+    url: '/',
+  });
+
   const reminder = {
     id: nextId('rem'),
     appointment_id: appt.id,
     reminder_window: windowKey,
     scheduled_for: appt.scheduled_at,
-    delivery_status: pushStatus.configured ? ('provider_not_configured' as const) : ('saved_in_app' as const),
-    channel: 'in_app' as const,
-    error_message: pushStatus.configured
-      ? null
-      : 'No external SMS/Email/Push provider configured; reminder recorded in-app only.',
+    delivery_status: notifResult.delivery_status,
+    channel:
+      notifResult.delivery_status === 'submitted_to_provider'
+        ? ('web_push' as const)
+        : ('in_app' as const),
+    error_message:
+      notifResult.delivery_status === 'submitted_to_provider'
+        ? null
+        : notifResult.error_message,
     sent_at: nowIso,
     created_at: nowIso,
   };
   appointmentReminders.unshift(reminder);
   void pgPersistAppointmentReminder(reminder);
-
-  const dept = departments.find((d) => d.id === appt.department_id);
-  const notif = {
-    id: nextId('notif'),
-    recipient_role: 'Patient' as const,
-    recipient_id: appt.patient_id,
-    department_id: appt.department_id,
-    token_id: appt.linked_token_id ?? null,
-    title: `Appointment Reminder (${dept?.name ?? 'OPD'})`,
-    body: `Upcoming appointment scheduled for ${new Date(appt.scheduled_at).toLocaleString()}.`,
-    kind: 'appointment' as const,
-    delivery_status: 'saved_in_app' as const,
-    is_read: false,
-    created_at: nowIso,
-  };
-  notifications.unshift(notif);
-  void pgPersistNotification(notif);
   recordAudit(req.user!, `Queued ${windowKey} reminder for appointment ${appt.id}`, 'AppointmentReminder', reminder.id);
 
   res.status(201).json({ success: true, data: reminder });
@@ -3102,7 +3181,7 @@ app.post('/api/v1/appointments/:id/remind', requireRoles('Receptionist', 'Doctor
 // =====================================================================
 // NOTIFICATIONS, PREFERENCES & WEB PUSH INFRASTRUCTURE
 // =====================================================================
-function getOrCreateUserPreferences(user: StoredUser) {
+function getOrCreateUserPreferences(user: Pick<StoredUser, 'id' | 'role'>) {
   const existing = notificationPreferences.get(user.id);
   if (existing) return existing;
   const fresh = {
@@ -3118,6 +3197,67 @@ function getOrCreateUserPreferences(user: StoredUser) {
   };
   notificationPreferences.set(user.id, fresh);
   return fresh;
+}
+
+async function createAndDispatchNotification(params: {
+  recipientRole: UserRole;
+  recipientId: string | null;
+  departmentId?: string | null;
+  tokenId?: string | null;
+  tokenNumber?: string | null;
+  title: string;
+  body: string;
+  kind: 'message' | 'status' | 'appointment' | 'reassignment' | 'system';
+  url?: string;
+}): Promise<{ delivery_status: DeliveryStatus; error_message: string | null }> {
+  const nowIso = new Date().toISOString();
+  let delivery_status: DeliveryStatus = 'saved_in_app';
+  let error_message: string | null = null;
+
+  if (params.recipientId) {
+    const prefs = notificationPreferences.get(params.recipientId) ?? null;
+    const activeSubs = listUserPushSubscriptions(params.recipientId).filter((s) => s.status === 'active');
+    if (prefs && isPushAllowedByPreferences(params.kind, prefs) && activeSubs.length > 0) {
+      const results = await dispatchWebPushToUser({
+        userId: params.recipientId,
+        title: params.title,
+        body: params.body,
+        url: params.url ?? '/',
+        kind: params.kind,
+        preferences: prefs,
+      });
+      if (results.some((r) => r.delivery_status === 'submitted_to_provider')) {
+        delivery_status = 'submitted_to_provider';
+      } else if (results.some((r) => r.delivery_status === 'provider_not_configured')) {
+        delivery_status = 'provider_not_configured';
+        error_message = 'VAPID credentials are not configured; saved in-app only.';
+      } else if (results.some((r) => r.delivery_status === 'expired_subscription')) {
+        delivery_status = 'expired_subscription';
+        error_message = 'Browser push subscription expired; please re-enable notifications.';
+      } else if (results.some((r) => r.delivery_status === 'failed')) {
+        delivery_status = 'failed';
+        error_message = results.find((r) => r.error)?.error ?? 'Web Push dispatch failed.';
+      }
+    }
+  }
+
+  const notif = {
+    id: nextId('notif'),
+    recipient_role: params.recipientRole,
+    recipient_id: params.recipientId,
+    department_id: params.departmentId ?? null,
+    token_id: params.tokenId ?? null,
+    token_number: params.tokenNumber ?? null,
+    title: params.title,
+    body: params.body,
+    kind: params.kind,
+    delivery_status,
+    is_read: false,
+    created_at: nowIso,
+  };
+  notifications.unshift(notif);
+  void pgPersistNotification(notif);
+  return { delivery_status, error_message };
 }
 
 function getScopedUserNotifications(user: StoredUser) {
@@ -3221,6 +3361,9 @@ app.post('/api/v1/push/subscribe', requireAuth, (req: AuthedRequest, res) => {
   if (!isValidPushEndpoint(parsed.data.endpoint)) {
     return apiError(res, 400, 'INVALID_ENDPOINT', 'Push subscription endpoint must be a valid public HTTPS URL.');
   }
+  if (!isValidPushKeys(parsed.data.keys)) {
+    return apiError(res, 400, 'INVALID_KEYS', 'Push subscription encryption keys are invalid.');
+  }
   const saved = savePushSubscription({
     userId: req.user!.id,
     userRole: req.user!.role,
@@ -3253,6 +3396,7 @@ app.delete('/api/v1/push/subscribe', requireAuth, (req: AuthedRequest, res) => {
     return apiError(res, 400, 'VALIDATION_ERROR', 'Subscription endpoint is required.');
   }
   const removed = removePushSubscription(req.user!.id, endpoint);
+  void pgDeletePushSubscription(req.user!.id, hashSubscriptionEndpoint(endpoint));
   res.json({ success: true, data: { removed } });
 });
 

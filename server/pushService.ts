@@ -1,4 +1,9 @@
 import crypto from 'crypto';
+import { createRequire } from 'module';
+import type * as WebPushTypes from 'web-push';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof WebPushTypes;
 
 export type DeliveryStatus =
   | 'pending'
@@ -64,18 +69,102 @@ export function getVapidConfig(env: NodeJS.ProcessEnv = process.env): {
   };
 }
 
+export function isWebPushTransportAvailable(): boolean {
+  return typeof webpush?.sendNotification === 'function';
+}
+
+export function createWebPushTransport(): PushTransportAdapter {
+  return {
+    async send(subscription, payload, vapid) {
+      try {
+        webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+        const res = await webpush.sendNotification(
+          {
+            endpoint: subscription.endpoint,
+            keys: {
+              p256dh: subscription.keys.p256dh,
+              auth: subscription.keys.auth,
+            },
+          },
+          payload,
+          { TTL: 300 },
+        );
+        const statusCode = res?.statusCode ?? 201;
+        return { ok: statusCode >= 200 && statusCode < 300, statusCode };
+      } catch (err) {
+        const pushErr = err as { statusCode?: number; body?: string; message?: string };
+        return {
+          ok: false,
+          statusCode: pushErr?.statusCode,
+          error: pushErr?.body || pushErr?.message || 'Web Push delivery failed.',
+        };
+      }
+    },
+  };
+}
+
+export function isValidPushKeys(keys: PushSubscriptionKeys): boolean {
+  if (!keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') return false;
+  const p256dh = keys.p256dh.trim();
+  const auth = keys.auth.trim();
+  const base64UrlRe = /^[A-Za-z0-9\-_+=]+$/;
+  return (
+    p256dh.length >= 20 &&
+    p256dh.length <= 300 &&
+    auth.length >= 8 &&
+    auth.length <= 150 &&
+    base64UrlRe.test(p256dh) &&
+    base64UrlRe.test(auth)
+  );
+}
+
+export interface NotificationPreferenceFilter {
+  enabled: boolean;
+  browser_push_enabled: boolean;
+  queue_updates: boolean;
+  messages: boolean;
+  appointments: boolean;
+  reassignments: boolean;
+}
+
+export function isPushAllowedByPreferences(
+  kind: 'message' | 'status' | 'appointment' | 'reassignment' | 'system',
+  prefs?: NotificationPreferenceFilter | null,
+): boolean {
+  if (!prefs) return false;
+  if (!prefs.enabled || !prefs.browser_push_enabled) return false;
+  switch (kind) {
+    case 'message':
+      return prefs.messages;
+    case 'status':
+      return prefs.queue_updates;
+    case 'appointment':
+      return prefs.appointments;
+    case 'reassignment':
+      return prefs.reassignments;
+    case 'system':
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function getPublicPushStatus(env: NodeJS.ProcessEnv = process.env) {
   const cfg = getVapidConfig(env);
+  const transportReady = isWebPushTransportAvailable();
   const activeCount = Array.from(subscriptionsByHash.values()).filter((s) => s.status === 'active').length;
   const expiredCount = Array.from(subscriptionsByHash.values()).filter((s) => s.status === 'expired').length;
   return {
-    configured: cfg.configured,
+    configured: cfg.configured && transportReady,
+    vapid_configured: cfg.configured,
+    transport_available: transportReady,
     public_key: cfg.configured ? cfg.publicKey : null,
     active_subscriptions: activeCount,
     expired_subscriptions: expiredCount,
-    message: cfg.configured
-      ? 'Web Push VAPID keys are configured. Real delivery requires an active push transport provider.'
-      : 'Web Push VAPID keys are not configured. Notifications are saved reliably in-app only.',
+    message:
+      cfg.configured && transportReady
+        ? 'Web Push VAPID keys and web-push transport are configured.'
+        : 'Web Push VAPID keys are not configured. Notifications are saved reliably in-app only.',
   };
 }
 
@@ -153,14 +242,21 @@ export async function dispatchWebPushToUser(params: {
   body: string;
   url?: string;
   tag?: string;
+  kind?: 'message' | 'status' | 'appointment' | 'reassignment' | 'system';
+  preferences?: NotificationPreferenceFilter | null;
   transport?: PushTransportAdapter;
   env?: NodeJS.ProcessEnv;
 }): Promise<PushDispatchResult[]> {
+  if (params.preferences !== undefined && params.kind && !isPushAllowedByPreferences(params.kind, params.preferences)) {
+    return [];
+  }
   const subs = listUserPushSubscriptions(params.userId).filter((s) => s.status === 'active');
   if (subs.length === 0) return [];
 
   const cfg = getVapidConfig(params.env);
-  if (!cfg.configured || !cfg.publicKey || !cfg.privateKey || !cfg.subject || !params.transport) {
+  const activeTransport =
+    params.transport ?? (cfg.configured && isWebPushTransportAvailable() ? createWebPushTransport() : null);
+  if (!cfg.configured || !cfg.publicKey || !cfg.privateKey || !cfg.subject || !activeTransport) {
     return subs.map((s) => ({
       subscription_id: s.id,
       delivery_status: 'provider_not_configured' as const,
@@ -181,7 +277,7 @@ export async function dispatchWebPushToUser(params: {
   const results: PushDispatchResult[] = [];
   for (const sub of subs) {
     try {
-      const resp = await params.transport.send(sub, payload, {
+      const resp = await activeTransport.send(sub, payload, {
         publicKey: cfg.publicKey,
         privateKey: cfg.privateKey,
         subject: cfg.subject,

@@ -23,7 +23,10 @@ self.addEventListener('push', (event) => {
       payload = {
         title: typeof parsed.title === 'string' ? parsed.title : payload.title,
         body: typeof parsed.body === 'string' ? parsed.body : payload.body,
-        url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
+        url:
+          typeof parsed.url === 'string' && parsed.url.startsWith('/') && !parsed.url.startsWith('//')
+            ? parsed.url
+            : '/',
         tag: typeof parsed.tag === 'string' ? parsed.tag : payload.tag,
       };
     } catch {
@@ -45,17 +48,18 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl =
+  const rawUrl =
     event.notification.data && typeof event.notification.data.url === 'string'
       ? event.notification.data.url
       : '/';
+  const targetUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) {
           client.focus();
-          if ('navigate' in client && targetUrl.startsWith('/')) {
+          if ('navigate' in client) {
             return client.navigate(targetUrl);
           }
           return undefined;

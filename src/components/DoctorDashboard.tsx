@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { sortTokensSmartPriority } from '../lib/queueIntelligence';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -56,14 +57,7 @@ const EMERGENCY_REASON_PRESETS = [
 ];
 
 function sortWaitingLocal(list: QueueToken[]): QueueToken[] {
-  return [...list].sort((a, b) => {
-    if (a.priority !== b.priority) {
-      return a.priority === 'Emergency' ? -1 : 1;
-    }
-    const diff = new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
-    if (diff !== 0) return diff;
-    return a.token_number.localeCompare(b.token_number);
-  });
+  return sortTokensSmartPriority(list);
 }
 
 function reconcileTokenIntoQueue(prev: DoctorQueueData | null, updated: QueueToken): DoctorQueueData | null {

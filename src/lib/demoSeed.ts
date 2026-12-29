@@ -4,9 +4,11 @@ import type {
   AvailabilityStatus,
   DemoNotification,
   LocationCategory,
+  PriorityCategory,
   TokenStatus,
   UserRole,
 } from '../types';
+import type { PriorityRulesConfig } from './queueIntelligence';
 
 export const DEMO_HOSPITAL = {
   id: 'hosp-city-opd',
@@ -70,6 +72,7 @@ export interface DemoTokenRecord {
   tracking_token: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
+  priority_category?: PriorityCategory;
   priority_note?: string;
   status_reason?: string | null;
   issued_at: string;
@@ -179,6 +182,7 @@ export interface DemoDatabaseSnapshot {
   notifications: DemoNotification[];
   audit_logs: DemoAuditLogRecord[];
   locations: DemoLocationRecord[];
+  priority_rules?: PriorityRulesConfig;
 }
 
 export const DEMO_DB_SCHEMA_VERSION = 1;

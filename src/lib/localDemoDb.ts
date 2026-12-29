@@ -16,11 +16,16 @@ import {
 } from './demoSeed';
 import {
   computeDoctorWorkloads,
+  DEFAULT_PRIORITY_RULES,
   detectPeakHours,
   estimateSmartWaitTime,
   findBestReplacementDoctor,
+  resolvePriorityCategory,
+  sortTokensSmartPriority,
   type DoctorWorkloadRow,
   type PeakHourAnalysisResult,
+  type PriorityCategory,
+  type PriorityRulesConfig,
 } from './queueIntelligence';
 import type {
   AccessRole,
@@ -107,13 +112,12 @@ const EXTENDABLE_STATUSES: ReadonlySet<TokenStatus> = new Set([
   'No Show',
 ]);
 
-function sortWaiting(list: DemoTokenRecord[]): DemoTokenRecord[] {
-  return [...list].sort((a, b) => {
-    if (a.priority !== b.priority) return a.priority === 'Emergency' ? -1 : 1;
-    const diff = new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
-    if (diff !== 0) return diff;
-    return a.token_number.localeCompare(b.token_number);
-  });
+function sortWaiting(
+  list: DemoTokenRecord[],
+  rules: PriorityRulesConfig = DEFAULT_PRIORITY_RULES,
+  nowMs = Date.now(),
+): DemoTokenRecord[] {
+  return sortTokensSmartPriority(list, rules, nowMs);
 }
 
 function randomId(prefix: string): string {
@@ -377,6 +381,8 @@ export class LocalDemoEngine {
         if (hasCalled) continue;
         const waiting = sortWaiting(
           this.snap.tokens.filter((t) => t.department_id === deptId && t.queue_status === 'Waiting'),
+          this.getPriorityRules(),
+          nowMs,
         );
         const next = waiting[0];
         if (!next) continue;
@@ -413,7 +419,10 @@ export class LocalDemoEngine {
     const patient = this.getPatient(token.patient_id);
     const doc = this.getAccount(token.doctor_id);
     const deptTokens = this.snap.tokens.filter((t) => t.department_id === token.department_id);
-    const waitingSorted = sortWaiting(deptTokens.filter((t) => t.queue_status === 'Waiting'));
+    const waitingSorted = sortWaiting(
+      deptTokens.filter((t) => t.queue_status === 'Waiting'),
+      this.getPriorityRules(),
+    );
     const inConsult = deptTokens.find((t) => t.queue_status === 'In Consultation');
     const called = deptTokens.find((t) => t.queue_status === 'Called');
     const serving = inConsult ?? called ?? null;
@@ -505,6 +514,7 @@ export class LocalDemoEngine {
       token_number: token.token_number,
       queue_status: token.queue_status,
       priority: token.priority,
+      priority_category: resolvePriorityCategory(token),
       status_reason: includeStaffDetails || includePrivateMeta ? (token.status_reason ?? null) : null,
       issued_at: token.issued_at,
       called_at: token.called_at,
@@ -575,7 +585,10 @@ export class LocalDemoEngine {
       .filter((d) => includeInactive || d.is_active)
       .map((d) => {
         const dTokens = this.snap.tokens.filter((t) => t.department_id === d.id);
-        const waiting = sortWaiting(dTokens.filter((t) => t.queue_status === 'Waiting'));
+        const waiting = sortWaiting(
+          dTokens.filter((t) => t.queue_status === 'Waiting'),
+          this.getPriorityRules(),
+        );
         const serving =
           dTokens.find((t) => t.queue_status === 'In Consultation') ??
           dTokens.find((t) => t.queue_status === 'Called') ??
@@ -604,7 +617,10 @@ export class LocalDemoEngine {
         const dTokens = this.snap.tokens.filter((t) => t.department_id === d.id);
         const inConsult = dTokens.find((t) => t.queue_status === 'In Consultation') ?? null;
         const called = dTokens.filter((t) => t.queue_status === 'Called');
-        const waiting = sortWaiting(dTokens.filter((t) => t.queue_status === 'Waiting'));
+        const waiting = sortWaiting(
+          dTokens.filter((t) => t.queue_status === 'Waiting'),
+          this.getPriorityRules(),
+        );
         const serving = inConsult ?? called[0] ?? null;
         return {
           department_id: d.id,
@@ -640,6 +656,7 @@ export class LocalDemoEngine {
     department_id: string;
     visit_reason?: string;
     priority?: 'Standard' | 'Emergency';
+    priority_category?: PriorityCategory;
     priority_note?: string;
     registration_source: 'Self-Service' | 'Reception';
     doctor_id?: string | null;
@@ -696,10 +713,16 @@ export class LocalDemoEngine {
       token_number: tokenNumber,
       tracking_token: randomTrackingToken(),
       queue_status: 'Waiting',
-      // Security: Self-Service patients may NEVER assign themselves Emergency priority
+      // Security: Self-Service patients may NEVER assign themselves Emergency/Priority status
       priority:
         params.registration_source !== 'Self-Service' && params.priority === 'Emergency'
           ? 'Emergency'
+          : 'Standard',
+      priority_category:
+        params.registration_source !== 'Self-Service'
+          ? params.priority === 'Emergency'
+            ? 'Emergency'
+            : (params.priority_category ?? 'Standard')
           : 'Standard',
       priority_note:
         params.registration_source !== 'Self-Service'
@@ -1013,9 +1036,10 @@ export class LocalDemoEngine {
       )
       .map((t) => this.formatToken(t, true));
 
-    const waiting = sortWaiting(filtered.filter((t) => t.queue_status === 'Waiting')).map((t) =>
-      this.formatToken(t, true),
-    );
+    const waiting = sortWaiting(
+      filtered.filter((t) => t.queue_status === 'Waiting'),
+      this.getPriorityRules(),
+    ).map((t) => this.formatToken(t, true));
 
     const completed = filtered
       .filter(
@@ -1112,6 +1136,7 @@ export class LocalDemoEngine {
     }
     const waiting = sortWaiting(
       this.snap.tokens.filter((t) => t.department_id === dept.id && t.queue_status === 'Waiting'),
+      this.getPriorityRules(),
     );
     if (waiting.length === 0) {
       throw new DemoDbError(409, 'QUEUE_EMPTY', `No waiting tokens in ${dept.name}.`);
@@ -1159,6 +1184,7 @@ export class LocalDemoEngine {
     payload: {
       queue_status?: TokenStatus;
       priority?: 'Standard' | 'Emergency';
+      priority_category?: PriorityCategory;
       priority_note?: string;
       note?: string;
     },
@@ -1218,7 +1244,10 @@ export class LocalDemoEngine {
       }
     }
 
-    if (payload.priority && payload.priority !== token.priority) {
+    if (
+      (payload.priority && payload.priority !== token.priority) ||
+      (payload.priority_category && payload.priority_category !== resolvePriorityCategory(token))
+    ) {
       if (!ACTIVE_STATUSES.has(token.queue_status)) {
         throw new DemoDbError(
           409,
@@ -1226,12 +1255,30 @@ export class LocalDemoEngine {
           'Priority can only be changed on active tokens.',
         );
       }
-      token.priority = payload.priority;
-      token.priority_note =
-        payload.priority === 'Emergency' ? payload.priority_note?.trim() || undefined : undefined;
+      const wantsEmergency =
+        payload.priority === 'Emergency' || payload.priority_category === 'Emergency';
+      if (wantsEmergency && user.role !== 'Doctor' && user.role !== 'Admin') {
+        throw new DemoDbError(
+          403,
+          'EMERGENCY_AUTH_REQUIRED',
+          'Only doctors or administrators can assign emergency priority.',
+        );
+      }
+      if (wantsEmergency) {
+        token.priority = 'Emergency';
+        token.priority_category = 'Emergency';
+        token.priority_note = payload.priority_note?.trim() || undefined;
+      } else {
+        token.priority = 'Standard';
+        token.priority_category = payload.priority_category ?? 'Standard';
+        token.priority_note =
+          token.priority_category !== 'Standard'
+            ? payload.priority_note?.trim() || undefined
+            : undefined;
+      }
       this.recordAudit(
         user,
-        `Set token ${token.token_number} priority to ${token.priority}`,
+        `Set token ${token.token_number} priority to ${token.priority_category}`,
         'QueueToken',
         token.id,
       );
@@ -1775,6 +1822,7 @@ export class LocalDemoEngine {
       department_id: string;
       doctor_id?: string | null;
       priority?: 'Standard' | 'Emergency';
+      priority_category?: PriorityCategory;
       priority_note?: string;
     },
   ): QueueToken & { tracking_token: string; tracking_path: string } {
@@ -1818,6 +1866,19 @@ export class LocalDemoEngine {
             (a) => a.role === 'Doctor' && a.department_id === dept.id && a.is_active,
           )?.id ?? null);
 
+    const wantsEmergency =
+      params.priority === 'Emergency' || params.priority_category === 'Emergency';
+    if (wantsEmergency && user.role !== 'Doctor' && user.role !== 'Admin') {
+      throw new DemoDbError(
+        403,
+        'EMERGENCY_AUTH_REQUIRED',
+        'Only doctors or administrators can assign emergency priority.',
+      );
+    }
+    const resolvedCategory: PriorityCategory = wantsEmergency
+      ? 'Emergency'
+      : (params.priority_category ?? 'Standard');
+
     const newToken: DemoTokenRecord = {
       id: randomId('tok'),
       hospital_id: DEMO_HOSPITAL.id,
@@ -1827,7 +1888,8 @@ export class LocalDemoEngine {
       token_number: tokenNumber,
       tracking_token: randomTrackingToken(),
       queue_status: 'Waiting',
-      priority: params.priority === 'Emergency' ? 'Emergency' : 'Standard',
+      priority: wantsEmergency ? 'Emergency' : 'Standard',
+      priority_category: resolvedCategory,
       priority_note: params.priority_note?.trim() || undefined,
       status_reason: null,
       issued_at: nowIso,
@@ -2100,6 +2162,56 @@ export class LocalDemoEngine {
       }
     }
     return count;
+  }
+
+  getPriorityRules(): PriorityRulesConfig {
+    if (!this.snap.priority_rules) {
+      return {
+        ...DEFAULT_PRIORITY_RULES,
+        weights: { ...DEFAULT_PRIORITY_RULES.weights },
+      };
+    }
+    return {
+      ...DEFAULT_PRIORITY_RULES,
+      ...this.snap.priority_rules,
+      weights: {
+        ...DEFAULT_PRIORITY_RULES.weights,
+        ...this.snap.priority_rules.weights,
+      },
+    };
+  }
+
+  updatePriorityRules(
+    user: AuthUser,
+    patch: Partial<{
+      fairness_wait_threshold_mins: number;
+      fairness_boost_per_min: number;
+      fairness_max_boost: number;
+      weights: Partial<Record<PriorityCategory, number>>;
+    }>,
+  ): PriorityRulesConfig {
+    this.assertStaffRole(user, ['Admin']);
+    const current = this.getPriorityRules();
+    if (patch.fairness_wait_threshold_mins !== undefined) {
+      current.fairness_wait_threshold_mins = Math.max(5, Math.min(360, Math.round(patch.fairness_wait_threshold_mins)));
+    }
+    if (patch.fairness_boost_per_min !== undefined) {
+      current.fairness_boost_per_min = Math.max(0, Math.min(20, patch.fairness_boost_per_min));
+    }
+    if (patch.fairness_max_boost !== undefined) {
+      current.fairness_max_boost = Math.max(0, Math.min(500, Math.round(patch.fairness_max_boost)));
+    }
+    if (patch.weights) {
+      for (const [key, val] of Object.entries(patch.weights)) {
+        if (typeof val === 'number' && Number.isFinite(val) && key in DEFAULT_PRIORITY_RULES.weights) {
+          const cat = key as PriorityCategory;
+          current.weights[cat] = Math.max(cat === 'Emergency' ? 50 : 0, Math.min(500, Math.round(val)));
+        }
+      }
+    }
+    this.snap.priority_rules = current;
+    this.recordAudit(user, 'Updated configurable priority queue rules', 'Settings', 'priority-rules');
+    return current;
   }
 
   getDoctorWorkloads(user: AuthUser): DoctorWorkloadRow[] {

@@ -7,7 +7,7 @@ import {
   readDemoSessionPointer,
   writeDemoSessionPointer,
 } from './localDemoDb';
-import type { AuthUser, AvailabilityStatus, LocationCategory, TokenStatus, UserRole, AccessRole, AppointmentStatus } from '../types';
+import type { AuthUser, AvailabilityStatus, LocationCategory, PriorityCategory, TokenStatus, UserRole, AccessRole, AppointmentStatus } from '../types';
 
 export interface DemoBridgeResult {
   handled: boolean;
@@ -255,6 +255,14 @@ export async function handleDemoApiRequest(
     if (user.role === 'Patient') {
       throw new DemoDbError(403, 'FORBIDDEN', 'Only reception or admin staff can register walk-ins.');
     }
+    const wantsEmergency = body.priority === 'Emergency' || body.priority_category === 'Emergency';
+    if (wantsEmergency && user.role !== 'Doctor' && user.role !== 'Admin') {
+      throw new DemoDbError(
+        403,
+        'EMERGENCY_AUTH_REQUIRED',
+        'Only doctors or administrators can assign emergency priority.',
+      );
+    }
     const res = await commitLocalDemoMutation('token:created', (engine) =>
       engine.registerToken({
         full_name: String(body.full_name ?? ''),
@@ -262,7 +270,10 @@ export async function handleDemoApiRequest(
         phone: String(body.phone ?? ''),
         department_id: String(body.department_id ?? ''),
         visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
-        priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
+        priority: wantsEmergency ? 'Emergency' : 'Standard',
+        priority_category: wantsEmergency
+          ? 'Emergency'
+          : (typeof body.priority_category === 'string' ? (body.priority_category as PriorityCategory) : 'Standard'),
         priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
         registration_source: 'Reception',
       }),
@@ -288,6 +299,10 @@ export async function handleDemoApiRequest(
         department_id: String(body.department_id ?? ''),
         doctor_id: typeof body.doctor_id === 'string' && body.doctor_id.trim() ? body.doctor_id.trim() : undefined,
         priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
+        priority_category:
+          typeof body.priority_category === 'string'
+            ? (body.priority_category as PriorityCategory)
+            : undefined,
         priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
       }),
     );
@@ -313,6 +328,16 @@ export async function handleDemoApiRequest(
     }
   }
 
+  // Message read receipts (staff-side)
+  const tokMsgReadMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/messages\/read$/);
+  if (tokMsgReadMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const list = await commitLocalDemoMutation('message:read', (engine) =>
+      engine.getTokenMessagesForStaff(user, decodeURIComponent(tokMsgReadMatch[1])),
+    );
+    return { handled: true, data: { updated: list.length } };
+  }
+
   // Token status / priority update
   const tokStatusMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/status$/);
   if (tokStatusMatch && method === 'PATCH') {
@@ -321,6 +346,10 @@ export async function handleDemoApiRequest(
       engine.updateTokenStatus(user, decodeURIComponent(tokStatusMatch[1]), {
         queue_status: body.queue_status as TokenStatus | undefined,
         priority: body.priority as 'Standard' | 'Emergency' | undefined,
+        priority_category:
+          typeof body.priority_category === 'string'
+            ? (body.priority_category as PriorityCategory)
+            : undefined,
         priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
         note: typeof body.note === 'string' ? body.note : undefined,
       }),
@@ -374,6 +403,29 @@ export async function handleDemoApiRequest(
       engine.updateSettings(user, body),
     );
     return { handled: true, data: updated };
+  }
+
+  // Configurable smart priority rules
+  if (pathname === '/settings/priority-rules') {
+    const user = await requireActiveDemoUser();
+    if (user.role === 'Patient') {
+      throw new DemoDbError(403, 'FORBIDDEN', 'Staff access required.');
+    }
+    if (method === 'GET') {
+      const engine = await getLocalDemoEngine();
+      return { handled: true, data: engine.getPriorityRules() };
+    }
+    if (method === 'PATCH') {
+      const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
+        engine.updatePriorityRules(user, body as {
+          fairness_wait_threshold_mins?: number;
+          fairness_boost_per_min?: number;
+          fairness_max_boost?: number;
+          weights?: Partial<Record<PriorityCategory, number>>;
+        }),
+      );
+      return { handled: true, data: updated };
+    }
   }
 
   // Demo arrivals toggle (handled locally)
