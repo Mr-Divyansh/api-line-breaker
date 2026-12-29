@@ -8,6 +8,7 @@ import {
   hashPassword,
   hashTrackingCredential,
   isStrongStaffPassword,
+  isDemoStaffAccountAllowed,
   isValidTrackingCredentialFormat,
   parseCookies,
   safeEqualHex,
@@ -105,4 +106,13 @@ test('securityHeadersMiddleware allows same-origin camera access for QR scanning
   assert.equal(nextCalled, true);
   assert.match(headers['Permissions-Policy'] || '', /\bcamera=\(self\)/);
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+});
+
+
+test('demo staff accounts are rejected in production and PostgreSQL-backed runtimes', () => {
+  assert.equal(isDemoStaffAccountAllowed(true, 'production', 'postgres'), false);
+  assert.equal(isDemoStaffAccountAllowed(true, 'production', 'unavailable'), false);
+  assert.equal(isDemoStaffAccountAllowed(true, 'development', 'postgres'), false);
+  assert.equal(isDemoStaffAccountAllowed(true, 'development', 'demo-memory'), true);
+  assert.equal(isDemoStaffAccountAllowed(false, 'production', 'postgres'), true);
 });
