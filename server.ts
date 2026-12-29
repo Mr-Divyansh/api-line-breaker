@@ -27,6 +27,7 @@ import {
   hashPassword,
   hashTrackingCredential,
   isStrongStaffPassword,
+  isDemoStaffAccountAllowed,
   isValidTrackingCredentialFormat,
   parseCookies,
   safeEqualHex,
@@ -857,7 +858,12 @@ app.post('/api/v1/auth/login', async (req, res) => {
   }
 
   const user = users.find((u) => u.email === email);
-  if (!user || !user.is_active || !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)) {
+  if (
+    !user ||
+    !user.is_active ||
+    !isDemoStaffAccountAllowed(user.is_demo, process.env.NODE_ENV, getDatabaseStatus().mode) ||
+    !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)
+  ) {
     return apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 
