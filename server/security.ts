@@ -26,6 +26,16 @@ export function isStrongStaffPassword(password: string): boolean {
   return typeof password === 'string' && password.length >= MIN_STAFF_PASSWORD_LENGTH && password.length <= 128;
 }
 
+/** Demo staff accounts must never authenticate against a production or PostgreSQL-backed runtime. */
+export function isDemoStaffAccountAllowed(
+  isDemoAccount: boolean,
+  nodeEnv: string | undefined,
+  storageMode: 'postgres' | 'demo-memory' | 'unavailable',
+): boolean {
+  if (!isDemoAccount) return true;
+  return nodeEnv !== 'production' && storageMode !== 'postgres';
+}
+
 // =====================================================================
 // OPAQUE HIGH-ENTROPY PATIENT TRACKING CREDENTIALS
 // =====================================================================
