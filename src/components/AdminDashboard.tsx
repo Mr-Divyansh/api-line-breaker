@@ -26,6 +26,7 @@ import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
 import { useQueueRealtime } from '../lib/realtime';
 import type { ThemeMode } from '../lib/theme';
 import { DemoDataResetButton } from './DemoDataResetButton';
+import { AdminQueueInsightsPanel } from './AdminQueueInsightsPanel';
 import type {
   AccessRole,
   AdminOverviewStats,
@@ -960,6 +961,8 @@ export function AdminDashboard({
               </table>
             </div>
           </div>
+
+          <AdminQueueInsightsPanel />
         </div>
       )}
 

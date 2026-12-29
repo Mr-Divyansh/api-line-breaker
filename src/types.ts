@@ -194,6 +194,7 @@ export interface QueueToken {
   token_number: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
+  priority_category?: PriorityCategory;
   priority_note?: string;
   status_reason?: string | null;
   issued_at: string;
@@ -207,6 +208,9 @@ export interface QueueToken {
   queue_position?: number;
   patients_ahead?: number;
   estimated_wait_mins?: number;
+  is_approximate_wait?: boolean;
+  wait_confidence?: 'high' | 'moderate' | 'insufficient_history';
+  wait_explanation?: string;
   currently_serving?: string | null;
   room_label?: string | null;
   total_active_in_dept?: number;
@@ -234,6 +238,46 @@ export interface QueueStatusHistoryEntry {
   changed_at: string;
 }
 
+export type PriorityCategory =
+  | 'Standard'
+  | 'Priority'
+  | 'Senior Citizen'
+  | 'Maternity'
+  | 'Pediatric'
+  | 'Emergency';
+
+export type DeliveryStatus =
+  | 'pending'
+  | 'saved_in_app'
+  | 'submitted_to_provider'
+  | 'failed'
+  | 'expired_subscription'
+  | 'provider_not_configured';
+
+export interface NotificationPreferences {
+  user_id: string;
+  user_role: UserRole;
+  enabled: boolean;
+  queue_updates: boolean;
+  messages: boolean;
+  appointments: boolean;
+  reassignments: boolean;
+  browser_push_enabled: boolean;
+  updated_at?: string;
+}
+
+export interface AppointmentReminder {
+  id: string;
+  appointment_id: string;
+  reminder_window: '24h' | '2h' | '30m' | 'manual';
+  scheduled_for: string;
+  delivery_status: DeliveryStatus;
+  channel: 'in_app' | 'web_push';
+  error_message?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+}
+
 export interface QueueMessage {
   id: string;
   token_id: string;
@@ -245,9 +289,10 @@ export interface QueueMessage {
   sender_name: string;
   body: string;
   simulated: boolean;
-  delivery_status?: 'saved_in_app';
+  delivery_status?: DeliveryStatus;
   read_by_doctor?: boolean;
   read_by_patient?: boolean;
+  read_at?: string | null;
   created_at: string;
 }
 
@@ -260,8 +305,10 @@ export interface DemoNotification {
   token_number?: string | null;
   title: string;
   body: string;
-  kind: 'message' | 'status' | 'appointment' | 'system';
+  kind: 'message' | 'status' | 'appointment' | 'reassignment' | 'system';
+  delivery_status?: DeliveryStatus;
   is_read: boolean;
+  read_at?: string | null;
   created_at: string;
 }
 

@@ -14,6 +14,14 @@ import {
   type DemoSettingsRecord,
   type DemoTokenRecord,
 } from './demoSeed';
+import {
+  computeDoctorWorkloads,
+  detectPeakHours,
+  estimateSmartWaitTime,
+  findBestReplacementDoctor,
+  type DoctorWorkloadRow,
+  type PeakHourAnalysisResult,
+} from './queueIntelligence';
 import type {
   AccessRole,
   AdminOverviewStats,
@@ -123,13 +131,44 @@ function randomTrackingToken(): string {
 }
 
 // =====================================================================
-// LIGHTWEIGHT SESSION POINTER (localStorage ONLY holds active session id)
-// Logout ONLY clears this pointer — NEVER deletes IndexedDB data.
+// TAB-SCOPED SESSION POINTER (sessionStorage isolates each browser tab)
+// - Tab A (Patient) and Tab B (Doctor) maintain independent identities.
+// - Refreshing a tab preserves its own sessionStorage pointer.
+// - Logout in Tab A NEVER logs out Tab B and NEVER deletes IndexedDB data.
+// - Shared queue data & messages stay synchronized via IndexedDB + BroadcastChannel.
 // =====================================================================
-export function readDemoSessionPointer(): DemoSessionPointer | null {
+export interface DemoTabSessionStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function getTabSessionStorage(): DemoTabSessionStorage | null {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(DEMO_SESSION_KEY);
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLegacySharedDemoSession(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(DEMO_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted iframes
+  }
+}
+
+export function readDemoSessionPointer(
+  storageOverride?: DemoTabSessionStorage | null,
+): DemoSessionPointer | null {
+  try {
+    const storage = storageOverride === undefined ? getTabSessionStorage() : storageOverride;
+    if (!storage) return null;
+    const raw = storage.getItem(DEMO_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<DemoSessionPointer>;
     if (!parsed || typeof parsed.accountId !== 'string' || typeof parsed.role !== 'string') {
@@ -146,13 +185,19 @@ export function readDemoSessionPointer(): DemoSessionPointer | null {
   }
 }
 
-export function writeDemoSessionPointer(pointer: DemoSessionPointer | null): void {
+export function writeDemoSessionPointer(
+  pointer: DemoSessionPointer | null,
+  storageOverride?: DemoTabSessionStorage | null,
+): void {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    // Always drop any legacy cross-tab localStorage pointer so tabs never collide
+    clearLegacySharedDemoSession();
+    const storage = storageOverride === undefined ? getTabSessionStorage() : storageOverride;
+    if (!storage) return;
     if (!pointer) {
-      window.localStorage.removeItem(DEMO_SESSION_KEY);
+      storage.removeItem(DEMO_SESSION_KEY);
     } else {
-      window.localStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(pointer));
+      storage.setItem(DEMO_SESSION_KEY, JSON.stringify(pointer));
     }
   } catch {
     // Ignore storage quota/privacy restrictions
@@ -377,16 +422,52 @@ export class LocalDemoEngine {
     let queue_position: number | undefined;
     let patients_ahead: number | undefined;
     let estimated_wait_mins: number | undefined;
+    let is_approximate_wait: boolean | undefined;
+    let wait_confidence: 'high' | 'moderate' | 'insufficient_history' | undefined;
+    let wait_explanation: string | undefined;
+
     if (token.queue_status === 'Waiting') {
       const idx = waitingSorted.findIndex((t) => t.id === token.id);
       const ahead = idx >= 0 ? idx + (inConsult ? 1 : 0) + (called ? 1 : 0) : 0;
       patients_ahead = ahead;
       queue_position = idx >= 0 ? idx + 1 : undefined;
-      estimated_wait_mins = Math.max(0, ahead * avgConsultMins);
+      const completedDurations = deptTokens
+        .filter((t) => t.queue_status === 'Completed' && t.consultation_started_at && t.completed_at)
+        .map(
+          (t) =>
+            (new Date(t.completed_at!).getTime() - new Date(t.consultation_started_at!).getTime()) /
+            60_000,
+        );
+      const availableDoctors = this.snap.accounts.filter(
+        (a) =>
+          a.role === 'Doctor' &&
+          a.department_id === token.department_id &&
+          a.is_active &&
+          (a.availability_status === 'Available' || a.availability_status === 'In Clinic' || !a.availability_status),
+      ).length;
+      const elapsed =
+        inConsult?.consultation_started_at
+          ? Math.max(0, (Date.now() - new Date(inConsult.consultation_started_at).getTime()) / 60_000)
+          : 0;
+      const estimate = estimateSmartWaitTime({
+        patientsAhead: ahead,
+        defaultConsultMins: avgConsultMins,
+        completedConsultDurationsMins: completedDurations,
+        availableDoctors,
+        inConsultationElapsedMins: elapsed,
+        hasCalledWaiting: Boolean(called),
+      });
+      estimated_wait_mins = estimate.estimated_wait_mins;
+      is_approximate_wait = estimate.is_approximate;
+      wait_confidence = estimate.confidence;
+      wait_explanation = estimate.explanation;
     } else if (token.queue_status === 'Called' || token.queue_status === 'In Consultation') {
       patients_ahead = 0;
       queue_position = 0;
       estimated_wait_mins = 0;
+      is_approximate_wait = true;
+      wait_confidence = 'high';
+      wait_explanation = 'Your turn is active now.';
     }
 
     const tokenMsgs = this.snap.messages
@@ -436,6 +517,9 @@ export class LocalDemoEngine {
       queue_position,
       patients_ahead,
       estimated_wait_mins,
+      is_approximate_wait,
+      wait_confidence,
+      wait_explanation,
       currently_serving: serving?.token_number ?? null,
       total_active_in_dept: deptTokens.filter((t) => ACTIVE_STATUSES.has(t.queue_status)).length,
       waiting_count_in_dept: waitingSorted.length,
@@ -612,8 +696,15 @@ export class LocalDemoEngine {
       token_number: tokenNumber,
       tracking_token: randomTrackingToken(),
       queue_status: 'Waiting',
-      priority: params.priority === 'Emergency' ? 'Emergency' : 'Standard',
-      priority_note: params.priority_note?.trim() || undefined,
+      // Security: Self-Service patients may NEVER assign themselves Emergency priority
+      priority:
+        params.registration_source !== 'Self-Service' && params.priority === 'Emergency'
+          ? 'Emergency'
+          : 'Standard',
+      priority_note:
+        params.registration_source !== 'Self-Service'
+          ? params.priority_note?.trim() || undefined
+          : undefined,
       status_reason: null,
       issued_at: nowIso,
       called_at: null,
@@ -1988,6 +2079,152 @@ export class LocalDemoEngine {
     }
     return this.snap.notifications;
   }
+
+  markNotificationRead(user: AuthUser, notificationId: string): boolean {
+    const allowed = this.listNotifications(user);
+    const target = allowed.find((n) => n.id === notificationId);
+    if (!target) return false;
+    target.is_read = true;
+    target.read_at = new Date().toISOString();
+    return true;
+  }
+
+  markAllNotificationsRead(user: AuthUser): number {
+    const nowIso = new Date().toISOString();
+    let count = 0;
+    for (const n of this.listNotifications(user)) {
+      if (!n.is_read) {
+        n.is_read = true;
+        n.read_at = nowIso;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  getDoctorWorkloads(user: AuthUser): DoctorWorkloadRow[] {
+    this.assertStaffRole(user, ['Admin', 'Receptionist', 'Doctor']);
+    const doctors = this.snap.accounts.filter((a) => a.role === 'Doctor');
+    return computeDoctorWorkloads({
+      doctors,
+      departments: this.snap.departments,
+      tokens: this.snap.tokens,
+    });
+  }
+
+  getPeakHourAnalysis(user: AuthUser): PeakHourAnalysisResult {
+    this.assertStaffRole(user, ['Admin', 'Receptionist', 'Doctor']);
+    const scopedDepts =
+      user.role === 'Doctor' && user.department_id
+        ? this.snap.departments.filter((d) => d.id === user.department_id)
+        : this.snap.departments;
+    const deptIds = new Set(scopedDepts.map((d) => d.id));
+    const scopedTokens = this.snap.tokens.filter((t) => deptIds.has(t.department_id));
+    return detectPeakHours({
+      tokens: scopedTokens,
+      departments: scopedDepts,
+    });
+  }
+
+  reassignToken(
+    user: AuthUser,
+    tokenId: string,
+    targetDoctorId: string | null,
+    reason = 'Doctor workload reassignment',
+  ): QueueToken {
+    this.assertStaffRole(user, ['Doctor', 'Receptionist', 'Admin']);
+    const token = this.snap.tokens.find((t) => t.id === tokenId);
+    if (!token) throw new DemoDbError(404, 'TOKEN_NOT_FOUND', 'Token not found.');
+    if (!ACTIVE_STATUSES.has(token.queue_status)) {
+      throw new DemoDbError(409, 'TOKEN_CLOSED', 'Only active tokens can be reassigned.');
+    }
+    if (user.role === 'Doctor' && user.department_id !== token.department_id) {
+      throw new DemoDbError(403, 'DEPARTMENT_FORBIDDEN', 'Cannot reassign tokens outside your department.');
+    }
+    const doctors = this.snap.accounts.filter((a) => a.role === 'Doctor');
+    const chosen = targetDoctorId
+      ? doctors.find((d) => d.id === targetDoctorId && d.is_active)
+      : findBestReplacementDoctor({
+          departmentId: token.department_id,
+          excludeDoctorId: token.doctor_id,
+          doctors,
+          tokens: this.snap.tokens,
+        });
+    if (!chosen) {
+      throw new DemoDbError(
+        409,
+        'NO_AVAILABLE_DOCTOR',
+        'No available active doctor found in the same department.',
+      );
+    }
+    // Strict invariant: NEVER move a patient across unrelated departments
+    if (chosen.department_id !== token.department_id) {
+      throw new DemoDbError(
+        409,
+        'CROSS_DEPARTMENT_FORBIDDEN',
+        'Automatic or manual doctor reassignment must stay within the same department.',
+      );
+    }
+    const prevDoc = this.getAccount(token.doctor_id);
+    if (token.doctor_id === chosen.id) {
+      throw new DemoDbError(409, 'DUPLICATE_ASSIGNMENT', 'Token is already assigned to this doctor.');
+    }
+    token.doctor_id = chosen.id;
+    const nowIso = new Date().toISOString();
+    const note = `${reason.trim()} (${prevDoc?.name ?? 'Unassigned'} → ${chosen.name})`;
+    this.snap.status_history.push({
+      id: randomId('hist'),
+      token_id: token.id,
+      previous_status: token.queue_status,
+      new_status: token.queue_status,
+      changed_by_name: `${user.name} (${user.role})`,
+      note,
+      changed_at: nowIso,
+    });
+    this.pushNotification({
+      recipient_role: 'Patient',
+      recipient_id: token.patient_id,
+      department_id: token.department_id,
+      token_id: token.id,
+      token_number: token.token_number,
+      title: `Token ${token.token_number} reassigned`,
+      body: `You will now be seen by ${chosen.name} in the same department.`,
+      kind: 'reassignment',
+    });
+    this.recordAudit(user, `Reassigned token ${token.token_number} to ${chosen.name}`, 'QueueToken', token.id);
+    return this.formatToken(token, true);
+  }
+
+  reassignUnavailableDoctorTokens(
+    user: AuthUser,
+    doctorId: string,
+    reason = 'Assigned doctor unavailable',
+  ): { reassigned_count: number; skipped_count: number; token_numbers: string[] } {
+    this.assertStaffRole(user, ['Admin', 'Receptionist']);
+    const doc = this.getAccount(doctorId);
+    if (!doc || doc.role !== 'Doctor' || !doc.department_id) {
+      throw new DemoDbError(404, 'DOCTOR_NOT_FOUND', 'Doctor not found.');
+    }
+    const candidates = this.snap.tokens.filter(
+      (t) =>
+        t.doctor_id === doc.id &&
+        t.department_id === doc.department_id &&
+        (t.queue_status === 'Waiting' || t.queue_status === 'Called'),
+    );
+    let reassigned_count = 0;
+    let skipped_count = 0;
+    const token_numbers: string[] = [];
+    for (const tok of candidates) {
+      try {
+        this.reassignToken(user, tok.id, null, reason);
+        reassigned_count += 1;
+        token_numbers.push(tok.token_number);
+      } catch {
+        skipped_count += 1;
+      }
+    }
+    return { reassigned_count, skipped_count, token_numbers };
+  }
 }
 
 // =====================================================================
@@ -2226,31 +2463,39 @@ export async function resetDemoDatabase(): Promise<void> {
   notifyChange('reset');
 }
 
-export async function getCurrentDemoUser(): Promise<AuthUser | null> {
-  const pointer = readDemoSessionPointer();
+export async function getCurrentDemoUser(
+  storageOverride?: DemoTabSessionStorage | null,
+): Promise<AuthUser | null> {
+  const pointer = readDemoSessionPointer(storageOverride);
   if (!pointer) return null;
   const engine = await getLocalDemoEngine();
   const acc = engine.getAccountById(pointer.accountId);
   if (!acc) {
-    writeDemoSessionPointer(null);
+    writeDemoSessionPointer(null, storageOverride);
     return null;
   }
   return engine.toAuthUser(acc);
 }
 
-export async function loginDemoAccount(email: string): Promise<AuthUser> {
+export async function loginDemoAccount(
+  email: string,
+  storageOverride?: DemoTabSessionStorage | null,
+): Promise<AuthUser> {
   const engine = await getLocalDemoEngine();
   const acc = engine.getAccountByEmail(email);
   if (!acc) {
     throw new DemoDbError(401, 'INVALID_CREDENTIALS', 'Demo account not found or inactive.');
   }
   const user = engine.toAuthUser(acc);
-  writeDemoSessionPointer({
-    accountId: acc.id,
-    email: acc.email,
-    role: acc.role,
-    name: acc.name,
-  });
+  writeDemoSessionPointer(
+    {
+      accountId: acc.id,
+      email: acc.email,
+      role: acc.role,
+      name: acc.name,
+    },
+    storageOverride,
+  );
   return user;
 }
 

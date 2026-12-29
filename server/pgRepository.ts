@@ -644,3 +644,275 @@ export async function pgPersistAppointmentStatus(
     return false;
   }
 }
+
+// =====================================================================
+// NOTIFICATIONS, PREFERENCES, PUSH SUBSCRIPTIONS & REMINDERS
+// =====================================================================
+export async function pgPersistNotification(
+  notif: {
+    id: string;
+    recipient_role: string;
+    recipient_id: string | null;
+    department_id?: string | null;
+    token_id?: string | null;
+    token_number?: string | null;
+    title: string;
+    body: string;
+    kind: string;
+    delivery_status: string;
+    is_read: boolean;
+    read_at?: string | null;
+    created_at: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO notifications (
+         id, recipient_role, recipient_id, department_id, token_id, token_number,
+         title, body, kind, delivery_status, is_read, read_at, created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       ON CONFLICT (id) DO UPDATE
+       SET is_read = EXCLUDED.is_read,
+           read_at = EXCLUDED.read_at,
+           delivery_status = EXCLUDED.delivery_status`,
+      [
+        notif.id,
+        notif.recipient_role,
+        notif.recipient_id,
+        notif.department_id ?? null,
+        notif.token_id ?? null,
+        notif.token_number ?? null,
+        notif.title,
+        notif.body,
+        notif.kind,
+        notif.delivery_status,
+        notif.is_read,
+        notif.read_at ?? null,
+        notif.created_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('notification upsert', err);
+    return false;
+  }
+}
+
+export async function pgPersistNotificationPreferences(
+  prefs: {
+    user_id: string;
+    user_role: string;
+    enabled: boolean;
+    queue_updates: boolean;
+    messages: boolean;
+    appointments: boolean;
+    reassignments: boolean;
+    browser_push_enabled: boolean;
+    updated_at: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO notification_preferences (
+         user_id, user_role, enabled, queue_updates, messages,
+         appointments, reassignments, browser_push_enabled, updated_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (user_id) DO UPDATE
+       SET enabled = EXCLUDED.enabled,
+           queue_updates = EXCLUDED.queue_updates,
+           messages = EXCLUDED.messages,
+           appointments = EXCLUDED.appointments,
+           reassignments = EXCLUDED.reassignments,
+           browser_push_enabled = EXCLUDED.browser_push_enabled,
+           updated_at = EXCLUDED.updated_at`,
+      [
+        prefs.user_id,
+        prefs.user_role,
+        prefs.enabled,
+        prefs.queue_updates,
+        prefs.messages,
+        prefs.appointments,
+        prefs.reassignments,
+        prefs.browser_push_enabled,
+        prefs.updated_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('notification preferences upsert', err);
+    return false;
+  }
+}
+
+export async function pgPersistAppointmentReminder(
+  rem: {
+    id: string;
+    appointment_id: string;
+    reminder_window: string;
+    scheduled_for: string;
+    delivery_status: string;
+    channel: string;
+    error_message?: string | null;
+    sent_at?: string | null;
+    created_at: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO appointment_reminders (
+         id, appointment_id, reminder_window, scheduled_for,
+         delivery_status, channel, error_message, sent_at, created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (appointment_id, reminder_window) DO UPDATE
+       SET delivery_status = EXCLUDED.delivery_status,
+           error_message = EXCLUDED.error_message,
+           sent_at = EXCLUDED.sent_at`,
+      [
+        rem.id,
+        rem.appointment_id,
+        rem.reminder_window,
+        rem.scheduled_for,
+        rem.delivery_status,
+        rem.channel,
+        rem.error_message ?? null,
+        rem.sent_at ?? null,
+        rem.created_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('appointment reminder upsert', err);
+    return false;
+  }
+}
+
+export async function pgPersistReassignment(
+  rec: {
+    id: string;
+    token_id: string;
+    department_id: string;
+    from_doctor_id: string | null;
+    to_doctor_id: string | null;
+    reason: string;
+    reassigned_by_id: string;
+    reassigned_by_name: string;
+    created_at: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO queue_reassignments (
+         id, token_id, department_id, from_doctor_id, to_doctor_id,
+         reason, reassigned_by_id, reassigned_by_name, created_at
+       )
+       VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9)`,
+      [
+        rec.id,
+        rec.token_id,
+        rec.department_id,
+        rec.from_doctor_id,
+        rec.to_doctor_id,
+        rec.reason,
+        rec.reassigned_by_id,
+        rec.reassigned_by_name,
+        rec.created_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('queue reassignment insert', err);
+    return false;
+  }
+}
+
+export async function pgPersistPushSubscription(
+  sub: {
+    id: string;
+    user_id: string;
+    user_role: string;
+    endpoint_hash: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    status: 'active' | 'expired';
+    failure_count: number;
+    last_error: string | null;
+    created_at: string;
+    updated_at: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO push_subscriptions (
+         id, user_id, user_role, endpoint_hash, endpoint, p256dh, auth,
+         status, failure_count, last_error, created_at, updated_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       ON CONFLICT (endpoint_hash) DO UPDATE
+       SET status = EXCLUDED.status,
+           failure_count = EXCLUDED.failure_count,
+           last_error = EXCLUDED.last_error,
+           updated_at = EXCLUDED.updated_at`,
+      [
+        sub.id,
+        sub.user_id,
+        sub.user_role,
+        sub.endpoint_hash,
+        sub.endpoint,
+        sub.p256dh,
+        sub.auth,
+        sub.status,
+        sub.failure_count,
+        sub.last_error,
+        sub.created_at,
+        sub.updated_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('push subscription upsert', err);
+    return false;
+  }
+}
+
+export async function pgMarkMessagesRead(
+  tokenId: string,
+  readerRole: 'Patient' | 'Doctor' | 'Admin',
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  try {
+    const col = readerRole === 'Patient' ? 'read_by_patient' : 'read_by_doctor';
+    const senderCond = readerRole === 'Patient' ? `sender_role <> 'Patient'` : `sender_role = 'Patient'`;
+    await pool.query(
+      `UPDATE queue_messages
+       SET ${col} = true, read_at = COALESCE(read_at, now())
+       WHERE token_id = $1::uuid AND ${senderCond}`,
+      [tokenId],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('messages mark read', err);
+    return false;
+  }
+}
+

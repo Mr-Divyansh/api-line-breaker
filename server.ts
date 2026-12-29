@@ -81,13 +81,41 @@ import {
   pgCreateSession,
   pgDeleteSession,
   pgGetSession,
+  pgMarkMessagesRead,
+  pgPersistAppointmentReminder,
   pgPersistAppointmentStatus,
   pgPersistAudit,
   pgPersistDepartment,
+  pgPersistNotification,
+  pgPersistNotificationPreferences,
   pgPersistPatient,
+  pgPersistPushSubscription,
+  pgPersistReassignment,
   pgPersistStaffAvailability,
   pgPersistTokenStatus,
 } from './server/pgRepository.ts';
+import {
+  appointmentReminders,
+  notificationPreferences,
+  notifications,
+  priorityRules,
+  queueReassignments,
+} from './server/store.ts';
+import { validateEnvironment } from './server/envValidation.ts';
+import {
+  getPublicPushStatus,
+  isValidPushEndpoint,
+  listUserPushSubscriptions,
+  removePushSubscription,
+  savePushSubscription,
+} from './server/pushService.ts';
+import {
+  computeDoctorWorkloads,
+  detectPeakHours,
+  estimateSmartWaitTime,
+  findBestReplacementDoctor,
+  resolvePriorityCategory,
+} from './src/lib/queueIntelligence.ts';
 
 const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 const app = express();
@@ -387,25 +415,60 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
   let queue_position: number | undefined;
   let patients_ahead: number | undefined;
   let estimated_wait_mins: number | undefined;
+  let is_approximate_wait: boolean | undefined;
+  let wait_confidence: 'high' | 'moderate' | 'insufficient_history' | undefined;
+  let wait_explanation: string | undefined;
 
   if (token.queue_status === 'Waiting') {
     const idx = waiting.findIndex((t) => t.id === token.id);
     if (idx >= 0) {
       queue_position = idx + 1;
       patients_ahead = idx + (called ? 1 : 0);
-      estimated_wait_mins = Math.max(
-        dept?.avg_consultation_mins ?? 8,
-        (idx + (inConsult ? 1 : 0) + (called ? 1 : 0)) * (dept?.avg_consultation_mins ?? 8),
-      );
+      const completedDurations = deptTokens
+        .filter((t) => t.queue_status === 'Completed' && t.consultation_started_at && t.completed_at)
+        .map(
+          (t) =>
+            (new Date(t.completed_at!).getTime() - new Date(t.consultation_started_at!).getTime()) /
+            60_000,
+        );
+      const availableDoctors = users.filter(
+        (u) =>
+          u.role === 'Doctor' &&
+          u.department_id === token.department_id &&
+          u.is_active &&
+          (u.availability_status === 'Available' || u.availability_status === 'In Clinic' || !u.availability_status),
+      ).length;
+      const elapsed =
+        inConsult?.consultation_started_at
+          ? Math.max(0, (Date.now() - new Date(inConsult.consultation_started_at).getTime()) / 60_000)
+          : 0;
+      const estimate = estimateSmartWaitTime({
+        patientsAhead: idx + (inConsult ? 1 : 0) + (called ? 1 : 0),
+        defaultConsultMins: dept?.avg_consultation_mins ?? 8,
+        completedConsultDurationsMins: completedDurations,
+        availableDoctors,
+        inConsultationElapsedMins: elapsed,
+        hasCalledWaiting: Boolean(called),
+      });
+      estimated_wait_mins = estimate.estimated_wait_mins;
+      is_approximate_wait = estimate.is_approximate;
+      wait_confidence = estimate.confidence;
+      wait_explanation = estimate.explanation;
     }
   } else if (token.queue_status === 'Called') {
     queue_position = 0;
     patients_ahead = 0;
     estimated_wait_mins = 2;
+    is_approximate_wait = true;
+    wait_confidence = 'moderate';
+    wait_explanation = 'Token called — please proceed to the room (~2 min approx.).';
   } else if (token.queue_status === 'In Consultation') {
     queue_position = 0;
     patients_ahead = 0;
     estimated_wait_mins = 0;
+    is_approximate_wait = true;
+    wait_confidence = 'high';
+    wait_explanation = 'Currently in consultation.';
   }
 
   const waitingCountInDept = waiting.length;
@@ -442,6 +505,7 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     token_number: token.token_number,
     queue_status: token.queue_status,
     priority: token.priority,
+    priority_category: resolvePriorityCategory(token),
     status_reason: includeStaffPatientDetails || includePrivateTrackingMeta ? (token.status_reason ?? null) : null,
     issued_at: token.issued_at,
     called_at: token.called_at,
@@ -453,6 +517,9 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     queue_position,
     patients_ahead,
     estimated_wait_mins,
+    is_approximate_wait,
+    wait_confidence,
+    wait_explanation,
     currently_serving: serving?.token_number ?? null,
     total_active_in_dept: totalActiveInDept,
     waiting_count_in_dept: waitingCountInDept,
@@ -461,6 +528,9 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     ...(includeStaffPatientDetails
       ? {
           message_count: queueMessages.filter((m) => m.token_id === token.id).length,
+          unread_for_doctor_count: queueMessages.filter(
+            (m) => m.token_id === token.id && m.sender_role === 'Patient' && !m.read_by_doctor,
+          ).length,
         }
       : {}),
     is_demo_data: token.is_demo,
@@ -593,13 +663,27 @@ function cleanupExpiredDedupeKeys(nowMs: number) {
 // =====================================================================
 app.get('/api/v1/health', (_req, res) => {
   const storage = getDatabaseStatus();
+  const envReport = validateEnvironment();
+  const pushStatus = getPublicPushStatus();
   const unhealthy = storage.mode === 'unavailable';
   res.status(unhealthy ? 503 : 200).json({
     success: !unhealthy,
     data: {
       status: unhealthy ? 'unavailable' : 'ok',
       demo_mode: isRuntimeDemoMode(),
+      uptime_seconds: Math.round(process.uptime()),
       storage,
+      environment: {
+        node_env: envReport.node_env,
+        valid: envReport.valid,
+        warning_count: envReport.warnings.length,
+        configured: envReport.configured,
+      },
+      push: {
+        configured: pushStatus.configured,
+        active_subscriptions: pushStatus.active_subscriptions,
+      },
+      reminders_count: appointmentReminders.length,
       realtime_clients: getRealtimeClientCount(),
       hospital: {
         ...HOSPITAL,
@@ -2678,6 +2762,498 @@ app.get('/api/v1/analytics/patient-flow', requireRoles('Admin', 'Receptionist', 
       daily: historicalWeeklyFlow,
     },
   });
+});
+
+// =====================================================================
+// P1 SMART QUEUE: WORKLOAD, PEAK HOURS, PRIORITY RULES & REASSIGNMENT
+// =====================================================================
+app.get('/api/v1/analytics/workload', requireRoles('Admin', 'Receptionist', 'Doctor'), (_req, res) => {
+  applyGraceSweepSync();
+  const doctors = users.filter((u) => u.role === 'Doctor');
+  res.json({
+    success: true,
+    data: computeDoctorWorkloads({
+      doctors,
+      departments,
+      tokens,
+    }),
+  });
+});
+
+app.get('/api/v1/analytics/peak-hours', requireRoles('Admin', 'Receptionist', 'Doctor'), (req: AuthedRequest, res) => {
+  applyGraceSweepSync();
+  const scopedDepts =
+    req.user!.role === 'Doctor' && req.user!.department_id
+      ? departments.filter((d) => d.id === req.user!.department_id)
+      : departments;
+  const deptIds = new Set(scopedDepts.map((d) => d.id));
+  const scopedTokens = tokens.filter((t) => deptIds.has(t.department_id));
+  res.json({
+    success: true,
+    data: detectPeakHours({
+      tokens: scopedTokens,
+      departments: scopedDepts,
+    }),
+  });
+});
+
+app.get('/api/v1/settings/priority-rules', requireRoles('Admin', 'Doctor', 'Receptionist'), (_req, res) => {
+  res.json({ success: true, data: priorityRules });
+});
+
+const patchPriorityRulesSchema = z.object({
+  fairness_wait_threshold_mins: z.coerce.number().int().min(5).max(360).optional(),
+  fairness_boost_per_min: z.coerce.number().min(0).max(20).optional(),
+  fairness_max_boost: z.coerce.number().int().min(0).max(500).optional(),
+  weights: z
+    .object({
+      Emergency: z.coerce.number().int().min(50).max(500).optional(),
+      Maternity: z.coerce.number().int().min(0).max(400).optional(),
+      'Senior Citizen': z.coerce.number().int().min(0).max(400).optional(),
+      Pediatric: z.coerce.number().int().min(0).max(400).optional(),
+      Priority: z.coerce.number().int().min(0).max(400).optional(),
+      Standard: z.coerce.number().int().min(0).max(100).optional(),
+    })
+    .optional(),
+});
+
+app.patch('/api/v1/settings/priority-rules', requireRoles('Admin'), (req: AuthedRequest, res) => {
+  const parsed = patchPriorityRulesSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid priority rules configuration.');
+  }
+  const d = parsed.data;
+  if (d.fairness_wait_threshold_mins !== undefined) {
+    priorityRules.fairness_wait_threshold_mins = d.fairness_wait_threshold_mins;
+  }
+  if (d.fairness_boost_per_min !== undefined) {
+    priorityRules.fairness_boost_per_min = d.fairness_boost_per_min;
+  }
+  if (d.fairness_max_boost !== undefined) {
+    priorityRules.fairness_max_boost = d.fairness_max_boost;
+  }
+  if (d.weights) {
+    Object.assign(priorityRules.weights, d.weights);
+  }
+  recordAudit(req.user!, 'Updated configurable priority queue rules', 'Settings', 'priority-rules');
+  broadcastQueueEvent({ type: 'settings:updated', reason: 'priority_rules_updated' });
+  res.json({ success: true, data: priorityRules });
+});
+
+const reassignSchema = z.object({
+  doctor_id: z.string().trim().min(1).nullable().optional(),
+  reason: z.string().trim().min(2).max(200).optional(),
+});
+
+function executeReassignment(params: {
+  actor: StoredUser;
+  token: StoredToken;
+  targetDoctorId: string | null;
+  reason: string;
+}) {
+  const doctors = users.filter((u) => u.role === 'Doctor');
+  const chosen = params.targetDoctorId
+    ? doctors.find((d) => d.id === params.targetDoctorId && d.is_active)
+    : findBestReplacementDoctor({
+        departmentId: params.token.department_id,
+        excludeDoctorId: params.token.doctor_id,
+        doctors,
+        tokens,
+      });
+
+  if (!chosen) {
+    return {
+      ok: false as const,
+      status: 409,
+      code: 'NO_AVAILABLE_DOCTOR',
+      message: 'No available active doctor found in the same department.',
+    };
+  }
+  if (chosen.department_id !== params.token.department_id) {
+    return {
+      ok: false as const,
+      status: 409,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      message: 'Reassignment must remain within the same department.',
+    };
+  }
+  if (params.token.doctor_id === chosen.id) {
+    return {
+      ok: false as const,
+      status: 409,
+      code: 'DUPLICATE_ASSIGNMENT',
+      message: 'Token is already assigned to this doctor.',
+    };
+  }
+
+  const prevDoc = users.find((u) => u.id === params.token.doctor_id);
+  const nowIso = new Date().toISOString();
+  const prevDocId = params.token.doctor_id;
+  params.token.doctor_id = chosen.id;
+
+  const note = `${params.reason} (${prevDoc?.name ?? 'Unassigned'} → ${chosen.name})`;
+  statusHistory.push({
+    id: nextId('hist'),
+    token_id: params.token.id,
+    previous_status: params.token.queue_status,
+    new_status: params.token.queue_status,
+    changed_by_name: `${params.actor.name} (${params.actor.role})`,
+    note,
+    changed_at: nowIso,
+  });
+
+  const reassignmentRecord = {
+    id: nextId('reas'),
+    token_id: params.token.id,
+    department_id: params.token.department_id,
+    from_doctor_id: prevDocId,
+    to_doctor_id: chosen.id,
+    reason: params.reason,
+    reassigned_by_id: params.actor.id,
+    reassigned_by_name: params.actor.name,
+    created_at: nowIso,
+  };
+  queueReassignments.unshift(reassignmentRecord);
+  void pgPersistReassignment(reassignmentRecord);
+
+  const notif = {
+    id: nextId('notif'),
+    recipient_role: 'Patient' as const,
+    recipient_id: params.token.patient_id,
+    department_id: params.token.department_id,
+    token_id: params.token.id,
+    token_number: params.token.token_number,
+    title: `Token ${params.token.token_number} reassigned`,
+    body: `Your consultation has been reassigned to ${chosen.name} in the same department.`,
+    kind: 'reassignment' as const,
+    delivery_status: 'saved_in_app' as const,
+    is_read: false,
+    created_at: nowIso,
+  };
+  notifications.unshift(notif);
+  void pgPersistNotification(notif);
+  void pgPersistTokenStatus(params.token);
+
+  recordAudit(
+    params.actor,
+    `Reassigned token ${params.token.token_number} from ${prevDoc?.name ?? 'Unassigned'} to ${chosen.name}`,
+    'QueueToken',
+    params.token.id,
+  );
+  broadcastQueueEvent({
+    type: 'queue:updated',
+    department_id: params.token.department_id,
+    token_number: params.token.token_number,
+    queue_status: params.token.queue_status,
+    reason: 'doctor_reassigned',
+  });
+
+  return { ok: true as const, token: params.token, assigned_doctor: chosen.name };
+}
+
+app.post('/api/v1/queues/tokens/:id/reassign', requireRoles('Doctor', 'Receptionist', 'Admin'), async (req: AuthedRequest, res) => {
+  const parsed = reassignSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid reassignment request.');
+  }
+  const out = await queueMutex.run(() => {
+    const token = tokens.find((t) => t.id === req.params.id);
+    if (!token) return { ok: false as const, status: 404, code: 'TOKEN_NOT_FOUND', message: 'Token not found.' };
+    if (!ACTIVE_STATUSES.has(token.queue_status)) {
+      return { ok: false as const, status: 409, code: 'TOKEN_CLOSED', message: 'Only active tokens can be reassigned.' };
+    }
+    if (req.user!.role === 'Doctor' && req.user!.department_id !== token.department_id) {
+      return { ok: false as const, status: 403, code: 'DEPARTMENT_FORBIDDEN', message: 'Doctors can only reassign within their assigned department.' };
+    }
+    return executeReassignment({
+      actor: req.user!,
+      token,
+      targetDoctorId: parsed.data.doctor_id ?? null,
+      reason: parsed.data.reason || 'Authorized queue reassignment',
+    });
+  });
+
+  if (!out.ok) return apiError(res, out.status, out.code, out.message);
+  res.json({ success: true, data: formatToken(out.token, true) });
+});
+
+app.post('/api/v1/queues/doctors/:id/reassign-unavailable', requireRoles('Admin', 'Receptionist'), async (req: AuthedRequest, res) => {
+  const doc = users.find((u) => u.id === req.params.id && u.role === 'Doctor');
+  if (!doc || !doc.department_id) {
+    return apiError(res, 404, 'DOCTOR_NOT_FOUND', 'Doctor not found.');
+  }
+  const reason = typeof req.body?.reason === 'string' && req.body.reason.trim()
+    ? req.body.reason.trim().slice(0, 180)
+    : `Doctor ${doc.availability_status || 'unavailable'}`;
+
+  const out = await queueMutex.run(() => {
+    const candidates = tokens.filter(
+      (t) =>
+        t.doctor_id === doc.id &&
+        t.department_id === doc.department_id &&
+        (t.queue_status === 'Waiting' || t.queue_status === 'Called'),
+    );
+    const token_numbers: string[] = [];
+    let skipped_count = 0;
+    for (const tok of candidates) {
+      const r = executeReassignment({
+        actor: req.user!,
+        token: tok,
+        targetDoctorId: null,
+        reason,
+      });
+      if (r.ok) token_numbers.push(tok.token_number);
+      else skipped_count += 1;
+    }
+    return { reassigned_count: token_numbers.length, skipped_count, token_numbers };
+  });
+
+  res.json({ success: true, data: out });
+});
+
+// Message read receipts (staff-side)
+app.post('/api/v1/queues/tokens/:id/messages/read', requireRoles('Doctor', 'Receptionist', 'Admin'), (req: AuthedRequest, res) => {
+  const token = tokens.find((t) => t.id === req.params.id || t.token_number.toUpperCase() === String(req.params.id).toUpperCase());
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
+  if (req.user!.role === 'Doctor' && req.user!.department_id !== token.department_id) {
+    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Cannot access another department.');
+  }
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  for (const m of queueMessages) {
+    if (m.token_id === token.id && m.sender_role === 'Patient' && !m.read_by_doctor) {
+      m.read_by_doctor = true;
+      m.read_at = m.read_at ?? nowIso;
+      updated += 1;
+    }
+  }
+  void pgMarkMessagesRead(token.id, req.user!.role === 'Admin' ? 'Admin' : 'Doctor');
+  res.json({ success: true, data: { updated } });
+});
+
+// =====================================================================
+// APPOINTMENT REMINDERS (Duplicate-safe, truthful delivery tracking)
+// =====================================================================
+app.get('/api/v1/appointments/reminders', requireRoles('Receptionist', 'Doctor', 'Admin'), (_req, res) => {
+  res.json({ success: true, data: appointmentReminders.slice(0, 100) });
+});
+
+app.post('/api/v1/appointments/:id/remind', requireRoles('Receptionist', 'Doctor', 'Admin'), async (req: AuthedRequest, res) => {
+  const appt = appointments.find((a) => a.id === req.params.id);
+  if (!appt) return apiError(res, 404, 'NOT_FOUND', 'Appointment not found.');
+  if (appt.status === 'Cancelled' || appt.status === 'Completed') {
+    return apiError(res, 409, 'APPOINTMENT_CLOSED', 'Reminders cannot be sent for closed appointments.');
+  }
+
+  const windowKey: '24h' | '2h' | '30m' | 'manual' =
+    req.body?.reminder_window === '24h' ||
+    req.body?.reminder_window === '2h' ||
+    req.body?.reminder_window === '30m'
+      ? req.body.reminder_window
+      : 'manual';
+
+  // Duplicate prevention per appointment + reminder window
+  const existing = appointmentReminders.find(
+    (r) => r.appointment_id === appt.id && r.reminder_window === windowKey,
+  );
+  if (existing && windowKey !== 'manual') {
+    return apiError(res, 409, 'DUPLICATE_REMINDER', `Reminder for "${windowKey}" window already exists.`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const pushStatus = getPublicPushStatus();
+  const reminder = {
+    id: nextId('rem'),
+    appointment_id: appt.id,
+    reminder_window: windowKey,
+    scheduled_for: appt.scheduled_at,
+    delivery_status: pushStatus.configured ? ('provider_not_configured' as const) : ('saved_in_app' as const),
+    channel: 'in_app' as const,
+    error_message: pushStatus.configured
+      ? null
+      : 'No external SMS/Email/Push provider configured; reminder recorded in-app only.',
+    sent_at: nowIso,
+    created_at: nowIso,
+  };
+  appointmentReminders.unshift(reminder);
+  void pgPersistAppointmentReminder(reminder);
+
+  const dept = departments.find((d) => d.id === appt.department_id);
+  const notif = {
+    id: nextId('notif'),
+    recipient_role: 'Patient' as const,
+    recipient_id: appt.patient_id,
+    department_id: appt.department_id,
+    token_id: appt.linked_token_id ?? null,
+    title: `Appointment Reminder (${dept?.name ?? 'OPD'})`,
+    body: `Upcoming appointment scheduled for ${new Date(appt.scheduled_at).toLocaleString()}.`,
+    kind: 'appointment' as const,
+    delivery_status: 'saved_in_app' as const,
+    is_read: false,
+    created_at: nowIso,
+  };
+  notifications.unshift(notif);
+  void pgPersistNotification(notif);
+  recordAudit(req.user!, `Queued ${windowKey} reminder for appointment ${appt.id}`, 'AppointmentReminder', reminder.id);
+
+  res.status(201).json({ success: true, data: reminder });
+});
+
+// =====================================================================
+// NOTIFICATIONS, PREFERENCES & WEB PUSH INFRASTRUCTURE
+// =====================================================================
+function getOrCreateUserPreferences(user: StoredUser) {
+  const existing = notificationPreferences.get(user.id);
+  if (existing) return existing;
+  const fresh = {
+    user_id: user.id,
+    user_role: user.role,
+    enabled: true,
+    queue_updates: true,
+    messages: true,
+    appointments: true,
+    reassignments: true,
+    browser_push_enabled: false,
+    updated_at: new Date().toISOString(),
+  };
+  notificationPreferences.set(user.id, fresh);
+  return fresh;
+}
+
+function getScopedUserNotifications(user: StoredUser) {
+  if (user.role === 'Patient') {
+    return notifications.filter((n) => n.recipient_role === 'Patient' && n.recipient_id === user.id);
+  }
+  if (user.role === 'Doctor') {
+    return notifications.filter(
+      (n) =>
+        n.recipient_role === 'Doctor' &&
+        (n.recipient_id === user.id || n.department_id === user.department_id),
+    );
+  }
+  return notifications;
+}
+
+app.get('/api/v1/notifications', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ success: true, data: getScopedUserNotifications(req.user!).slice(0, 100) });
+});
+
+app.post('/api/v1/notifications/read-all', requireAuth, (req: AuthedRequest, res) => {
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  for (const n of getScopedUserNotifications(req.user!)) {
+    if (!n.is_read) {
+      n.is_read = true;
+      n.read_at = nowIso;
+      updated += 1;
+      void pgPersistNotification(n);
+    }
+  }
+  res.json({ success: true, data: { updated } });
+});
+
+app.post('/api/v1/notifications/:id/read', requireAuth, (req: AuthedRequest, res) => {
+  const target = getScopedUserNotifications(req.user!).find((n) => n.id === req.params.id);
+  if (!target) return apiError(res, 404, 'NOT_FOUND', 'Notification not found.');
+  target.is_read = true;
+  target.read_at = new Date().toISOString();
+  void pgPersistNotification(target);
+  res.json({ success: true, data: target });
+});
+
+app.get('/api/v1/notifications/preferences', requireAuth, (req: AuthedRequest, res) => {
+  res.json({ success: true, data: getOrCreateUserPreferences(req.user!) });
+});
+
+const patchPrefsSchema = z.object({
+  enabled: z.boolean().optional(),
+  queue_updates: z.boolean().optional(),
+  messages: z.boolean().optional(),
+  appointments: z.boolean().optional(),
+  reassignments: z.boolean().optional(),
+  browser_push_enabled: z.boolean().optional(),
+});
+
+app.patch('/api/v1/notifications/preferences', requireAuth, (req: AuthedRequest, res) => {
+  const parsed = patchPrefsSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid notification preferences.');
+  }
+  const prefs = getOrCreateUserPreferences(req.user!);
+  Object.assign(prefs, parsed.data, { updated_at: new Date().toISOString() });
+  void pgPersistNotificationPreferences(prefs);
+  res.json({ success: true, data: prefs });
+});
+
+app.get('/api/v1/push/public-key', (_req, res) => {
+  const status = getPublicPushStatus();
+  res.json({
+    success: true,
+    data: { configured: status.configured, public_key: status.public_key },
+  });
+});
+
+app.get('/api/v1/push/status', requireAuth, (req: AuthedRequest, res) => {
+  const status = getPublicPushStatus();
+  const mine = listUserPushSubscriptions(req.user!.id);
+  res.json({
+    success: true,
+    data: {
+      ...status,
+      user_subscription_count: mine.filter((s) => s.status === 'active').length,
+    },
+  });
+});
+
+const pushSubscribeSchema = z.object({
+  endpoint: z.string().trim().min(10).max(2000),
+  keys: z.object({
+    p256dh: z.string().trim().min(10).max(300),
+    auth: z.string().trim().min(6).max(150),
+  }),
+});
+
+app.post('/api/v1/push/subscribe', requireAuth, (req: AuthedRequest, res) => {
+  const parsed = pushSubscribeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid push subscription payload.');
+  }
+  if (!isValidPushEndpoint(parsed.data.endpoint)) {
+    return apiError(res, 400, 'INVALID_ENDPOINT', 'Push subscription endpoint must be a valid public HTTPS URL.');
+  }
+  const saved = savePushSubscription({
+    userId: req.user!.id,
+    userRole: req.user!.role,
+    endpoint: parsed.data.endpoint,
+    keys: parsed.data.keys,
+  });
+  void pgPersistPushSubscription({
+    id: saved.id,
+    user_id: saved.user_id,
+    user_role: saved.user_role,
+    endpoint_hash: saved.endpoint_hash,
+    endpoint: saved.endpoint,
+    p256dh: saved.keys.p256dh,
+    auth: saved.keys.auth,
+    status: saved.status,
+    failure_count: saved.failure_count,
+    last_error: saved.last_error,
+    created_at: saved.created_at,
+    updated_at: saved.updated_at,
+  });
+  res.status(201).json({
+    success: true,
+    data: { id: saved.id, status: saved.status, created_at: saved.created_at },
+  });
+});
+
+app.delete('/api/v1/push/subscribe', requireAuth, (req: AuthedRequest, res) => {
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+  if (!endpoint) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Subscription endpoint is required.');
+  }
+  const removed = removePushSubscription(req.user!.id, endpoint);
+  res.json({ success: true, data: { removed } });
 });
 
 app.use('/api', (_req, res) => {

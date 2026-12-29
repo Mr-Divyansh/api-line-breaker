@@ -58,14 +58,60 @@ export class ApiError extends Error {
 let cachedDemoMode: boolean | null = null;
 let modeCheckPromise: Promise<boolean> | null = null;
 
+const API_BASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
+    ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '')
+    : '';
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+export function getApiBaseUrl(): string {
+  return API_BASE_URL;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const existingSignal = options.signal;
+  const onAbort = () => controller.abort();
+  if (existingSignal) {
+    if (existingSignal.aborted) controller.abort();
+    else existingSignal.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(408, 'REQUEST_TIMEOUT', 'The server took too long to respond. Please retry.');
+    }
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach the server. Please check your connection and try again.',
+    );
+  } finally {
+    clearTimeout(timer);
+    if (existingSignal) {
+      existingSignal.removeEventListener('abort', onAbort);
+    }
+  }
+}
+
 export async function isLocalDemoModeActive(): Promise<boolean> {
   if (cachedDemoMode !== null) return cachedDemoMode;
   if (typeof window === 'undefined') return false;
   if (!modeCheckPromise) {
-    modeCheckPromise = fetch('/api/v1/public/demo-accounts', {
-      credentials: 'include',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    })
+    modeCheckPromise = fetchWithTimeout(
+      `${API_BASE_URL}/api/v1/public/demo-accounts`,
+      {
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      },
+      6_000,
+    )
       .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((payload) => {
         const active = Boolean(payload?.success && payload?.data?.demo_mode === true);
@@ -91,10 +137,14 @@ export async function apiRequest<T>(
     ...((options.headers as Record<string, string>) || {}),
   };
 
-  const skipBridge = path.startsWith('/public/demo-accounts') || path.startsWith('/navigation/');
+  const skipBridge =
+    path.startsWith('/public/demo-accounts') ||
+    path.startsWith('/navigation/') ||
+    path.startsWith('/push/') ||
+    path === '/health';
   const demoMode = skipBridge ? false : await isLocalDemoModeActive();
 
-  // In Demo Mode, sync staff login with the shared IndexedDB session pointer
+  // In Demo Mode, sync staff login with the tab-scoped sessionStorage session pointer
   if (demoMode && path === '/auth/login' && (options.method || 'GET').toUpperCase() === 'POST') {
     const rawBody = typeof options.body === 'string' ? options.body : '{}';
     let parsedBody: { email?: string; password?: string } = {};
@@ -105,7 +155,7 @@ export async function apiRequest<T>(
     }
     const email = String(parsedBody.email ?? '').trim().toLowerCase();
 
-    const serverRes = await fetch(`/api/v1${path}`, {
+    const serverRes = await fetchWithTimeout(`${API_BASE_URL}/api/v1${path}`, {
       ...options,
       headers,
       credentials: 'include',
@@ -165,7 +215,7 @@ export async function apiRequest<T>(
     }
   }
 
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/api/v1${path}`, {
     ...options,
     headers,
     credentials: 'include',

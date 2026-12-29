@@ -17,6 +17,7 @@ import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
 import { subscribeDemoDbChanges } from '../lib/localDemoDb';
 import { DemoDataResetButton } from './DemoDataResetButton';
+import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
 import type {
   AppointmentRecord,
   AuthUser,
@@ -280,12 +281,15 @@ export function PatientPortalView({
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-[#24344C] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
-                        <span className="inline-flex items-center gap-1 font-mono">
+                        <span
+                          className="inline-flex items-center gap-1 font-mono"
+                          title={tok.wait_explanation || undefined}
+                        >
                           <Clock className="w-3 h-3" />
                           {tok.queue_status === 'Called' || tok.queue_status === 'In Consultation'
                             ? 'Now / Your Turn'
                             : tok.queue_position
-                              ? `Pos #${tok.queue_position} · ${formatWaitMins(tok.estimated_wait_mins)}`
+                              ? `Pos #${tok.queue_position} · ${tok.is_approximate_wait ? '~' : ''}${formatWaitMins(tok.estimated_wait_mins)}`
                               : `Issued ${formatTime(tok.issued_at)}`}
                         </span>
                         <span className="inline-flex items-center gap-1 font-semibold text-[#1769E0] dark:text-[#60A5FA]">
@@ -479,12 +483,27 @@ export function PatientPortalView({
             )}
           </div>
 
-          {/* Demo Notifications */}
+          {/* Notifications + Preferences */}
           <div className="rounded-2xl bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] p-5 space-y-3">
-            <h2 className="font-display text-base font-bold text-[#123B66] dark:text-[#F3F6FC] flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#1769E0]" />
-              My Notifications ({data?.notifications.length ?? 0})
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-[#123B66] dark:text-[#F3F6FC] flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#1769E0]" />
+                My Notifications ({data?.notifications.length ?? 0})
+              </h2>
+              {data && data.notifications.some((n) => !n.is_read) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void apiRequest('/notifications/read-all', { method: 'POST' })
+                      .then(() => loadPortal())
+                      .catch(() => undefined);
+                  }}
+                  className="text-[11px] font-semibold text-[#1769E0] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
             {data && data.notifications.length > 0 ? (
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                 {data.notifications.map((n) => (
@@ -503,6 +522,11 @@ export function PatientPortalView({
                       </span>
                     </div>
                     <p className="text-[#475569] dark:text-[#CBD5E1] mt-1">{n.body}</p>
+                    {n.delivery_status && (
+                      <p className="text-[10px] text-[#64748B] dark:text-[#9FB0C7] mt-1 font-mono">
+                        Status: {n.delivery_status.replace(/_/g, ' ')}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -512,6 +536,7 @@ export function PatientPortalView({
               </p>
             )}
           </div>
+          <NotificationPreferencesPanel />
         </div>
       </div>
     </div>

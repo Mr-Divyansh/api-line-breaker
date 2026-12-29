@@ -88,6 +88,7 @@ export interface StoredToken {
   tracking_token_hash: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
+  priority_category?: 'Standard' | 'Priority' | 'Senior Citizen' | 'Maternity' | 'Pediatric' | 'Emergency';
   priority_note?: string;
   status_reason?: string | null;
   issued_at: string;
@@ -135,6 +136,61 @@ export interface StoredMessage {
   sender_name: string;
   body: string;
   simulated: boolean;
+  read_by_doctor?: boolean;
+  read_by_patient?: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface StoredNotification {
+  id: string;
+  recipient_role: UserRole;
+  recipient_id: string | null;
+  department_id?: string | null;
+  token_id?: string | null;
+  token_number?: string | null;
+  title: string;
+  body: string;
+  kind: 'message' | 'status' | 'appointment' | 'reassignment' | 'system';
+  delivery_status: 'pending' | 'saved_in_app' | 'submitted_to_provider' | 'failed' | 'expired_subscription' | 'provider_not_configured';
+  is_read: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface StoredNotificationPreferences {
+  user_id: string;
+  user_role: UserRole;
+  enabled: boolean;
+  queue_updates: boolean;
+  messages: boolean;
+  appointments: boolean;
+  reassignments: boolean;
+  browser_push_enabled: boolean;
+  updated_at: string;
+}
+
+export interface StoredAppointmentReminder {
+  id: string;
+  appointment_id: string;
+  reminder_window: '24h' | '2h' | '30m' | 'manual';
+  scheduled_for: string;
+  delivery_status: 'pending' | 'saved_in_app' | 'submitted_to_provider' | 'failed' | 'expired_subscription' | 'provider_not_configured';
+  channel: 'in_app' | 'web_push';
+  error_message?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+}
+
+export interface StoredReassignment {
+  id: string;
+  token_id: string;
+  department_id: string;
+  from_doctor_id: string | null;
+  to_doctor_id: string | null;
+  reason: string;
+  reassigned_by_id: string;
+  reassigned_by_name: string;
   created_at: string;
 }
 
@@ -984,6 +1040,23 @@ export const navigationEdges: StoredEdge[] = [
 ];
 
 export const sessions = new Map<string, SessionEntry>();
+export const notifications: StoredNotification[] = [];
+export const notificationPreferences = new Map<string, StoredNotificationPreferences>();
+export const appointmentReminders: StoredAppointmentReminder[] = [];
+export const queueReassignments: StoredReassignment[] = [];
+export const priorityRules = {
+  weights: {
+    Emergency: 100,
+    Maternity: 70,
+    'Senior Citizen': 65,
+    Pediatric: 60,
+    Priority: 50,
+    Standard: 0,
+  },
+  fairness_wait_threshold_mins: 45,
+  fairness_boost_per_min: 1.5,
+  fairness_max_boost: 80,
+};
 
 let idCounter = 700;
 export function nextId(prefix: string): string {

@@ -103,8 +103,8 @@ export async function handleDemoApiRequest(
         department_id: String(body.department_id ?? ''),
         doctor_id: typeof body.doctor_id === 'string' && body.doctor_id.trim() ? body.doctor_id.trim() : undefined,
         visit_reason: typeof body.visit_reason === 'string' ? body.visit_reason : undefined,
-        priority: body.priority === 'Emergency' ? 'Emergency' : 'Standard',
-        priority_note: typeof body.priority_note === 'string' ? body.priority_note : undefined,
+        // Security: self-service patients can NEVER assign themselves Emergency/Priority status
+        priority: 'Standard',
         registration_source: 'Self-Service',
         account_id: activeAcc?.role === 'Patient' ? activeAcc.id : null,
       });
@@ -218,6 +218,21 @@ export async function handleDemoApiRequest(
     const user = await requireActiveDemoUser();
     const engine = await getLocalDemoEngine();
     return { handled: true, data: engine.listNotifications(user) };
+  }
+  if (pathname === '/notifications/read-all' && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const count = await commitLocalDemoMutation('notifications:updated', (engine) =>
+      engine.markAllNotificationsRead(user),
+    );
+    return { handled: true, data: { updated: count } };
+  }
+  const notifReadMatch = pathname.match(/^\/notifications\/([^/]+)\/read$/);
+  if (notifReadMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const ok = await commitLocalDemoMutation('notifications:updated', (engine) =>
+      engine.markNotificationRead(user, decodeURIComponent(notifReadMatch[1])),
+    );
+    return { handled: true, data: { ok } };
   }
 
   // Staff / Doctor queue management
@@ -472,6 +487,41 @@ export async function handleDemoApiRequest(
     const user = await requireActiveDemoUser();
     const engine = await getLocalDemoEngine();
     return { handled: true, data: engine.getPatientFlowAnalytics(user) };
+  }
+  if (pathname === '/analytics/workload' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getDoctorWorkloads(user) };
+  }
+  if (pathname === '/analytics/peak-hours' && method === 'GET') {
+    const user = await requireActiveDemoUser();
+    const engine = await getLocalDemoEngine();
+    return { handled: true, data: engine.getPeakHourAnalysis(user) };
+  }
+  const reassignTokMatch = pathname.match(/^\/queues\/tokens\/([^/]+)\/reassign$/);
+  if (reassignTokMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const updated = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.reassignToken(
+        user,
+        decodeURIComponent(reassignTokMatch[1]),
+        typeof body.doctor_id === 'string' && body.doctor_id.trim() ? body.doctor_id.trim() : null,
+        typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : undefined,
+      ),
+    );
+    return { handled: true, data: updated };
+  }
+  const reassignDocMatch = pathname.match(/^\/queues\/doctors\/([^/]+)\/reassign-unavailable$/);
+  if (reassignDocMatch && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const result = await commitLocalDemoMutation('queue:updated', (engine) =>
+      engine.reassignUnavailableDoctorTokens(
+        user,
+        decodeURIComponent(reassignDocMatch[1]),
+        typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : undefined,
+      ),
+    );
+    return { handled: true, data: result };
   }
   if (pathname === '/admin/queues' && method === 'GET') {
     const user = await requireActiveDemoUser();
