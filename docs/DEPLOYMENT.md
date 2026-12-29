@@ -27,44 +27,51 @@ Configure these on the **backend host** (copy names from `.env.example`; never c
 | `DEMO_STAFF_PASSWORD` | Demo only | Custom password for fictional preview accounts (minimum 12 characters). |
 | `SUPABASE_URL` | Optional | Only required if using Supabase API/client features directly. |
 | `SUPABASE_ANON_KEY` | Optional | Only required if using Supabase API/client features directly. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only key if using Supabase administrative operations directly. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Only required if using Supabase administrative operations directly. |
+| `VAPID_PUBLIC_KEY` | Optional | Web Push VAPID public key (must be set with private key & subject). |
+| `VAPID_PRIVATE_KEY` | Optional | Web Push VAPID private key (server-side secret only). |
+| `VAPID_SUBJECT` | Optional | Contact `mailto:` or `https://` URI for Web Push provider headers. |
+| `VITE_API_BASE_URL` | Split hosting only | Set on Vercel to the deployed backend origin when frontend and backend use separate domains. |
 
 ## Database Migrations
 
-Provision a managed PostgreSQL / Supabase database and apply **all three** migrations in exact order:
+Provision a managed PostgreSQL / Supabase database and apply **all five** migrations in exact order:
 
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_rls_policies.sql`
 3. `supabase/migrations/003_complete_operations.sql`
+4. `supabase/migrations/004_smart_queue_and_notifications.sql`
+5. `supabase/migrations/005_appointments_noshow_and_constraints.sql`
 
 ## Production Deployment Steps
 
-1. Apply database migrations `001` → `002` → `003` against your production PostgreSQL / Supabase database.
+1. Apply database migrations `001` → `002` → `003` → `004` → `005` against your production PostgreSQL / Supabase database.
 2. Configure backend environment variables with `NODE_ENV=production` and `ENABLE_DEMO_ACCOUNTS=false`.
 3. Build and start the backend on your persistent Node.js host:
    - Build: `npm run build`
    - Start: `npm start`
 4. Deploy the frontend SPA on Vercel using the included `vercel.json` (build command: `npm run build`, output directory: `dist`).
-5. Once the backend URL is verified, connect frontend `/api/*` requests to it via a `vercel.json` rewrite (or serve both frontend and backend from the same Node.js host behind HTTPS).
+5. Once the backend URL is verified, connect frontend `/api/*` requests via `VITE_API_BASE_URL` (with `ALLOWED_ORIGINS` set on the backend) or a `vercel.json` rewrite, or serve both frontend and backend from the same Node.js host behind HTTPS.
 
 ## Post-Deployment Verification Checklist
 
 1. Confirm `GET /api/v1/health` returns `storage.mode: "postgres"` and `demo_mode: false`.
-2. Confirm `GET /api/v1/public/demo-accounts` and `GET /api/v1/public/demo-slips` return `404`.
+2. Confirm `GET /api/v1/public/demo-accounts`, `GET /api/v1/public/demo-slips`, and `GET /api/v1/public/demo-patients` return `404`.
 3. Confirm unauthenticated `GET /api/v1/staff/queues` and `GET /api/v1/admin/dashboard` return `401`.
 4. Confirm direct refresh on `/track/<valid-ref>` renders the tracking page without a `404`.
 5. Confirm camera QR scanning works over HTTPS and `Permissions-Policy` includes `camera=(self)`.
 6. Confirm a failing or unreachable API never activates local demo mode on the client.
+7. Restart the backend process and confirm patients, tokens, appointments, staff accounts, queue settings, priority rules, notifications, notification preferences, push subscriptions, and reminders are all restored from PostgreSQL.
 
 ## PWA Architecture, Offline Support & Installability
 
 ### Canonical Manifest
 - `/manifest.webmanifest` is the **sole** linked web app manifest in `index.html` (duplicate `/site.webmanifest` `<link rel="manifest">` was removed; `/site.webmanifest` remains on disk mirrored to identical canonical metadata for backward compatibility).
-- Required fields configured: `id: "/"`, `name: "API Line Breaker — Smart Hospital Queue Management"`, `short_name: "Line Breaker"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `background_color: "#071020"`, `theme_color: "#0A2558"`, `categories: ["health", "medical"]`, and icons with explicit `purpose: "any"` (`favicon.svg`, `icon-192.png`, `icon-512.png`). Separate maskable icons are intentionally omitted until PNG safe-zone padding is verified.
+- Required fields configured: `id: "/"`, `name: "API Line Breaker — Smart Hospital Queue Management"`, `short_name: "Line Breaker"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `background_color: "#071020"`, `theme_color: "#0A2558"`, `categories: ["health", "medical"]`, separate `purpose: "any"` icons (`favicon.svg`, `icon-192.png`, `icon-512.png`), and dedicated safe-zone-padded `purpose: "maskable"` icons (`icon-maskable-192.png`, `icon-maskable-512.png`).
 
 ### Service Worker & Caching Strategy (`public/sw.js`)
-- Versioned cache: `alb-static-shell-v2.0.0` (derived from `SW_VERSION` and `CACHE_PREFIX = 'alb-static-shell-'`).
-- **Pre-cached public static assets only**: `/offline.html`, `/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.svg`, and `/favicon-32x32.png`.
+- Versioned cache: `alb-static-shell-v2.1.0` (derived from `SW_VERSION` and `CACHE_PREFIX = 'alb-static-shell-'`).
+- **Pre-cached public static assets only**: `/offline.html`, `/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable-192.png`, `/icon-maskable-512.png`, `/apple-touch-icon.png`, `/favicon.svg`, and `/favicon-32x32.png`.
 - **Runtime static allow-list (cache-first)**: Only `GET` same-origin requests to the allow-listed public icons/manifest/offline page or immutable `/assets/*` files ending in `.js`, `.mjs`, `.css`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.ico`, `.woff`, or `.woff2` — and only when `response.ok`, `response.type === 'basic'`, and `Cache-Control` does not include `no-store` or `private`.
 - **Navigation requests**: Network-first, falling back to `/offline.html` when offline. Navigation HTML responses are not written to the cache.
 - **Cache cleanup**: On `activate`, any cache matching `alb-static-shell-*` other than the current version is deleted before `clients.claim()`.

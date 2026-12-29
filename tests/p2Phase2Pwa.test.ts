@@ -186,6 +186,8 @@ test('Service Worker precaches only static shell assets and waits for explicit S
   assert.ok(precached.includes('/offline.html'));
   assert.ok(precached.includes('/manifest.webmanifest'));
   assert.ok(precached.includes('/icon-192.png'));
+  assert.ok(precached.includes('/icon-maskable-192.png'));
+  assert.ok(precached.includes('/icon-maskable-512.png'));
   for (const entry of precached) {
     assert.equal(entry.startsWith('/api/'), false);
     assert.equal(entry.startsWith('/track'), false);
@@ -199,12 +201,12 @@ test('Service Worker precaches only static shell assets and waits for explicit S
 test('Service Worker activate cleans outdated shell caches and claims clients without touching unrelated caches', async () => {
   const harness = loadServiceWorkerHarness();
   harness.storedCaches.set('alb-static-shell-v1.0.0', new Map());
-  harness.storedCaches.set('alb-static-shell-v2.0.0', new Map());
+  harness.storedCaches.set('alb-static-shell-v2.1.0', new Map());
   harness.storedCaches.set('other-app-cache', new Map());
 
   await dispatchSwEvent(harness, 'activate');
   assert.equal(harness.storedCaches.has('alb-static-shell-v1.0.0'), false);
-  assert.equal(harness.storedCaches.has('alb-static-shell-v2.0.0'), true);
+  assert.equal(harness.storedCaches.has('alb-static-shell-v2.1.0'), true);
   assert.equal(harness.storedCaches.has('other-app-cache'), true);
   assert.equal(harness.wasClientsClaimed(), true);
 });
@@ -270,7 +272,7 @@ test('Service Worker caches safe public static assets, skips private/no-store re
     );
     const privReq = { method: 'GET', url: 'https://hospital.example/assets/priv-1.js', mode: 'cors' };
     await dispatchSwEvent(harness, 'fetch', { request: privReq });
-    const cache = harness.storedCaches.get('alb-static-shell-v2.0.0')!;
+    const cache = harness.storedCaches.get('alb-static-shell-v2.1.0')!;
     assert.equal(cache.has('/assets/priv-1.js'), false);
 
     // Navigation offline fallback returns precached /offline.html

@@ -232,6 +232,21 @@ export function listUserPushSubscriptions(userId: string): StoredPushSubscriptio
 }
 
 /**
+ * Restores persisted push subscriptions from PostgreSQL into memory on server startup.
+ */
+export function hydratePushSubscriptions(records: StoredPushSubscription[]): number {
+  subscriptionsByHash.clear();
+  for (const rec of records) {
+    if (!rec.endpoint_hash || !rec.endpoint || !rec.keys?.p256dh || !rec.keys?.auth) continue;
+    subscriptionsByHash.set(rec.endpoint_hash, {
+      ...rec,
+      keys: { p256dh: rec.keys.p256dh, auth: rec.keys.auth },
+    });
+  }
+  return subscriptionsByHash.size;
+}
+
+/**
  * Dispatches notifications to a user's active push subscriptions using an injected transport.
  * Never fabricates confirmed delivery: reports `provider_not_configured` when VAPID keys
  * or a real transport adapter are absent, and marks 404/410 responses as `expired_subscription`.
@@ -245,6 +260,7 @@ export async function dispatchWebPushToUser(params: {
   kind?: 'message' | 'status' | 'appointment' | 'reassignment' | 'system';
   preferences?: NotificationPreferenceFilter | null;
   transport?: PushTransportAdapter;
+  onSubscriptionUpdated?: (subscription: StoredPushSubscription) => void | Promise<void>;
   env?: NodeJS.ProcessEnv;
 }): Promise<PushDispatchResult[]> {
   if (params.preferences !== undefined && params.kind && !isPushAllowedByPreferences(params.kind, params.preferences)) {
@@ -285,6 +301,7 @@ export async function dispatchWebPushToUser(params: {
       if (resp.ok) {
         sub.updated_at = new Date().toISOString();
         sub.last_error = null;
+        await params.onSubscriptionUpdated?.(sub);
         results.push({
           subscription_id: sub.id,
           delivery_status: 'submitted_to_provider',
@@ -294,6 +311,7 @@ export async function dispatchWebPushToUser(params: {
         sub.failure_count += 1;
         sub.last_error = `Push endpoint expired (HTTP ${resp.statusCode})`;
         sub.updated_at = new Date().toISOString();
+        await params.onSubscriptionUpdated?.(sub);
         results.push({
           subscription_id: sub.id,
           delivery_status: 'expired_subscription',
@@ -303,6 +321,7 @@ export async function dispatchWebPushToUser(params: {
         sub.failure_count += 1;
         sub.last_error = resp.error || `Provider returned HTTP ${resp.statusCode ?? 500}`;
         sub.updated_at = new Date().toISOString();
+        await params.onSubscriptionUpdated?.(sub);
         results.push({
           subscription_id: sub.id,
           delivery_status: 'failed',
@@ -313,6 +332,7 @@ export async function dispatchWebPushToUser(params: {
       sub.failure_count += 1;
       sub.last_error = err instanceof Error ? err.message : 'Push dispatch error';
       sub.updated_at = new Date().toISOString();
+      await params.onSubscriptionUpdated?.(sub);
       results.push({
         subscription_id: sub.id,
         delivery_status: 'failed',

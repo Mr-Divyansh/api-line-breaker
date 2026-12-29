@@ -128,6 +128,17 @@ export async function initDatabase(options: InitDatabaseOptions = {}): Promise<D
   return status;
 }
 
+export async function closeDatabase(): Promise<void> {
+  if (!pool) return;
+  const active = pool;
+  pool = null;
+  try {
+    await active.end?.();
+  } catch (err) {
+    console.warn('[Database] Error closing PostgreSQL pool:', err instanceof Error ? err.message : String(err));
+  }
+}
+
 export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
   poolOverride?: ActivePool | null,

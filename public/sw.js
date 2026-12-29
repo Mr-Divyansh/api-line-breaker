@@ -2,7 +2,7 @@
 // SECURITY: Never caches /api/*, authentication routes, private tracking URLs,
 // patient messages, appointments, notification history, or session data.
 
-const SW_VERSION = 'v2.0.0';
+const SW_VERSION = 'v2.1.0';
 const CACHE_PREFIX = 'alb-static-shell-';
 const SHELL_CACHE = `${CACHE_PREFIX}${SW_VERSION}`;
 const OFFLINE_URL = '/offline.html';
@@ -12,6 +12,8 @@ const PRECACHE_STATIC_ASSETS = [
   '/manifest.webmanifest',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-192.png',
+  '/icon-maskable-512.png',
   '/apple-touch-icon.png',
   '/favicon.svg',
   '/favicon-32x32.png',

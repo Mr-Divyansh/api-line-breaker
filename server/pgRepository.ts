@@ -2,13 +2,23 @@ import crypto from 'crypto';
 import type { PoolClient } from 'pg';
 import { getPgPool, withTransaction } from './db.ts';
 import type {
+  AccessRole,
+  AppointmentStatus,
+  AvailabilityStatus,
   StoredAppointment,
+  StoredAppointmentReminder,
   StoredAuditLog,
   StoredDepartment,
+  StoredNotification,
+  StoredNotificationPreferences,
   StoredPatient,
+  StoredReassignment,
   StoredToken,
   StoredUser,
+  TokenStatus,
+  UserRole,
 } from './store.ts';
+import type { StoredPushSubscription } from './pushService.ts';
 
 export interface QueryablePool {
   query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
@@ -107,6 +117,19 @@ export async function pgDeleteSession(
     return { ok: true };
   } catch (err) {
     return { ok: false, code: 'DB_ERROR', error: logSyncError('session delete', err) };
+  }
+}
+
+export async function pgDeleteExpiredSessions(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<number>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(`DELETE FROM staff_sessions WHERE expires_at <= now()`);
+    return { ok: true, data: Number(res.rowCount ?? 0) };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('expired session cleanup', err) };
   }
 }
 
@@ -315,6 +338,9 @@ export async function pgPersistQueueSettings(
 ): Promise<PgResult> {
   const pool = getPool(poolOverride);
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(hospitalId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Hospital ID must be a valid UUID.' };
+  }
   try {
     await pool.query(
       `INSERT INTO queue_settings (
@@ -360,6 +386,9 @@ export async function pgLoadQueueSettings(
 ): Promise<PgResult<Record<string, unknown> | null>> {
   const pool = getPool(poolOverride);
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(hospitalId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Hospital ID must be a valid UUID.' };
+  }
   try {
     const res = await pool.query(
       `SELECT grace_period_seconds, default_extension_minutes, auto_no_show_enabled,
@@ -576,6 +605,81 @@ export async function pgPersistAudit(
   }
 }
 
+export async function pgPersistQueueTokenInsert(
+  token: StoredToken & { priority_weight?: number },
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  if (!isUuid(token.hospital_id) || !isUuid(token.department_id) || !isUuid(token.patient_id)) {
+    return false;
+  }
+  try {
+    const resolvedCategory =
+      token.priority === 'Emergency' ? 'Emergency' : (token.priority_category ?? 'Standard');
+    const doctorId = token.doctor_id && isUuid(token.doctor_id) ? token.doctor_id : null;
+    await pool.query(
+      `INSERT INTO queue_tokens (
+         hospital_id, department_id, doctor_id, patient_id, service_date,
+         token_number, tracking_token_hash, queue_status, priority, priority_category,
+         priority_weight, priority_note, status_reason, issued_at, called_at,
+         grace_expires_at, extension_minutes, extension_reason, consultation_started_at,
+         completed_at, registration_source, is_demo
+       )
+       VALUES (
+         $1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date,
+         $5, $6, $7, $8, $9,
+         $10, $11, $12, $13, $14,
+         $15, $16, $17, $18,
+         $19, $20, $21
+       )
+       ON CONFLICT (tracking_token_hash) DO UPDATE
+       SET queue_status = EXCLUDED.queue_status,
+           doctor_id = EXCLUDED.doctor_id,
+           priority = EXCLUDED.priority,
+           priority_category = EXCLUDED.priority_category,
+           priority_weight = EXCLUDED.priority_weight,
+           priority_note = EXCLUDED.priority_note,
+           status_reason = EXCLUDED.status_reason,
+           called_at = EXCLUDED.called_at,
+           grace_expires_at = EXCLUDED.grace_expires_at,
+           extension_minutes = EXCLUDED.extension_minutes,
+           extension_reason = EXCLUDED.extension_reason,
+           consultation_started_at = EXCLUDED.consultation_started_at,
+           completed_at = EXCLUDED.completed_at`,
+      [
+        token.hospital_id,
+        token.department_id,
+        doctorId,
+        token.patient_id,
+        token.token_number,
+        token.tracking_token_hash,
+        token.queue_status,
+        token.priority,
+        resolvedCategory,
+        typeof token.priority_weight === 'number' && Number.isFinite(token.priority_weight)
+          ? Math.round(token.priority_weight)
+          : 0,
+        token.priority_note ?? null,
+        token.status_reason ?? null,
+        token.issued_at,
+        token.called_at,
+        token.grace_expires_at,
+        token.extension_minutes,
+        token.extension_reason,
+        token.consultation_started_at,
+        token.completed_at,
+        token.registration_source,
+        Boolean(token.is_demo),
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('token upsert', err);
+    return false;
+  }
+}
+
 export async function pgPersistDepartment(
   dept: StoredDepartment,
   poolOverride?: QueryablePool | null,
@@ -583,6 +687,34 @@ export async function pgPersistDepartment(
   const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
+    if (isUuid(dept.hospital_id)) {
+      await pool.query(
+        `INSERT INTO departments (
+           hospital_id, name, code, floor_room, location_code, description,
+           avg_consultation_mins, is_active, is_demo
+         )
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (hospital_id, code) DO UPDATE
+         SET name = EXCLUDED.name,
+             floor_room = EXCLUDED.floor_room,
+             location_code = EXCLUDED.location_code,
+             description = EXCLUDED.description,
+             avg_consultation_mins = EXCLUDED.avg_consultation_mins,
+             is_active = EXCLUDED.is_active`,
+        [
+          dept.hospital_id,
+          dept.name,
+          dept.code,
+          dept.floor_room,
+          dept.location_code || null,
+          dept.description,
+          dept.avg_consultation_mins,
+          dept.is_active,
+          Boolean(dept.is_demo),
+        ],
+      );
+      return true;
+    }
     await pool.query(
       `UPDATE departments
        SET name = $1,
@@ -602,7 +734,75 @@ export async function pgPersistDepartment(
     );
     return true;
   } catch (err) {
-    logSyncError('department update', err);
+    logSyncError('department upsert', err);
+    return false;
+  }
+}
+
+export async function pgPersistStaffUser(
+  user: StoredUser,
+  hospitalId: string,
+  poolOverride?: QueryablePool | null,
+): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  if (!pool) return false;
+  if (!isUuid(user.id) || !isUuid(hospitalId)) {
+    logSyncError('staff upsert', 'Skipped non-UUID identifier');
+    return false;
+  }
+  try {
+    const deptId = user.department_id && isUuid(user.department_id) ? user.department_id : null;
+    await pool.query(
+      `INSERT INTO staff_profiles (
+         id, hospital_id, name, email, role, access_role, designation,
+         specialization, schedule_summary, room_label, phone,
+         availability_status, department_id, password_salt, password_hash,
+         is_active, is_demo, created_at
+       )
+       VALUES (
+         $1::uuid, $2::uuid, $3, $4, $5, $6, $7,
+         $8, $9, $10, $11,
+         $12, $13::uuid, $14, $15,
+         $16, $17, $18
+       )
+       ON CONFLICT (email) DO UPDATE
+       SET name = EXCLUDED.name,
+           role = EXCLUDED.role,
+           access_role = EXCLUDED.access_role,
+           designation = EXCLUDED.designation,
+           specialization = EXCLUDED.specialization,
+           schedule_summary = EXCLUDED.schedule_summary,
+           room_label = EXCLUDED.room_label,
+           phone = EXCLUDED.phone,
+           availability_status = EXCLUDED.availability_status,
+           department_id = EXCLUDED.department_id,
+           password_salt = COALESCE(EXCLUDED.password_salt, staff_profiles.password_salt),
+           password_hash = COALESCE(EXCLUDED.password_hash, staff_profiles.password_hash),
+           is_active = EXCLUDED.is_active`,
+      [
+        user.id,
+        hospitalId,
+        user.name,
+        user.email.toLowerCase(),
+        user.role,
+        user.access_role ?? user.role,
+        user.designation,
+        user.specialization ?? null,
+        user.schedule_summary ?? null,
+        user.room_label ?? null,
+        user.phone ?? null,
+        user.availability_status ?? 'Available',
+        deptId,
+        user.password_salt || null,
+        user.password_hash || null,
+        user.is_active,
+        Boolean(user.is_demo),
+        user.created_at,
+      ],
+    );
+    return true;
+  } catch (err) {
+    logSyncError('staff upsert', err);
     return false;
   }
 }
@@ -649,6 +849,44 @@ export async function pgPersistAppointmentStatus(
   const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
+    if (
+      isUuid(appt.hospital_id) &&
+      isUuid(appt.patient_id) &&
+      isUuid(appt.department_id)
+    ) {
+      const doctorId = appt.doctor_id && isUuid(appt.doctor_id) ? appt.doctor_id : null;
+      const linkedTokenId = appt.linked_token_id && isUuid(appt.linked_token_id) ? appt.linked_token_id : null;
+      await pool.query(
+        `INSERT INTO appointments (
+           id, hospital_id, patient_id, department_id, doctor_id,
+           scheduled_at, status, reason, notes, linked_token_id,
+           is_demo, created_at, updated_at
+         )
+         VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9, $10::uuid, $11, $12, $13)
+         ON CONFLICT (id) DO UPDATE
+         SET scheduled_at = EXCLUDED.scheduled_at,
+             status = EXCLUDED.status,
+             notes = EXCLUDED.notes,
+             linked_token_id = COALESCE(EXCLUDED.linked_token_id, appointments.linked_token_id),
+             updated_at = EXCLUDED.updated_at`,
+        [
+          appt.id,
+          appt.hospital_id,
+          appt.patient_id,
+          appt.department_id,
+          doctorId,
+          appt.scheduled_at,
+          appt.status,
+          appt.reason ?? null,
+          appt.notes ?? null,
+          linkedTokenId,
+          Boolean(appt.is_demo),
+          appt.created_at,
+          appt.updated_at,
+        ],
+      );
+      return true;
+    }
     await pool.query(
       `UPDATE appointments
        SET status = $1,
@@ -659,10 +897,12 @@ export async function pgPersistAppointmentStatus(
     );
     return true;
   } catch (err) {
-    logSyncError('appointment update', err);
+    logSyncError('appointment upsert', err);
     return false;
   }
 }
+
+export const pgPersistAppointment = pgPersistAppointmentStatus;
 
 // =====================================================================
 // NOTIFICATIONS, PREFERENCES, PUSH SUBSCRIPTIONS & REMINDERS
@@ -1017,7 +1257,12 @@ export async function pgPersistPushSubscription(
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (endpoint_hash) DO UPDATE
-       SET status = EXCLUDED.status,
+       SET user_id = EXCLUDED.user_id,
+           user_role = EXCLUDED.user_role,
+           endpoint = EXCLUDED.endpoint,
+           p256dh = EXCLUDED.p256dh,
+           auth = EXCLUDED.auth,
+           status = EXCLUDED.status,
            failure_count = EXCLUDED.failure_count,
            last_error = EXCLUDED.last_error,
            updated_at = EXCLUDED.updated_at`,
@@ -1097,6 +1342,9 @@ export async function pgPersistPriorityRules(
 ): Promise<PgResult> {
   const pool = getPool(poolOverride);
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(hospitalId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Hospital ID must be a valid UUID.' };
+  }
   try {
     await pool.query(
       `INSERT INTO priority_rules (
@@ -1130,6 +1378,9 @@ export async function pgLoadPriorityRules(
 ): Promise<PgResult<Record<string, unknown> | null>> {
   const pool = getPool(poolOverride);
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(hospitalId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Hospital ID must be a valid UUID.' };
+  }
   try {
     const res = await pool.query(
       `SELECT weights, fairness_wait_threshold_mins, fairness_boost_per_min, fairness_max_boost
@@ -1141,6 +1392,461 @@ export async function pgLoadPriorityRules(
     return { ok: true, data: res.rows[0] ?? null };
   } catch (err) {
     return { ok: false, code: 'DB_ERROR', error: logSyncError('priority rules read', err) };
+  }
+}
+
+// =====================================================================
+// FULL RESTART HYDRATION LOADERS (restore persisted state on startup)
+// =====================================================================
+function isoOrNow(val: unknown): string {
+  if (!val) return new Date().toISOString();
+  const d = new Date(String(val));
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+function isoOrNull(val: unknown): string | null {
+  if (!val) return null;
+  const d = new Date(String(val));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export async function pgResolveActiveHospital(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<{ id: string; name: string; address: string; contact: string } | null>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, name, address, contact
+       FROM hospitals
+       WHERE is_active = true
+       ORDER BY created_at ASC
+       LIMIT 1`,
+    );
+    const row = res.rows[0];
+    if (!row) return { ok: true, data: null };
+    return {
+      ok: true,
+      data: {
+        id: String(row.id),
+        name: String(row.name ?? ''),
+        address: String(row.address ?? ''),
+        contact: String(row.contact ?? ''),
+      },
+    };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('active hospital lookup', err) };
+  }
+}
+
+export async function pgLoadDepartments(
+  hospitalId?: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredDepartment[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res =
+      hospitalId && isUuid(hospitalId)
+        ? await pool.query(
+            `SELECT id, hospital_id, name, code, floor_room, location_code, description,
+                    avg_consultation_mins, is_active, is_demo
+             FROM departments
+             WHERE hospital_id = $1::uuid
+             ORDER BY code ASC`,
+            [hospitalId],
+          )
+        : await pool.query(
+            `SELECT id, hospital_id, name, code, floor_room, location_code, description,
+                    avg_consultation_mins, is_active, is_demo
+             FROM departments
+             ORDER BY code ASC`,
+          );
+    const items: StoredDepartment[] = res.rows.map((r) => ({
+      id: String(r.id),
+      hospital_id: String(r.hospital_id),
+      name: String(r.name),
+      code: String(r.code),
+      floor_room: String(r.floor_room ?? ''),
+      location_code: String(r.location_code ?? ''),
+      description: String(r.description ?? ''),
+      avg_consultation_mins: Number(r.avg_consultation_mins ?? 8),
+      is_active: Boolean(r.is_active),
+      is_demo: Boolean(r.is_demo),
+      last_token_seq: 0,
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('departments load', err) };
+  }
+}
+
+export async function pgLoadStaffUsers(
+  hospitalId?: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredUser[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res =
+      hospitalId && isUuid(hospitalId)
+        ? await pool.query(
+            `SELECT id, name, email, role, access_role, designation, specialization,
+                    schedule_summary, availability_status, phone, department_id,
+                    room_label, password_salt, password_hash, is_active, is_demo, created_at
+             FROM staff_profiles
+             WHERE hospital_id = $1::uuid
+             ORDER BY created_at ASC`,
+            [hospitalId],
+          )
+        : await pool.query(
+            `SELECT id, name, email, role, access_role, designation, specialization,
+                    schedule_summary, availability_status, phone, department_id,
+                    room_label, password_salt, password_hash, is_active, is_demo, created_at
+             FROM staff_profiles
+             ORDER BY created_at ASC`,
+          );
+    const items: StoredUser[] = res.rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      email: String(r.email).toLowerCase(),
+      password_salt: String(r.password_salt ?? ''),
+      password_hash: String(r.password_hash ?? ''),
+      role: String(r.role) as UserRole,
+      access_role: (r.access_role ? String(r.access_role) : String(r.role)) as AccessRole,
+      designation: String(r.designation ?? ''),
+      specialization: r.specialization ? String(r.specialization) : undefined,
+      schedule_summary: r.schedule_summary ? String(r.schedule_summary) : undefined,
+      availability_status: (r.availability_status ? String(r.availability_status) : 'Available') as AvailabilityStatus,
+      phone: r.phone ? String(r.phone) : undefined,
+      department_id: r.department_id ? String(r.department_id) : null,
+      room_label: r.room_label ? String(r.room_label) : undefined,
+      is_active: Boolean(r.is_active),
+      is_demo: Boolean(r.is_demo),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('staff users load', err) };
+  }
+}
+
+export async function pgLoadPatients(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredPatient[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, patient_reference, full_name, age, phone, visit_reason, is_demo, created_at
+       FROM patients
+       ORDER BY created_at DESC`,
+    );
+    const items: StoredPatient[] = res.rows.map((r) => ({
+      id: String(r.id),
+      patient_reference: String(r.patient_reference),
+      full_name: String(r.full_name),
+      age: Number(r.age ?? 0),
+      phone: String(r.phone ?? ''),
+      visit_reason: r.visit_reason ? String(r.visit_reason) : undefined,
+      is_demo: Boolean(r.is_demo),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('patients load', err) };
+  }
+}
+
+export async function pgLoadQueueTokens(
+  hospitalId?: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredToken[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res =
+      hospitalId && isUuid(hospitalId)
+        ? await pool.query(
+            `SELECT id, hospital_id, department_id, doctor_id, patient_id, token_number,
+                    tracking_token_hash, queue_status, priority, priority_category, priority_note,
+                    status_reason, issued_at, called_at, grace_expires_at, extension_minutes,
+                    extension_reason, consultation_started_at, completed_at, registration_source, is_demo
+             FROM queue_tokens
+             WHERE hospital_id = $1::uuid
+             ORDER BY issued_at DESC`,
+            [hospitalId],
+          )
+        : await pool.query(
+            `SELECT id, hospital_id, department_id, doctor_id, patient_id, token_number,
+                    tracking_token_hash, queue_status, priority, priority_category, priority_note,
+                    status_reason, issued_at, called_at, grace_expires_at, extension_minutes,
+                    extension_reason, consultation_started_at, completed_at, registration_source, is_demo
+             FROM queue_tokens
+             ORDER BY issued_at DESC`,
+          );
+    const items: StoredToken[] = res.rows.map((r) => ({
+      id: String(r.id),
+      hospital_id: String(r.hospital_id),
+      department_id: String(r.department_id),
+      doctor_id: r.doctor_id ? String(r.doctor_id) : null,
+      patient_id: String(r.patient_id),
+      token_number: String(r.token_number),
+      tracking_token_hash: String(r.tracking_token_hash),
+      queue_status: String(r.queue_status) as TokenStatus,
+      priority: String(r.priority) === 'Emergency' ? 'Emergency' : 'Standard',
+      priority_category: (r.priority_category ? String(r.priority_category) : 'Standard') as StoredToken['priority_category'],
+      priority_note: r.priority_note ? String(r.priority_note) : undefined,
+      status_reason: r.status_reason ? String(r.status_reason) : null,
+      issued_at: isoOrNow(r.issued_at),
+      called_at: isoOrNull(r.called_at),
+      grace_expires_at: isoOrNull(r.grace_expires_at),
+      extension_minutes: Number(r.extension_minutes ?? 0),
+      extension_reason: r.extension_reason ? String(r.extension_reason) : null,
+      extended_by_name: null,
+      consultation_started_at: isoOrNull(r.consultation_started_at),
+      completed_at: isoOrNull(r.completed_at),
+      registration_source: String(r.registration_source) === 'Reception' ? 'Reception' : 'Self-Service',
+      is_demo: Boolean(r.is_demo),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue tokens load', err) };
+  }
+}
+
+export async function pgLoadAppointments(
+  hospitalId?: string,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredAppointment[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res =
+      hospitalId && isUuid(hospitalId)
+        ? await pool.query(
+            `SELECT id, hospital_id, patient_id, department_id, doctor_id, scheduled_at,
+                    status, reason, notes, linked_token_id, is_demo, created_at, updated_at
+             FROM appointments
+             WHERE hospital_id = $1::uuid
+             ORDER BY scheduled_at DESC`,
+            [hospitalId],
+          )
+        : await pool.query(
+            `SELECT id, hospital_id, patient_id, department_id, doctor_id, scheduled_at,
+                    status, reason, notes, linked_token_id, is_demo, created_at, updated_at
+             FROM appointments
+             ORDER BY scheduled_at DESC`,
+          );
+    const items: StoredAppointment[] = res.rows.map((r) => ({
+      id: String(r.id),
+      hospital_id: String(r.hospital_id),
+      patient_id: String(r.patient_id),
+      department_id: String(r.department_id),
+      doctor_id: r.doctor_id ? String(r.doctor_id) : null,
+      scheduled_at: isoOrNow(r.scheduled_at),
+      status: String(r.status) as AppointmentStatus,
+      reason: r.reason ? String(r.reason) : undefined,
+      notes: r.notes ? String(r.notes) : undefined,
+      linked_token_id: r.linked_token_id ? String(r.linked_token_id) : null,
+      is_demo: Boolean(r.is_demo),
+      created_at: isoOrNow(r.created_at),
+      updated_at: isoOrNow(r.updated_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('appointments load', err) };
+  }
+}
+
+export async function pgLoadNotifications(
+  limit = 500,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredNotification[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, recipient_role, recipient_id, department_id, token_id, token_number,
+              title, body, kind, delivery_status, is_read, read_at, created_at
+       FROM notifications
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [Math.max(1, Math.min(2000, limit))],
+    );
+    const items: StoredNotification[] = res.rows.map((r) => ({
+      id: String(r.id),
+      recipient_role: String(r.recipient_role) as UserRole,
+      recipient_id: r.recipient_id ? String(r.recipient_id) : null,
+      department_id: r.department_id ? String(r.department_id) : null,
+      token_id: r.token_id ? String(r.token_id) : null,
+      token_number: r.token_number ? String(r.token_number) : null,
+      title: String(r.title),
+      body: String(r.body),
+      kind: String(r.kind) as StoredNotification['kind'],
+      delivery_status: String(r.delivery_status) as StoredNotification['delivery_status'],
+      is_read: Boolean(r.is_read),
+      read_at: isoOrNull(r.read_at),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('notifications load', err) };
+  }
+}
+
+export async function pgLoadNotificationPreferences(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredNotificationPreferences[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT user_id, user_role, enabled, queue_updates, messages,
+              appointments, reassignments, browser_push_enabled, updated_at
+       FROM notification_preferences`,
+    );
+    const items: StoredNotificationPreferences[] = res.rows.map((r) => ({
+      user_id: String(r.user_id),
+      user_role: String(r.user_role) as UserRole,
+      enabled: Boolean(r.enabled),
+      queue_updates: Boolean(r.queue_updates),
+      messages: Boolean(r.messages),
+      appointments: Boolean(r.appointments),
+      reassignments: Boolean(r.reassignments),
+      browser_push_enabled: Boolean(r.browser_push_enabled),
+      updated_at: isoOrNow(r.updated_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('notification preferences load', err) };
+  }
+}
+
+export async function pgLoadPushSubscriptions(
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredPushSubscription[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, user_id, user_role, endpoint_hash, endpoint, p256dh, auth,
+              status, failure_count, last_error, created_at, updated_at
+       FROM push_subscriptions`,
+    );
+    const items: StoredPushSubscription[] = res.rows.map((r) => ({
+      id: String(r.id),
+      user_id: String(r.user_id),
+      user_role: String(r.user_role) as UserRole,
+      endpoint_hash: String(r.endpoint_hash),
+      endpoint: String(r.endpoint),
+      keys: {
+        p256dh: String(r.p256dh),
+        auth: String(r.auth),
+      },
+      status: String(r.status) === 'expired' ? 'expired' : 'active',
+      failure_count: Number(r.failure_count ?? 0),
+      last_error: r.last_error ? String(r.last_error) : null,
+      created_at: isoOrNow(r.created_at),
+      updated_at: isoOrNow(r.updated_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('push subscriptions load', err) };
+  }
+}
+
+export async function pgLoadAppointmentReminders(
+  limit = 500,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredAppointmentReminder[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, appointment_id, reminder_window, scheduled_for,
+              delivery_status, channel, error_message, sent_at, created_at
+       FROM appointment_reminders
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [Math.max(1, Math.min(2000, limit))],
+    );
+    const items: StoredAppointmentReminder[] = res.rows.map((r) => ({
+      id: String(r.id),
+      appointment_id: String(r.appointment_id),
+      reminder_window: String(r.reminder_window) as StoredAppointmentReminder['reminder_window'],
+      scheduled_for: isoOrNow(r.scheduled_for),
+      delivery_status: String(r.delivery_status) as StoredAppointmentReminder['delivery_status'],
+      channel: String(r.channel) === 'web_push' ? 'web_push' : 'in_app',
+      error_message: r.error_message ? String(r.error_message) : null,
+      sent_at: isoOrNull(r.sent_at),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('appointment reminders load', err) };
+  }
+}
+
+export async function pgLoadAuditLogs(
+  limit = 200,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredAuditLog[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, actor_id, actor_name, actor_role, action, entity_type, entity_id, created_at
+       FROM audit_logs
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [Math.max(1, Math.min(1000, limit))],
+    );
+    const items: StoredAuditLog[] = res.rows.map((r) => ({
+      id: String(r.id),
+      actor_id: String(r.actor_id),
+      actor_name: String(r.actor_name),
+      actor_role: String(r.actor_role) as UserRole,
+      action: String(r.action),
+      entity_type: String(r.entity_type),
+      entity_id: String(r.entity_id),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('audit logs load', err) };
+  }
+}
+
+export async function pgLoadReassignments(
+  limit = 200,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredReassignment[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, token_id, department_id, from_doctor_id, to_doctor_id,
+              reason, reassigned_by_id, reassigned_by_name, created_at
+       FROM queue_reassignments
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [Math.max(1, Math.min(1000, limit))],
+    );
+    const items: StoredReassignment[] = res.rows.map((r) => ({
+      id: String(r.id),
+      token_id: String(r.token_id),
+      department_id: String(r.department_id),
+      from_doctor_id: r.from_doctor_id ? String(r.from_doctor_id) : null,
+      to_doctor_id: r.to_doctor_id ? String(r.to_doctor_id) : null,
+      reason: String(r.reason),
+      reassigned_by_id: String(r.reassigned_by_id),
+      reassigned_by_name: String(r.reassigned_by_name),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('reassignments load', err) };
   }
 }
 

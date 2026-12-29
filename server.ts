@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { z } from 'zod';
-import { getDatabaseStatus, initDatabase } from './server/db.ts';
+import { closeDatabase, getDatabaseStatus, initDatabase } from './server/db.ts';
 import { computeIndoorRoute } from './server/navigationEngine.ts';
 import {
   ACTIVE_STATUSES,
@@ -80,10 +80,25 @@ import {
 import {
   isUuid,
   pgCreateSession,
+  pgDeleteExpiredSessions,
   pgDeletePushSubscription,
   pgDeleteSession,
   pgGetSession,
+  pgLoadAppointmentReminders,
+  pgLoadAppointments,
+  pgLoadAuditLogs,
+  pgLoadDepartments,
+  pgLoadNotificationPreferences,
+  pgLoadNotifications,
+  pgLoadPatients,
+  pgLoadPriorityRules,
+  pgLoadPushSubscriptions,
+  pgLoadQueueSettings,
+  pgLoadQueueTokens,
+  pgLoadReassignments,
+  pgLoadStaffUsers,
   pgMarkMessagesRead,
+  pgPersistAppointment,
   pgPersistAppointmentReminder,
   pgPersistAppointmentStatus,
   pgPersistAudit,
@@ -93,10 +108,15 @@ import {
   pgPersistPatient,
   pgPersistPriorityRules,
   pgPersistPushSubscription,
+  pgPersistQueueSettings,
+  pgPersistQueueTokenInsert,
   pgPersistStaffAvailability,
+  pgPersistStaffUser,
   pgPersistTokenStatus,
   pgReassignTokenTransactional,
+  pgResolveActiveHospital,
 } from './server/pgRepository.ts';
+import { selectDueAppointmentReminders } from './server/reminderScheduler.ts';
 import {
   appointmentReminders,
   notificationPreferences,
@@ -110,6 +130,7 @@ import {
   dispatchWebPushToUser,
   getPublicPushStatus,
   hashSubscriptionEndpoint,
+  hydratePushSubscriptions,
   isPushAllowedByPreferences,
   isValidPushEndpoint,
   isValidPushKeys,
@@ -782,6 +803,17 @@ function handleUpdateSettings(req: AuthedRequest, res: Response) {
   if (d.allow_walk_in_self_service !== undefined) {
     queueSettings.allow_walk_in_self_service = d.allow_walk_in_self_service;
   }
+  void pgPersistQueueSettings(HOSPITAL.id, {
+    grace_period_seconds: queueSettings.grace_period_seconds,
+    default_extension_minutes: queueSettings.default_extension_minutes,
+    auto_no_show_enabled: queueSettings.auto_no_show_enabled,
+    auto_advance_enabled: queueSettings.auto_advance_enabled,
+    hospital_name: queueSettings.hospital_name,
+    hospital_address: queueSettings.hospital_address,
+    hospital_contact: queueSettings.hospital_contact,
+    token_prefix_mode: queueSettings.token_prefix_mode,
+    allow_walk_in_self_service: queueSettings.allow_walk_in_self_service,
+  });
   recordAudit(
     req.user!,
     `Updated hospital settings (grace: ${queueSettings.grace_period_seconds}s, auto no-show: ${queueSettings.auto_no_show_enabled ? 'on' : 'off'}, self-service: ${queueSettings.allow_walk_in_self_service ? 'on' : 'off'}, demo arrivals: ${queueSettings.auto_demo_arrivals_enabled ? 'on' : 'off'})`,
@@ -1100,7 +1132,10 @@ app.post('/api/v1/public/register-token', async (req, res) => {
     });
     recentPublicSubmissions.set(dedupeKey, nowMs);
     void pgPersistPatient(patientRecord);
-    void pgPersistTokenStatus(token);
+    void pgPersistQueueTokenInsert({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
     broadcastQueueEvent({
       type: 'token:created',
       department_id: dept.id,
@@ -1489,7 +1524,7 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       actorLabel: `${user.name} (${user.role})`,
       isDemo: false,
     });
-    void pgPersistTokenStatus({
+    void pgPersistQueueTokenInsert({
       ...token,
       priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
     });
@@ -2322,7 +2357,7 @@ app.post('/api/v1/admin/doctors', requireRoles('Admin'), (req: AuthedRequest, re
   }
   const { salt, hash } = hashPassword(parsed.data.password);
   const newDoc: StoredUser = {
-    id: nextId('usr'),
+    id: getDatabaseStatus().mode === 'postgres' ? crypto.randomUUID() : nextId('usr'),
     name: parsed.data.name,
     email,
     password_salt: salt,
@@ -2341,6 +2376,9 @@ app.post('/api/v1/admin/doctors', requireRoles('Admin'), (req: AuthedRequest, re
     is_demo: false,
   };
   users.push(newDoc);
+  if (getDatabaseStatus().mode === 'postgres') {
+    void pgPersistStaffUser(newDoc, HOSPITAL.id);
+  }
   recordAudit(req.user!, `Added doctor ${newDoc.name} to ${dept.name}`, 'Doctor', newDoc.id);
   broadcastQueueEvent({ type: 'staff:updated', department_id: dept.id });
   res.status(201).json({ success: true, data: { ...sanitizeUser(newDoc), user_id: newDoc.id, created_at: newDoc.created_at } });
@@ -2396,6 +2434,9 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
   if (parsed.data.role === 'Doctor' && !parsed.data.department_id) {
     return apiError(res, 400, 'DEPARTMENT_REQUIRED', 'Doctors must be assigned to a department.');
   }
+  if (parsed.data.department_id && !departments.some((d) => d.id === parsed.data.department_id)) {
+    return apiError(res, 404, 'DEPARTMENT_NOT_FOUND', 'Selected department does not exist.');
+  }
   const derivedAccessRole: AccessRole =
     parsed.data.access_role ??
     (parsed.data.role === 'Admin'
@@ -2405,7 +2446,7 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
         : 'Receptionist');
   const { salt, hash } = hashPassword(parsed.data.password);
   const newUser: StoredUser = {
-    id: nextId('usr'),
+    id: getDatabaseStatus().mode === 'postgres' ? crypto.randomUUID() : nextId('usr'),
     name: parsed.data.name,
     email,
     password_salt: salt,
@@ -2424,6 +2465,9 @@ app.post('/api/v1/admin/staff', requireRoles('Admin'), (req: AuthedRequest, res)
     is_demo: false,
   };
   users.push(newUser);
+  if (getDatabaseStatus().mode === 'postgres') {
+    void pgPersistStaffUser(newUser, HOSPITAL.id);
+  }
   recordAudit(req.user!, `Added staff account ${newUser.name} (${newUser.access_role})`, 'Staff', newUser.id);
   broadcastQueueEvent({ type: 'staff:updated', department_id: newUser.department_id });
   res.status(201).json({
@@ -2661,7 +2705,7 @@ app.post('/api/v1/appointments', requireRoles('Receptionist', 'Doctor', 'Admin')
     updated_at: nowIso,
   };
   appointments.unshift(apt);
-  void pgPersistAppointmentStatus(apt);
+  void pgPersistAppointment(apt);
   recordAudit(req.user!, `Scheduled appointment for ${parsed.data.patient_name} (${dept.name})`, 'Appointment', apt.id);
   broadcastQueueEvent({ type: 'appointment:updated', department_id: dept.id });
   res.status(201).json({ success: true, data: formatAppointment(apt) });
@@ -2711,7 +2755,10 @@ app.patch('/api/v1/appointments/:id', requireRoles('Receptionist', 'Doctor', 'Ad
         apt.status = 'Checked In';
         issuedToken = formatToken(resTok.token, true);
         trackingTokenRaw = resTok.trackingTokenRaw;
-        void pgPersistTokenStatus(resTok.token);
+        void pgPersistQueueTokenInsert({
+          ...resTok.token,
+          priority_weight: priorityRules.weights[resolvePriorityCategory(resTok.token)],
+        });
         broadcastQueueEvent({
           type: 'token:created',
           department_id: dept.id,
@@ -3255,6 +3302,22 @@ async function createAndDispatchNotification(params: {
         url: params.url ?? '/',
         kind: params.kind,
         preferences: prefs,
+        onSubscriptionUpdated: (sub) => {
+          void pgPersistPushSubscription({
+            id: sub.id,
+            user_id: sub.user_id,
+            user_role: sub.user_role,
+            endpoint_hash: sub.endpoint_hash,
+            endpoint: sub.endpoint,
+            p256dh: sub.keys.p256dh,
+            auth: sub.keys.auth,
+            status: sub.status,
+            failure_count: sub.failure_count,
+            last_error: sub.last_error,
+            created_at: sub.created_at,
+            updated_at: sub.updated_at,
+          });
+        },
       });
       if (results.some((r) => r.delivery_status === 'submitted_to_provider')) {
         delivery_status = 'submitted_to_provider';
@@ -3447,8 +3510,8 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 // =====================================================================
 // FRONTEND SERVING & SOCIAL SHARE METADATA INJECTION
 // =====================================================================
-const OG_LANDSCAPE_PATH = '/assets/aistudio/Break_the_Queue__Not_Time_990217db.png';
-const OG_SQUARE_PATH = '/assets/aistudio/API_Line_Breaker__Smarter_Hospital_Queues_37592538.png';
+const OG_LANDSCAPE_PATH = '/assets/aistudio/og-landscape.jpg';
+const OG_SQUARE_PATH = '/assets/aistudio/og-square.jpg';
 
 function resolveSafeOrigin(req: Request): string {
   const configured = process.env.APP_URL?.trim();
@@ -3497,15 +3560,15 @@ function injectSocialMeta(html: string, req: Request): string {
   const primary = preferSquare
     ? {
         url: squareUrl,
-        width: '1254',
-        height: '1254',
+        width: '1024',
+        height: '1024',
         alt: 'API Line Breaker — Smart Hospital Queue Management square preview',
         twitterCard: 'summary',
       }
     : {
         url: landscapeUrl,
-        width: '1672',
-        height: '941',
+        width: '1200',
+        height: '630',
         alt: "API Line Breaker — Break the Queue. Not the Patient's Time.",
         twitterCard: 'summary_large_image',
       };
@@ -3513,14 +3576,14 @@ function injectSocialMeta(html: string, req: Request): string {
   const secondary = preferSquare
     ? {
         url: landscapeUrl,
-        width: '1672',
-        height: '941',
+        width: '1200',
+        height: '630',
         alt: "API Line Breaker — Break the Queue. Not the Patient's Time.",
       }
     : {
         url: squareUrl,
-        width: '1254',
-        height: '1254',
+        width: '1024',
+        height: '1024',
         alt: 'API Line Breaker — Smart Hospital Queue Management square preview',
       };
 
@@ -3530,13 +3593,13 @@ function injectSocialMeta(html: string, req: Request): string {
     `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
     `<meta property="og:image" content="${escapeHtmlAttr(primary.url)}" />`,
     ...(isHttps ? [`<meta property="og:image:secure_url" content="${escapeHtmlAttr(primary.url)}" />`] : []),
-    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:type" content="image/jpeg" />`,
     `<meta property="og:image:width" content="${primary.width}" />`,
     `<meta property="og:image:height" content="${primary.height}" />`,
     `<meta property="og:image:alt" content="${escapeHtmlAttr(primary.alt)}" />`,
     `<meta property="og:image" content="${escapeHtmlAttr(secondary.url)}" />`,
     ...(isHttps ? [`<meta property="og:image:secure_url" content="${escapeHtmlAttr(secondary.url)}" />`] : []),
-    `<meta property="og:image:type" content="image/png" />`,
+    `<meta property="og:image:type" content="image/jpeg" />`,
     `<meta property="og:image:width" content="${secondary.width}" />`,
     `<meta property="og:image:height" content="${secondary.height}" />`,
     `<meta property="og:image:alt" content="${escapeHtmlAttr(secondary.alt)}" />`,
@@ -3580,6 +3643,165 @@ function isHtmlPageRequest(req: Request): boolean {
   return accept.includes('text/html') || accept === '*/*' || accept === '';
 }
 
+async function hydrateRuntimeFromPostgres(): Promise<void> {
+  const cleanedSessions = await pgDeleteExpiredSessions();
+  const hospRes = await pgResolveActiveHospital();
+  if (hospRes.ok && hospRes.data) {
+    HOSPITAL.id = hospRes.data.id;
+    if (hospRes.data.name) HOSPITAL.name = hospRes.data.name;
+    if (hospRes.data.address) HOSPITAL.address = hospRes.data.address;
+    if (hospRes.data.contact) HOSPITAL.contact = hospRes.data.contact;
+  }
+  const [
+    deptRes,
+    staffRes,
+    patRes,
+    tokRes,
+    apptRes,
+    settingsRes,
+    rulesRes,
+    notifRes,
+    prefsRes,
+    pushRes,
+    remRes,
+    auditRes,
+    reassignRes,
+  ] = await Promise.all([
+    pgLoadDepartments(HOSPITAL.id),
+    pgLoadStaffUsers(HOSPITAL.id),
+    pgLoadPatients(),
+    pgLoadQueueTokens(HOSPITAL.id),
+    pgLoadAppointments(HOSPITAL.id),
+    pgLoadQueueSettings(HOSPITAL.id),
+    pgLoadPriorityRules(HOSPITAL.id),
+    pgLoadNotifications(),
+    pgLoadNotificationPreferences(),
+    pgLoadPushSubscriptions(),
+    pgLoadAppointmentReminders(),
+    pgLoadAuditLogs(),
+    pgLoadReassignments(),
+  ]);
+
+  if (deptRes.ok && deptRes.data && deptRes.data.length > 0) {
+    departments.splice(0, departments.length, ...deptRes.data);
+  }
+  if (staffRes.ok && staffRes.data && staffRes.data.length > 0) {
+    users.splice(0, users.length, ...staffRes.data);
+  }
+  if (patRes.ok && patRes.data) {
+    patients.splice(0, patients.length, ...patRes.data);
+  }
+  if (tokRes.ok && tokRes.data) {
+    tokens.splice(0, tokens.length, ...tokRes.data);
+  }
+  if (apptRes.ok && apptRes.data) {
+    appointments.splice(0, appointments.length, ...apptRes.data);
+  }
+  if (settingsRes.ok && settingsRes.data) {
+    const s = settingsRes.data;
+    if (typeof s.grace_period_seconds === 'number') queueSettings.grace_period_seconds = s.grace_period_seconds;
+    if (typeof s.default_extension_minutes === 'number') queueSettings.default_extension_minutes = s.default_extension_minutes;
+    if (typeof s.auto_no_show_enabled === 'boolean') queueSettings.auto_no_show_enabled = s.auto_no_show_enabled;
+    if (typeof s.auto_advance_enabled === 'boolean') queueSettings.auto_advance_enabled = s.auto_advance_enabled;
+    if (typeof s.hospital_name === 'string' && s.hospital_name) {
+      queueSettings.hospital_name = s.hospital_name;
+      HOSPITAL.name = s.hospital_name;
+    }
+    if (typeof s.hospital_address === 'string' && s.hospital_address) {
+      queueSettings.hospital_address = s.hospital_address;
+      HOSPITAL.address = s.hospital_address;
+    }
+    if (typeof s.hospital_contact === 'string' && s.hospital_contact) {
+      queueSettings.hospital_contact = s.hospital_contact;
+      HOSPITAL.contact = s.hospital_contact;
+    }
+    if (s.token_prefix_mode === 'Sequential' || s.token_prefix_mode === 'Department Code') {
+      queueSettings.token_prefix_mode = s.token_prefix_mode;
+    }
+    if (typeof s.allow_walk_in_self_service === 'boolean') {
+      queueSettings.allow_walk_in_self_service = s.allow_walk_in_self_service;
+    }
+  }
+  if (rulesRes.ok && rulesRes.data) {
+    const r = rulesRes.data;
+    if (r.weights && typeof r.weights === 'object') {
+      Object.assign(priorityRules.weights, r.weights);
+    }
+    if (typeof r.fairness_wait_threshold_mins === 'number') {
+      priorityRules.fairness_wait_threshold_mins = r.fairness_wait_threshold_mins;
+    }
+    if (r.fairness_boost_per_min !== undefined) {
+      const boost = Number(r.fairness_boost_per_min);
+      if (Number.isFinite(boost)) priorityRules.fairness_boost_per_min = boost;
+    }
+    if (typeof r.fairness_max_boost === 'number') {
+      priorityRules.fairness_max_boost = r.fairness_max_boost;
+    }
+  }
+  if (notifRes.ok && notifRes.data) {
+    notifications.splice(0, notifications.length, ...notifRes.data);
+  }
+  if (prefsRes.ok && prefsRes.data) {
+    notificationPreferences.clear();
+    for (const p of prefsRes.data) {
+      notificationPreferences.set(p.user_id, p);
+    }
+  }
+  const hydratedPush = pushRes.ok && pushRes.data ? hydratePushSubscriptions(pushRes.data) : 0;
+  if (remRes.ok && remRes.data) {
+    appointmentReminders.splice(0, appointmentReminders.length, ...remRes.data);
+  }
+  if (auditRes.ok && auditRes.data) {
+    auditLogs.splice(0, auditLogs.length, ...auditRes.data);
+  }
+  if (reassignRes.ok && reassignRes.data) {
+    queueReassignments.splice(0, queueReassignments.length, ...reassignRes.data);
+  }
+  console.log(
+    `[Database] Restored state from PostgreSQL (departments=${departments.length}, staff=${users.length}, patients=${patients.length}, tokens=${tokens.length}, appointments=${appointments.length}, notifications=${notifications.length}, prefs=${notificationPreferences.size}, pushSubs=${hydratedPush}, reminders=${appointmentReminders.length}, expiredSessionsCleaned=${cleanedSessions.data ?? 0}).`,
+  );
+}
+
+async function processDueAppointmentReminders(): Promise<number> {
+  const due = selectDueAppointmentReminders(appointments, appointmentReminders);
+  let sent = 0;
+  for (const item of due) {
+    const dept = departments.find((d) => d.id === item.appointment.department_id);
+    const notifResult = await createAndDispatchNotification({
+      recipientRole: 'Patient',
+      recipientId: item.appointment.patient_id,
+      departmentId: item.appointment.department_id,
+      tokenId: item.appointment.linked_token_id ?? null,
+      title: `Appointment Reminder (${dept?.name ?? 'OPD'})`,
+      body: `Reminder (${item.window}): appointment scheduled for ${new Date(item.appointment.scheduled_at).toLocaleString()}.`,
+      kind: 'appointment',
+      url: '/',
+    });
+    const nowIso = new Date().toISOString();
+    const reminder = {
+      id: nextId('rem'),
+      appointment_id: item.appointment.id,
+      reminder_window: item.window,
+      scheduled_for: item.appointment.scheduled_at,
+      delivery_status: notifResult.delivery_status,
+      channel:
+        notifResult.delivery_status === 'submitted_to_provider'
+          ? ('web_push' as const)
+          : ('in_app' as const),
+      error_message:
+        notifResult.delivery_status === 'submitted_to_provider'
+          ? null
+          : notifResult.error_message,
+      sent_at: nowIso,
+      created_at: nowIso,
+    };
+    appointmentReminders.unshift(reminder);
+    void pgPersistAppointmentReminder(reminder);
+    sent += 1;
+  }
+  return sent;
+}
+
 async function startServer() {
   const dbStatus = await initDatabase();
   console.log(`[Database] ${dbStatus.message}`);
@@ -3589,6 +3811,10 @@ async function startServer() {
       '[Database] Refusing to start in production without an active PostgreSQL connection.',
     );
     process.exit(1);
+  }
+
+  if (dbStatus.mode === 'postgres') {
+    await hydrateRuntimeFromPostgres();
   }
 
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve('dist/index.html'));
@@ -3694,6 +3920,14 @@ async function startServer() {
   }, 5_000);
   demoArrivalTimer.unref?.();
 
+  // Periodic duplicate-safe appointment reminder sweep (24h / 2h / 30m windows)
+  const reminderTimer = setInterval(() => {
+    void processDueAppointmentReminders().catch((err) => {
+      console.warn('[Reminders] Sweep failed:', err instanceof Error ? err.message : String(err));
+    });
+  }, 60_000);
+  reminderTimer.unref?.();
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`API Line Breaker server running on http://0.0.0.0:${PORT}`);
   });
@@ -3701,7 +3935,10 @@ async function startServer() {
   const cleanupTimers = () => {
     clearInterval(graceSweepTimer);
     clearInterval(demoArrivalTimer);
-    server.close();
+    clearInterval(reminderTimer);
+    void closeDatabase().finally(() => {
+      server.close();
+    });
   };
   process.once('SIGTERM', cleanupTimers);
   process.once('SIGINT', cleanupTimers);
