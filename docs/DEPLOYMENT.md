@@ -5,7 +5,7 @@
 API Line Breaker uses two components in production:
 
 1. **Frontend SPA (Vercel)**: Static Vite build (`dist/`) served with `vercel.json` SPA rewrites so direct visits and refreshes on `/track/<ref>`, `/find-place`, `/register`, `/emergency`, `/login`, `/patient`, `/reception`, `/doctor`, and `/admin` load `index.html`.
-2. **Persistent Backend (`server.ts`)**: Express 5 Node.js server providing authentication (`HttpOnly` cookies), role-based access control, queue operations, Server-Sent Events (`/api/v1/realtime`), background grace-period sweeps, rate limiters, and PostgreSQL integration.
+2. **Persistent Backend (`server.ts`)**: Express 5 Node.js server providing authentication (`HttpOnly` cookies), role-based access control, queue operations, Server-Sent Events (`/api/v1/events/queue`), background grace-period sweeps, rate limiters, and PostgreSQL integration.
 
 Because `server.ts` maintains long-lived SSE streams, background timers, in-memory sessions/rate limiters, and a queue mutex, host it on a **persistent Node.js host** (e.g., Render, Railway, Fly.io, or Cloud Run) rather than stateless Vercel serverless functions.
 
@@ -17,9 +17,9 @@ Configure these on the **backend host** (copy names from `.env.example`; never c
 
 | Variable | Required in Production | Description |
 |---|---|---|
-| `NODE_ENV` | Yes | Set to `production`. Automatically disables `/api/v1/public/demo-accounts` and `/api/v1/public/demo-slips`. |
+| `NODE_ENV` | Yes | Set to `production`. Automatically disables demo-account discovery endpoints and blocks `is_demo` staff accounts at `/api/v1/auth/login`. |
 | `PORT` | Optional | Listening port (defaults to `3000` or host-assigned port). |
-| `DATABASE_URL` | Yes for persistence | Managed PostgreSQL / Supabase connection string. If unset or unreachable, the server logs a warning and falls back to in-memory Demo Mode. |
+| `DATABASE_URL` | Required in production | Managed PostgreSQL / Supabase connection string. Production fails closed (`process.exit(1)` / `503 DATABASE_UNAVAILABLE`) if unset or unreachable — it never falls back to in-memory Demo Mode. |
 | `DATABASE_SSL` | Conditional | Set `true` for TLS-enabled managed PostgreSQL instances (set `false` only for private non-TLS networks). |
 | `ALLOWED_ORIGINS` | Recommended | Comma-separated allowlist for cross-origin browser requests (e.g., `https://api-line-breaker.vercel.app`). |
 | `APP_URL` | Recommended | Public canonical URL of the deployed app (e.g., `https://api-line-breaker.vercel.app`). |
@@ -42,6 +42,8 @@ Provision a managed PostgreSQL / Supabase database and apply **all five** migrat
 3. `supabase/migrations/003_complete_operations.sql`
 4. `supabase/migrations/004_smart_queue_and_notifications.sql`
 5. `supabase/migrations/005_appointments_noshow_and_constraints.sql`
+
+> **Supabase vs. plain PostgreSQL:** Migrations `001`, `002`, and `004` reference Supabase's `auth.users(id)` and `auth.uid()`. Use Supabase PostgreSQL directly, or apply an explicit compatibility layer if hosting on standalone PostgreSQL. Also note `package.json` uses Bun (`bun install --frozen-lockfile`, `bun run build`, `bun run start`).
 
 ## Production Deployment Steps
 
@@ -110,7 +112,7 @@ Provision a managed PostgreSQL / Supabase database and apply **all five** migrat
 Automated Node tests verify manifest structure, SW cache/exclusion logic, and UI wiring, but full browser PWA verification requires HTTPS (or `http://localhost`):
 1. **Manifest & Installability (Chrome/Edge DevTools)**: Open **Application → Manifest**. Verify zero errors, single canonical `/manifest.webmanifest`, valid icons (`192x192`, `512x512`), and test installing via the footer/sidebar **Install App** button. Confirm the prompt hides after installation and respects dismissal cooldown.
 2. **Offline Fallback**: Open **Application → Service Workers**, confirm `sw.js` is activated, switch **Network → Offline**, reload `/`, and verify `/offline.html` renders with clear offline wording, no stale queue data, retry button, indoor map caveat, and 112/108 notice. Also toggle offline while inside the SPA to verify the in-app offline banner and recovery toast on reconnect.
-3. **Cache Security Check**: Visit `/api/v1/health`, `/track/<ref>`, `/login`, and `/patient`, then inspect **Application → Cache Storage → `alb-static-shell-v2.0.0`**. Confirm **no** `/api/*` responses, **no** `?track=` URLs, and **no** private route HTML appear in the cache.
+3. **Cache Security Check**: Visit `/api/v1/health`, `/track/<ref>`, `/login`, and `/patient`, then inspect **Application → Cache Storage → `alb-static-shell-v2.1.0`**. Confirm **no** `/api/*` responses, **no** `?track=` URLs, and **no** private route HTML appear in the cache.
 4. **Service Worker Update Flow**: Bump `SW_VERSION` in `public/sw.js`, reload the app, verify the polite **Update & Reload** banner appears instead of a forced reload, click it, and confirm the old cache is removed and the new worker activates.
 5. **iOS Safari**: Open the deployed HTTPS URL in Safari on iOS, tap **Install App** in the footer, verify the Add to Home Screen instructions modal appears, and confirm launching from the home screen opens in standalone mode without Safari chrome.
 6. **Lighthouse PWA / Accessibility**: Run Lighthouse in Chrome DevTools or via `.github/workflows/lighthouse.yml` in a Chromium-enabled environment against a running production build.

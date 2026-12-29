@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { initDatabase } from '../server/db.ts';
 import {
+  isUuid,
   pgCreateSession,
   pgDeleteSession,
   pgGetAdminOverviewCounts,
@@ -12,9 +13,13 @@ import {
   pgLoadQueueSettings,
   pgLookupPublicTokenStatus,
   pgLookupTokenByTrackingHash,
+  pgPersistDepartment,
+  pgPersistPatient,
   pgPersistQueueSettings,
+  pgPersistQueueTokenInsert,
   type QueryablePool,
 } from '../server/pgRepository.ts';
+import { nextEntityId, normalizeTokenPrefixMode } from '../server/store.ts';
 
 test('initDatabase fails closed in production when DATABASE_URL is missing', async () => {
   const res = await initDatabase({ nodeEnv: 'production', connectionString: '' });
@@ -234,4 +239,108 @@ test('queue settings and admin overview handle database failures explicitly', as
 
   const counts = await pgGetAdminOverviewCounts(failingPool);
   assert.equal(counts.ok, false);
+});
+
+test('nextEntityId emits UUIDs in PostgreSQL mode and prefixed IDs in demo mode', () => {
+  const pgId = nextEntityId('pat', true);
+  assert.equal(isUuid(pgId), true);
+  const demoId = nextEntityId('pat', false);
+  assert.equal(isUuid(demoId), false);
+  assert.match(demoId, /^pat-\d+$/);
+});
+
+test('normalizeTokenPrefixMode reconciles legacy and canonical values', () => {
+  assert.equal(normalizeTokenPrefixMode('department-code'), 'Department Code');
+  assert.equal(normalizeTokenPrefixMode('Department Code'), 'Department Code');
+  assert.equal(normalizeTokenPrefixMode('sequential'), 'Sequential');
+  assert.equal(normalizeTokenPrefixMode('Sequential'), 'Sequential');
+  assert.equal(normalizeTokenPrefixMode('opd-date'), 'Department Code');
+  assert.equal(normalizeTokenPrefixMode(null), 'Department Code');
+});
+
+test('pgPersistPatient, pgPersistDepartment, pgPersistQueueTokenInsert preserve explicit UUIDs and normalize settings', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const mockPool: QueryablePool = {
+    query: async (sql, values) => {
+      calls.push({ sql: sql.replace(/\s+/g, ' ').trim(), values });
+      return { rows: [], rowCount: 1 };
+    },
+    connect: async () => {
+      throw new Error('unused');
+    },
+  };
+
+  const hospId = '00000000-0000-0000-0000-000000000001';
+  const deptId = '00000000-0000-0000-0000-000000000002';
+  const patId = '00000000-0000-0000-0000-000000000003';
+  const tokId = '00000000-0000-0000-0000-000000000004';
+
+  await pgPersistPatient(
+    {
+      id: patId,
+      patient_reference: 'PT-9999',
+      full_name: 'Synthetic QA Patient',
+      age: 31,
+      phone: '5550001122',
+      created_at: new Date().toISOString(),
+    },
+    mockPool,
+  );
+  await pgPersistDepartment(
+    {
+      id: deptId,
+      hospital_id: hospId,
+      name: 'QA Dept',
+      code: 'QA',
+      floor_room: 'Floor 1',
+      location_code: 'REC-01',
+      description: 'Synthetic test dept',
+      avg_consultation_mins: 8,
+      is_active: true,
+      last_token_seq: 0,
+    },
+    mockPool,
+  );
+  await pgPersistQueueTokenInsert(
+    {
+      id: tokId,
+      hospital_id: hospId,
+      department_id: deptId,
+      doctor_id: null,
+      patient_id: patId,
+      token_number: 'QA-001',
+      tracking_token_hash: 'd'.repeat(64),
+      queue_status: 'Waiting',
+      priority: 'Standard',
+      issued_at: new Date().toISOString(),
+      called_at: null,
+      grace_expires_at: null,
+      extension_minutes: 0,
+      extension_reason: null,
+      extended_by_name: null,
+      consultation_started_at: null,
+      completed_at: null,
+      registration_source: 'Self-Service',
+    },
+    mockPool,
+  );
+  await pgPersistQueueSettings(
+    hospId,
+    {
+      grace_period_seconds: 300,
+      default_extension_minutes: 5,
+      auto_no_show_enabled: true,
+      auto_advance_enabled: true,
+      token_prefix_mode: 'department-code',
+    },
+    mockPool,
+  );
+
+  assert.match(calls[0].sql, /INSERT INTO patients \(id,/);
+  assert.equal(calls[0].values?.[0], patId);
+  assert.match(calls[1].sql, /INSERT INTO departments \( id,|INSERT INTO departments \(id,/);
+  assert.ok(calls[1].values?.includes(deptId));
+  assert.match(calls[2].sql, /INSERT INTO queue_tokens \( id,|INSERT INTO queue_tokens \(id,/);
+  assert.ok(calls[2].values?.includes(tokId));
+  assert.ok(calls[3].values?.includes('Department Code'));
 });

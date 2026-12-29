@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { generateTrackingCredential, hashPassword } from './security.ts';
 
 export type UserRole = 'Patient' | 'Receptionist' | 'Doctor' | 'Admin';
@@ -1062,6 +1063,27 @@ let idCounter = 700;
 export function nextId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${idCounter}`;
+}
+
+/**
+ * Consistent entity ID generator: emits UUIDs when backed by PostgreSQL
+ * (preserving foreign-key integrity across patients, tokens, departments,
+ * appointments, and staff) and readable prefixed IDs in local demo-memory mode.
+ */
+export function nextEntityId(prefix: string, useUuid: boolean): string {
+  return useUuid ? crypto.randomUUID() : nextId(prefix);
+}
+
+export type CanonicalTokenPrefixMode = 'Department Code' | 'Sequential';
+
+/**
+ * Normalizes legacy DB/env token_prefix_mode values (e.g. 'department-code')
+ * to the canonical API values ('Department Code' | 'Sequential').
+ */
+export function normalizeTokenPrefixMode(raw: unknown): CanonicalTokenPrefixMode {
+  const val = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (val === 'sequential') return 'Sequential';
+  return 'Department Code';
 }
 
 let patientRefCounter = 2070;

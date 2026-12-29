@@ -370,7 +370,9 @@ export async function pgPersistQueueSettings(
         settings.hospital_name ?? null,
         settings.hospital_address ?? null,
         settings.hospital_contact ?? null,
-        settings.token_prefix_mode ?? 'department-code',
+        settings.token_prefix_mode?.trim().toLowerCase() === 'sequential'
+          ? 'Sequential'
+          : 'Department Code',
         settings.allow_walk_in_self_service ?? true,
       ],
     );
@@ -505,6 +507,28 @@ export async function pgPersistPatient(
   const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
+    if (isUuid(patient.id)) {
+      await pool.query(
+        `INSERT INTO patients (id, patient_reference, full_name, age, phone, visit_reason, is_demo, created_at)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (patient_reference) DO UPDATE
+         SET full_name = EXCLUDED.full_name,
+             age = EXCLUDED.age,
+             phone = EXCLUDED.phone,
+             visit_reason = EXCLUDED.visit_reason`,
+        [
+          patient.id,
+          patient.patient_reference,
+          patient.full_name,
+          patient.age,
+          patient.phone,
+          patient.visit_reason ?? null,
+          Boolean(patient.is_demo),
+          patient.created_at,
+        ],
+      );
+      return true;
+    }
     await pool.query(
       `INSERT INTO patients (patient_reference, full_name, age, phone, visit_reason, is_demo, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -618,16 +642,17 @@ export async function pgPersistQueueTokenInsert(
     const resolvedCategory =
       token.priority === 'Emergency' ? 'Emergency' : (token.priority_category ?? 'Standard');
     const doctorId = token.doctor_id && isUuid(token.doctor_id) ? token.doctor_id : null;
+    const hasTokenUuid = isUuid(token.id);
     await pool.query(
       `INSERT INTO queue_tokens (
-         hospital_id, department_id, doctor_id, patient_id, service_date,
+         ${hasTokenUuid ? 'id, ' : ''}hospital_id, department_id, doctor_id, patient_id, service_date,
          token_number, tracking_token_hash, queue_status, priority, priority_category,
          priority_weight, priority_note, status_reason, issued_at, called_at,
          grace_expires_at, extension_minutes, extension_reason, consultation_started_at,
          completed_at, registration_source, is_demo
        )
        VALUES (
-         $1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date,
+         ${hasTokenUuid ? '$22::uuid, ' : ''}$1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date,
          $5, $6, $7, $8, $9,
          $10, $11, $12, $13, $14,
          $15, $16, $17, $18,
@@ -671,6 +696,7 @@ export async function pgPersistQueueTokenInsert(
         token.completed_at,
         token.registration_source,
         Boolean(token.is_demo),
+        ...(hasTokenUuid ? [token.id] : []),
       ],
     );
     return true;
@@ -688,12 +714,13 @@ export async function pgPersistDepartment(
   if (!pool) return false;
   try {
     if (isUuid(dept.hospital_id)) {
+      const hasDeptUuid = isUuid(dept.id);
       await pool.query(
         `INSERT INTO departments (
-           hospital_id, name, code, floor_room, location_code, description,
+           ${hasDeptUuid ? 'id, ' : ''}hospital_id, name, code, floor_room, location_code, description,
            avg_consultation_mins, is_active, is_demo
          )
-         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES (${hasDeptUuid ? '$10::uuid, ' : ''}$1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (hospital_id, code) DO UPDATE
          SET name = EXCLUDED.name,
              floor_room = EXCLUDED.floor_room,
@@ -711,6 +738,7 @@ export async function pgPersistDepartment(
           dept.avg_consultation_mins,
           dept.is_active,
           Boolean(dept.is_demo),
+          ...(hasDeptUuid ? [dept.id] : []),
         ],
       );
       return true;

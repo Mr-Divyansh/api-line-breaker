@@ -60,7 +60,9 @@ import {
   hospitalFloors,
   hospitalLocations,
   navigationEdges,
+  nextEntityId,
   nextId,
+  normalizeTokenPrefixMode,
   patients,
   queueMessages,
   queueSettings,
@@ -636,7 +638,7 @@ function issueTokenInternal(params: {
       : (params.priorityCategory ?? 'Standard');
 
   const newToken: StoredToken = {
-    id: nextId('tok'),
+    id: nextEntityId('tok', getDatabaseStatus().mode === 'postgres'),
     hospital_id: HOSPITAL.id,
     department_id: params.dept.id,
     doctor_id: params.doctorId,
@@ -1081,7 +1083,7 @@ app.post('/api/v1/public/register-token', async (req, res) => {
     );
   }
 
-  const result = await queueMutex.run(() => {
+  const result = await queueMutex.run(async () => {
     applyGraceSweepSync();
     if (!queueSettings.allow_walk_in_self_service) {
       return {
@@ -1116,7 +1118,7 @@ app.post('/api/v1/public/register-token', async (req, res) => {
 
     // Never leak or match an existing patient record on unauthenticated registration.
     const patientRecord = {
-      id: nextId('pat'),
+      id: nextEntityId('pat', getDatabaseStatus().mode === 'postgres'),
       patient_reference: getNextPatientReference(),
       full_name: parsed.data.full_name,
       age: parsed.data.age,
@@ -1137,11 +1139,19 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       isDemo: false,
     });
     recentPublicSubmissions.set(dedupeKey, nowMs);
-    void pgPersistPatient(patientRecord);
-    void pgPersistQueueTokenInsert({
-      ...token,
-      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
-    });
+    if (getDatabaseStatus().mode === 'postgres') {
+      await pgPersistPatient(patientRecord);
+      await pgPersistQueueTokenInsert({
+        ...token,
+        priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+      });
+    } else {
+      void pgPersistPatient(patientRecord);
+      void pgPersistQueueTokenInsert({
+        ...token,
+        priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+      });
+    }
     broadcastQueueEvent({
       type: 'token:created',
       department_id: dept.id,
@@ -1323,7 +1333,7 @@ app.post('/api/v1/patients', requireRoles('Receptionist', 'Doctor', 'Admin'), (r
     return res.status(200).json({ success: true, data: existing, reused: true });
   }
   const record = {
-    id: nextId('pat'),
+    id: nextEntityId('pat', getDatabaseStatus().mode === 'postgres'),
     patient_reference: getNextPatientReference(),
     full_name: parsed.data.full_name,
     age: parsed.data.age,
@@ -2556,7 +2566,7 @@ app.post('/api/v1/admin/departments', requireRoles('Admin'), (req: AuthedRequest
     return apiError(res, 409, 'CODE_EXISTS', `Department code "${parsed.data.code}" is already in use.`);
   }
   const dept: StoredDepartment = {
-    id: nextId('dept'),
+    id: nextEntityId('dept', getDatabaseStatus().mode === 'postgres'),
     hospital_id: HOSPITAL.id,
     name: parsed.data.name,
     code: parsed.data.code,
@@ -2677,7 +2687,7 @@ app.post('/api/v1/appointments', requireRoles('Receptionist', 'Doctor', 'Admin')
   let patientId = parsed.data.patient_id ?? '';
   if (!patientId || !patients.some((p) => p.id === patientId)) {
     const newPat = {
-      id: nextId('pat'),
+      id: nextEntityId('pat', getDatabaseStatus().mode === 'postgres'),
       patient_reference: getNextPatientReference(),
       full_name: parsed.data.patient_name,
       age: parsed.data.age ?? 32,
@@ -3733,8 +3743,8 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
       queueSettings.hospital_contact = s.hospital_contact;
       HOSPITAL.contact = s.hospital_contact;
     }
-    if (s.token_prefix_mode === 'Sequential' || s.token_prefix_mode === 'Department Code') {
-      queueSettings.token_prefix_mode = s.token_prefix_mode;
+    if (s.token_prefix_mode !== undefined && s.token_prefix_mode !== null) {
+      queueSettings.token_prefix_mode = normalizeTokenPrefixMode(s.token_prefix_mode);
     }
     if (typeof s.allow_walk_in_self_service === 'boolean') {
       queueSettings.allow_walk_in_self_service = s.allow_walk_in_self_service;
