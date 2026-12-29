@@ -1,4 +1,4 @@
-# API Line Breaker
+ÿþ# API Line Breaker
 
 ### Break the Queue. Not the Patient's Time.
 
@@ -170,13 +170,13 @@ These safeguards do **not** make this hackathon prototype ready for real hospita
 |---|---|
 | [PRD.md](PRD.md) | Product scope and feature status. |
 | [SECURITY.md](SECURITY.md) | Security policy and deployment requirements. |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution workflow and guidelines. |
-| [CHANGELOG.md](CHANGELOG.md) | Project changes and release history. |
+| [CONTRIBUTING.md](CONTRIBUTING.md| Contribution workflow and guidelines. |
+| [CHANGELOG.md](CHANGELOG.md| Project changes and release history. |
 | [System Architecture](docs/SYSTEM_ARCHITECTURE.md) | Runtime architecture and storage behavior. |
-| [Database Schema](docs/DATABASE_SCHEMA.md) | Database structure and migration guide. |
-| [API Documentation](docs/API_DOCUMENTATION.md) | REST API contracts. |
-| [User Flows](docs/USER_FLOWS.md) | Patient and staff journeys. |
-| [Testing Guide](docs/TESTING.md) | Automated and manual verification. |
+| [Database Schema](docs/DATABASE_SCHEMA.md| Database structure and migration guide. |
+| [API Documentation](docs/API_DOCUMENTATION.md| REST API contracts. |
+| [User Flows](docs/USER_FLOWS.md| Patient and staff journeys. |
+| [Testing Guide](docs/TESTING.md| Automated and manual verification. |
 | [Deployment Guide](docs/DEPLOYMENT.md) | Deployment configuration and checklist. |
 | [UI Design Guidelines](docs/UI_DESIGN_GUIDELINES.md) | Visual system and accessibility guidance. |
 
