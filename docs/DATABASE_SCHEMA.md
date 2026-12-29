@@ -39,3 +39,11 @@ On startup in PostgreSQL mode, `hydrateRuntimeFromPostgres()` restores:
 
 - **Development (`NODE_ENV !== 'production'`):** When `DATABASE_URL` is unset or unreachable, the server logs a warning and runs in clearly labelled `demo-memory` mode (data resets on server restart).
 - **Production (`NODE_ENV === 'production'`):** `DATABASE_URL` is **mandatory**. The server fails closed (`process.exit(1)` on startup and `HTTP 503 DATABASE_UNAVAILABLE` on API requests) and **never** falls back to in-memory Demo Mode. Seeded `is_demo` staff accounts are also rejected by `POST /api/v1/auth/login` in production or PostgreSQL-backed runtimes.
+
+## Migration 006 — Patient–Doctor Live Chat & Strict Isolation
+
+`supabase/migrations/006_patient_doctor_live_chat.sql` is idempotent and non-destructive:
+- **`patients`**: adds `user_id text` (partial unique index) and `email text` (lower partial unique index) to link authenticated patient accounts.
+- **`queue_tokens`**: adds `patient_user_id text` and `initial_message text` plus indexes on `(doctor_id, queue_status, issued_at desc)` and `(patient_user_id, issued_at desc)`.
+- **`queue_messages`**: adds `sender_id text`, `client_message_id text` (partial unique index on `(token_id, client_message_id)` for duplicate-safe retries), ascending timeline index `(token_id, created_at asc)`, and body-length check constraint.
+- **RLS policies**: patients can only access their own records/tickets/messages; doctors can access tickets/messages explicitly assigned to them or unassigned tickets in their own department; Admin/Receptionist retain operational scope.

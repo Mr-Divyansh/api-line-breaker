@@ -71,6 +71,8 @@ export interface StoredDepartment {
 export interface StoredPatient {
   id: string;
   patient_reference: string;
+  user_id?: string | null;
+  email?: string | null;
   full_name: string;
   age: number;
   phone: string;
@@ -85,6 +87,8 @@ export interface StoredToken {
   department_id: string;
   doctor_id: string | null;
   patient_id: string;
+  patient_user_id?: string | null;
+  initial_message?: string | null;
   token_number: string;
   tracking_token_hash: string;
   queue_status: TokenStatus;
@@ -133,6 +137,8 @@ export interface StoredHistoryEntry {
 export interface StoredMessage {
   id: string;
   token_id: string;
+  sender_id?: string | null;
+  client_message_id?: string | null;
   sender_role: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
   sender_name: string;
   body: string;

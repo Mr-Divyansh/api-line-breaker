@@ -186,10 +186,12 @@ test('Upsert persistence helpers insert/update staff users, departments, tokens,
 
   assert.match(queries[0].text, /INSERT INTO staff_profiles/i);
   assert.match(queries[0].text, /ON CONFLICT \(email\) DO UPDATE/i);
-  assert.match(queries[1].text, /INSERT INTO departments/i);
-  assert.match(queries[2].text, /INSERT INTO queue_tokens/i);
-  assert.match(queries[3].text, /INSERT INTO appointments/i);
-  assert.equal(queries[3].values[6], 'No Show');
+  assert.match(queries[1].text, /INSERT INTO doctors/i);
+  assert.match(queries[1].text, /ON CONFLICT \(staff_profile_id\) DO UPDATE/i);
+  assert.match(queries[2].text, /INSERT INTO departments/i);
+  assert.match(queries[3].text, /INSERT INTO queue_tokens/i);
+  assert.match(queries[4].text, /INSERT INTO appointments/i);
+  assert.equal(queries[4].values[6], 'No Show');
 });
 
 test('Simulated database restart hydrates hospital, staff credentials, records, notifications, preferences, push subscriptions, and reminders', async () => {

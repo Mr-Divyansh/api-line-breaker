@@ -96,7 +96,7 @@ export async function handleDemoApiRequest(
       const current = engine.getSnapshot();
       const pointer = readDemoSessionPointer();
       const activeAcc = pointer ? current.accounts.find((a) => a.id === pointer.accountId) : null;
-      return engine.registerToken({
+      const registered = engine.registerToken({
         full_name: String(body.full_name ?? ''),
         age: Number(body.age ?? 30),
         phone: String(body.phone ?? ''),
@@ -108,6 +108,11 @@ export async function handleDemoApiRequest(
         registration_source: 'Self-Service',
         account_id: activeAcc?.role === 'Patient' ? activeAcc.id : null,
       });
+      const initialMsg = typeof body.initial_message === 'string' ? body.initial_message.trim() : '';
+      if (initialMsg) {
+        engine.postPatientMessageByTracking(registered.tracking_token, initialMsg);
+      }
+      return registered;
     });
     return {
       handled: true,

@@ -96,6 +96,8 @@ import {
   pgLoadPatients,
   pgLoadPriorityRules,
   pgLoadPushSubscriptions,
+  pgLoadQueueEvents,
+  pgLoadQueueMessages,
   pgLoadQueueSettings,
   pgLoadQueueTokens,
   pgLoadReassignments,
@@ -111,6 +113,8 @@ import {
   pgPersistPatient,
   pgPersistPriorityRules,
   pgPersistPushSubscription,
+  pgPersistQueueEvent,
+  pgPersistQueueMessage,
   pgPersistQueueSettings,
   pgPersistQueueTokenInsert,
   pgPersistStaffAvailability,
@@ -119,6 +123,10 @@ import {
   pgReassignTokenTransactional,
   pgResolveActiveHospital,
 } from './server/pgRepository.ts';
+import {
+  getSupabaseAuthPublicConfig,
+  verifySupabaseAccessToken,
+} from './server/supabaseAuth.ts';
 import { selectDueAppointmentReminders } from './server/reminderScheduler.ts';
 import {
   appointmentReminders,
@@ -566,13 +574,40 @@ function formatToken(token: StoredToken, includeStaffPatientDetails: boolean, in
     avg_consultation_mins: avgConsultMins,
     queue_updated_at: evaluatedAtIso,
     ...(includeStaffPatientDetails
-      ? {
-          message_count: queueMessages.filter((m) => m.token_id === token.id).length,
-          unread_for_doctor_count: queueMessages.filter(
-            (m) => m.token_id === token.id && m.sender_role === 'Patient' && !m.read_by_doctor,
-          ).length,
-        }
-      : {}),
+      ? (() => {
+          const tMsgs = queueMessages
+            .filter((m) => m.token_id === token.id)
+            .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+          const latest = tMsgs[tMsgs.length - 1] ?? null;
+          return {
+            initial_message: token.initial_message ?? null,
+            message_count: tMsgs.length,
+            unread_for_doctor_count: tMsgs.filter(
+              (m) => m.sender_role === 'Patient' && !m.read_by_doctor,
+            ).length,
+            latest_message_sender_role: latest?.sender_role ?? null,
+            latest_message_preview: latest ? latest.body.slice(0, 140) : null,
+            latest_message_at: latest?.created_at ?? null,
+          };
+        })()
+      : includePrivateTrackingMeta
+        ? (() => {
+            const tMsgs = queueMessages
+              .filter((m) => m.token_id === token.id)
+              .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+            const latest = tMsgs[tMsgs.length - 1] ?? null;
+            return {
+              initial_message: token.initial_message ?? null,
+              message_count: tMsgs.length,
+              unread_for_patient_count: tMsgs.filter(
+                (m) => m.sender_role !== 'Patient' && !m.read_by_patient,
+              ).length,
+              latest_message_sender_role: latest?.sender_role ?? null,
+              latest_message_preview: latest ? latest.body.slice(0, 140) : null,
+              latest_message_at: latest?.created_at ?? null,
+            };
+          })()
+        : {}),
     is_demo_data: token.is_demo,
     is_demo: token.is_demo,
     registration_source: token.registration_source,
@@ -584,6 +619,135 @@ function formatMessage(msg: (typeof queueMessages)[number]) {
     ...msg,
     delivery_status: 'saved_in_app' as const,
   };
+}
+
+/**
+ * Enforces strict doctor-assignment authorization on ticket conversations:
+ * - Admin & Receptionist may access hospital tickets.
+ * - Doctors may access unassigned tickets in their own department, or tickets explicitly
+ *   assigned to them. Another doctor's explicitly assigned ticket returns false (403).
+ */
+function canDoctorAccessToken(user: StoredUser, token: StoredToken): boolean {
+  if (user.role === 'Admin' || user.role === 'Receptionist') return true;
+  if (user.role !== 'Doctor') return false;
+  if (user.department_id !== token.department_id) return false;
+  if (token.doctor_id && token.doctor_id !== user.id) return false;
+  return true;
+}
+
+/**
+ * Enforces strict patient ownership using server-side authenticated user ID only.
+ */
+function isPatientOwnerOfToken(user: StoredUser, token: StoredToken): boolean {
+  if (user.role !== 'Patient') return false;
+  if (token.patient_user_id && token.patient_user_id === user.id) return true;
+  const patient = patients.find((p) => p.id === token.patient_id);
+  return Boolean(patient?.user_id && patient.user_id === user.id);
+}
+
+async function issueUserSessionCookie(req: Request, res: Response, user: StoredUser): Promise<boolean> {
+  const sessionToken = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + SESSION_TTL_MS;
+  if (getDatabaseStatus().mode === 'postgres') {
+    const saved = await pgCreateSession(sessionToken, user.id, expiresAt);
+    if (!saved.ok) return false;
+  }
+  sessions.set(sessionToken, {
+    token: sessionToken,
+    user_id: user.id,
+    created_at: new Date().toISOString(),
+    expires_at: expiresAt,
+  });
+  setSessionCookie(req, res, sessionToken, SESSION_TTL_MS);
+  return true;
+}
+
+async function appendTokenMessage(params: {
+  token: StoredToken;
+  senderId?: string | null;
+  clientMessageId?: string | null;
+  senderRole: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
+  senderName: string;
+  body: string;
+  simulated?: boolean;
+}): Promise<{
+  ok: true;
+  message: (typeof queueMessages)[number];
+  deduplicated: boolean;
+} | { ok: false; error: string }> {
+  const clientMsgId = params.clientMessageId?.trim() || null;
+  if (clientMsgId) {
+    const existing = queueMessages.find(
+      (m) => m.token_id === params.token.id && m.client_message_id === clientMsgId,
+    );
+    if (existing) {
+      return { ok: true, message: existing, deduplicated: true };
+    }
+  }
+
+  const isPg = getDatabaseStatus().mode === 'postgres';
+  const msg: (typeof queueMessages)[number] = {
+    id: nextEntityId('msg', isPg),
+    token_id: params.token.id,
+    sender_id: params.senderId ?? null,
+    client_message_id: clientMsgId,
+    sender_role: params.senderRole,
+    sender_name: params.senderName,
+    body: params.body,
+    simulated: params.simulated ?? !isPg,
+    read_by_doctor: params.senderRole !== 'Patient',
+    read_by_patient: params.senderRole === 'Patient',
+    read_at: null,
+    created_at: new Date().toISOString(),
+  };
+
+  if (isPg) {
+    const saved = await pgPersistQueueMessage({
+      id: msg.id,
+      tokenId: msg.token_id,
+      senderId: msg.sender_id,
+      clientMessageId: msg.client_message_id,
+      senderRole: msg.sender_role,
+      senderName: msg.sender_name,
+      body: msg.body,
+      simulated: msg.simulated,
+      readByDoctor: msg.read_by_doctor,
+      readByPatient: msg.read_by_patient,
+      createdAt: msg.created_at,
+    });
+    if (!saved.ok) {
+      return { ok: false, error: saved.error || 'Failed to save message to database.' };
+    }
+    if (saved.data?.deduplicated && clientMsgId) {
+      const match = queueMessages.find(
+        (m) => m.token_id === params.token.id && m.client_message_id === clientMsgId,
+      );
+      if (match) return { ok: true, message: match, deduplicated: true };
+    }
+    if (saved.data?.id) msg.id = saved.data.id;
+  }
+
+  queueMessages.push(msg);
+  return { ok: true, message: msg, deduplicated: false };
+}
+
+function notifyDoctorsForTokenMessage(token: StoredToken, title: string, body: string): void {
+  const recipients = token.doctor_id
+    ? users.filter((u) => u.id === token.doctor_id && u.is_active)
+    : users.filter((u) => u.role === 'Doctor' && u.department_id === token.department_id && u.is_active);
+  for (const doc of recipients) {
+    void createAndDispatchNotification({
+      recipientRole: 'Doctor',
+      recipientId: doc.id,
+      departmentId: token.department_id,
+      tokenId: token.id,
+      tokenNumber: token.token_number,
+      title,
+      body,
+      kind: 'message',
+      url: '/',
+    });
+  }
 }
 
 function findTokenByTrackingCredential(raw: string): StoredToken | null {
@@ -620,6 +784,8 @@ function computeAvgConsultMins(list: StoredToken[]): number {
 function issueTokenInternal(params: {
   dept: StoredDepartment;
   patientId: string;
+  patientUserId?: string | null;
+  initialMessage?: string | null;
   doctorId: string | null;
   priority: 'Standard' | 'Emergency';
   priorityCategory?: PriorityCategory;
@@ -643,6 +809,8 @@ function issueTokenInternal(params: {
     department_id: params.dept.id,
     doctor_id: params.doctorId,
     patient_id: params.patientId,
+    patient_user_id: params.patientUserId ?? null,
+    initial_message: params.initialMessage?.trim() || null,
     token_number: tokenNumber,
     tracking_token_hash: cred.hash,
     queue_status: 'Waiting',
@@ -661,20 +829,30 @@ function issueTokenInternal(params: {
     is_demo: Boolean(params.isDemo),
   };
   tokens.push(newToken);
+  const histNote =
+    params.priority === 'Emergency'
+      ? params.priorityNote
+        ? `Emergency priority assigned: ${params.priorityNote}`
+        : 'Emergency priority assigned'
+      : 'Token issued';
   statusHistory.push({
     id: nextId('hist'),
     token_id: newToken.id,
     previous_status: null,
     new_status: 'Waiting',
     changed_by_name: params.actorLabel,
-    note:
-      params.priority === 'Emergency'
-        ? params.priorityNote
-          ? `Emergency priority assigned: ${params.priorityNote}`
-          : 'Emergency priority assigned'
-        : 'Token issued',
+    note: histNote,
     changed_at: nowIso,
   });
+  if (getDatabaseStatus().mode === 'postgres' && isUuid(newToken.id)) {
+    void pgPersistQueueEvent({
+      tokenId: newToken.id,
+      previousStatus: null,
+      newStatus: 'Waiting',
+      changedByLabel: params.actorLabel,
+      note: histNote,
+    });
+  }
 
   return { token: newToken, trackingTokenRaw: cred.raw };
 }
@@ -1011,6 +1189,414 @@ app.get('/api/v1/public/demo-patients', (_req, res) => {
 });
 
 // =====================================================================
+// SUPABASE AUTH PUBLIC CONFIG & JWT EXCHANGE (Separate Gmail Accounts)
+// =====================================================================
+app.get('/api/v1/auth/supabase/config', (_req, res) => {
+  res.json({ success: true, data: getSupabaseAuthPublicConfig() });
+});
+
+const supabaseExchangeSchema = z.object({
+  access_token: z.string().trim().min(20).max(4096),
+});
+
+app.post('/api/v1/auth/supabase/exchange', async (req, res) => {
+  const ip = getClientIp(req);
+  const limit = loginLimiter.check(`supabase:${ip}`);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return apiError(res, 429, 'RATE_LIMITED', 'Too many sign-in attempts. Please wait a moment.');
+  }
+  const parsed = supabaseExchangeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'A valid sign-in token is required.');
+  }
+  const verified = await verifySupabaseAccessToken(parsed.data.access_token);
+  if (!verified.ok) {
+    const status = verified.code === 'SUPABASE_NOT_CONFIGURED' ? 503 : 401;
+    return apiError(res, status, verified.code, verified.error);
+  }
+
+  const { id: supaUserId, email, name } = verified.user;
+  // Never trust any role or user ID sent by the client body.
+  // Existing active Staff profile gets its server-stored role; everyone else is strictly a Patient.
+  let user = users.find((u) => u.email.toLowerCase() === email && u.is_active);
+  if (!user) {
+    const nowIso = new Date().toISOString();
+    const isPg = getDatabaseStatus().mode === 'postgres';
+    user = {
+      id: isPg && isUuid(supaUserId) ? supaUserId : nextEntityId('usr-pat', isPg),
+      name,
+      email,
+      password_salt: '',
+      password_hash: '',
+      role: 'Patient',
+      designation: 'Patient Account',
+      department_id: null,
+      is_active: true,
+      is_demo: false,
+      created_at: nowIso,
+    };
+    users.push(user);
+  }
+
+  if (user.role === 'Patient') {
+    let patient = patients.find((p) => p.user_id === user!.id);
+    if (!patient) {
+      const isPg = getDatabaseStatus().mode === 'postgres';
+      patient = {
+        id: nextEntityId('pat', isPg),
+        patient_reference: getNextPatientReference(),
+        user_id: user.id,
+        email: user.email,
+        full_name: user.name,
+        age: 30,
+        phone: '+0 000 000 0000',
+        created_at: new Date().toISOString(),
+        is_demo: false,
+      };
+      patients.unshift(patient);
+      if (isPg) await pgPersistPatient(patient);
+      else void pgPersistPatient(patient);
+    }
+  }
+
+  const ok = await issueUserSessionCookie(req, res, user);
+  if (!ok) {
+    return apiError(res, 503, 'SESSION_STORE_ERROR', 'Unable to persist session. Please try again.');
+  }
+  recordAudit(user, `Signed in via Supabase Auth (${verified.user.provider})`, 'Auth', user.id);
+  return res.json({
+    success: true,
+    data: {
+      user: sanitizeUser(user),
+      session_mode: 'cookie',
+    },
+  });
+});
+
+// =====================================================================
+// SERVER-SIDE PATIENT ACCOUNTS & PATIENT PORTAL (/api/v1/patient/*)
+// =====================================================================
+const patientRegisterAccountSchema = z.object({
+  full_name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(120),
+  password: z.string().min(8).max(128),
+  age: z.coerce.number().int().min(0).max(120).optional(),
+  phone: z.string().trim().min(7).max(24).optional(),
+});
+
+app.post('/api/v1/patient/register', async (req, res) => {
+  const ip = getClientIp(req);
+  const limit = registerLimiter.check(`patreg:${ip}`);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return apiError(res, 429, 'RATE_LIMITED', 'Too many registration attempts. Please wait a moment.');
+  }
+  const parsed = patientRegisterAccountSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(
+      res,
+      400,
+      'VALIDATION_ERROR',
+      'Please enter your name, a valid email address, and a password of at least 8 characters.',
+    );
+  }
+  const email = parsed.data.email.toLowerCase();
+  if (users.some((u) => u.email.toLowerCase() === email)) {
+    return apiError(res, 409, 'EMAIL_EXISTS', 'An account with this email already exists.');
+  }
+  const { salt, hash } = hashPassword(parsed.data.password);
+  const nowIso = new Date().toISOString();
+  const isPg = getDatabaseStatus().mode === 'postgres';
+  const newUser: StoredUser = {
+    id: nextEntityId('usr-pat', isPg),
+    name: parsed.data.full_name,
+    email,
+    password_salt: salt,
+    password_hash: hash,
+    role: 'Patient',
+    designation: 'Patient Account',
+    phone: parsed.data.phone ?? null,
+    department_id: null,
+    is_active: true,
+    is_demo: false,
+    created_at: nowIso,
+  };
+  users.push(newUser);
+
+  const newPatient = {
+    id: nextEntityId('pat', isPg),
+    patient_reference: getNextPatientReference(),
+    user_id: newUser.id,
+    email,
+    full_name: parsed.data.full_name,
+    age: parsed.data.age ?? 30,
+    phone: parsed.data.phone || '+0 000 000 0000',
+    created_at: nowIso,
+    is_demo: false,
+  };
+  patients.unshift(newPatient);
+  if (isPg) await pgPersistPatient(newPatient);
+  else void pgPersistPatient(newPatient);
+
+  const ok = await issueUserSessionCookie(req, res, newUser);
+  if (!ok) {
+    return apiError(res, 503, 'SESSION_STORE_ERROR', 'Unable to persist patient session. Please try again.');
+  }
+  recordAudit(newUser, 'Created patient account', 'Patient', newPatient.id);
+  return res.status(201).json({
+    success: true,
+    data: {
+      user: sanitizeUser(newUser),
+      patient: newPatient,
+      session_mode: 'cookie',
+    },
+  });
+});
+
+app.post('/api/v1/patient/login', async (req, res) => {
+  const ip = getClientIp(req);
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Please enter a valid email and password.');
+  }
+  const email = parsed.data.email.toLowerCase();
+  const limit = loginLimiter.check(`patlogin:${ip}:${email}`);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return apiError(res, 429, 'RATE_LIMITED', 'Too many sign-in attempts. Please wait before trying again.');
+  }
+  const user = users.find((u) => u.email.toLowerCase() === email && u.role === 'Patient');
+  if (!user || !user.is_active || !user.password_hash || !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)) {
+    return apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+  }
+  const ok = await issueUserSessionCookie(req, res, user);
+  if (!ok) {
+    return apiError(res, 503, 'SESSION_STORE_ERROR', 'Unable to persist patient session. Please try again.');
+  }
+  recordAudit(user, 'Signed in to patient portal', 'Auth', user.id);
+  return res.json({
+    success: true,
+    data: {
+      user: sanitizeUser(user),
+      session_mode: 'cookie',
+    },
+  });
+});
+
+app.post('/api/v1/patient/demo-login', async (req, res) => {
+  if (!isDemoStaffAccountAllowed(true, process.env.NODE_ENV, getDatabaseStatus().mode)) {
+    return apiError(res, 404, 'NOT_FOUND', 'Demo patient accounts are disabled in this environment.');
+  }
+  const reqId = typeof req.body?.patient_user_id === 'string' ? req.body.patient_user_id.trim() : '';
+  const reqEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const catalog = [
+    { id: 'usr-pat-06', name: 'Sunita Joshi', email: 'patient.sunita@hospital.demo', defaultToken: 'A-015' },
+    { id: 'usr-pat-07', name: 'Deepak Das', email: 'patient.deepak@hospital.demo', defaultToken: 'A-016' },
+    { id: 'usr-pat-12', name: 'Arvind Chawla', email: 'patient.arvind@hospital.demo', defaultToken: 'B-009' },
+    { id: 'usr-pat-20', name: 'Kabir Shah', email: 'patient.kabir@hospital.demo', defaultToken: 'PD-006' },
+    { id: 'usr-pat-23', name: 'Prakash Sen', email: 'patient.prakash@hospital.demo', defaultToken: 'CD-004' },
+  ];
+  const entry = catalog.find((c) => (reqId && c.id === reqId) || (reqEmail && c.email === reqEmail)) ?? catalog[0];
+
+  let user = users.find((u) => u.id === entry.id || u.email.toLowerCase() === entry.email);
+  if (!user) {
+    user = {
+      id: entry.id,
+      name: entry.name,
+      email: entry.email,
+      password_salt: '',
+      password_hash: '',
+      role: 'Patient',
+      designation: 'Demo Patient Account',
+      department_id: null,
+      is_active: true,
+      is_demo: true,
+      created_at: new Date().toISOString(),
+    };
+    users.push(user);
+  }
+  const linkedTok = tokens.find((t) => t.token_number === entry.defaultToken);
+  if (linkedTok) {
+    linkedTok.patient_user_id = user.id;
+    const pat = patients.find((p) => p.id === linkedTok.patient_id);
+    if (pat) {
+      pat.user_id = user.id;
+      pat.email = user.email;
+    }
+  } else if (!patients.some((p) => p.user_id === user!.id)) {
+    patients.unshift({
+      id: nextEntityId('pat', false),
+      patient_reference: getNextPatientReference(),
+      user_id: user.id,
+      email: user.email,
+      full_name: user.name,
+      age: 34,
+      phone: '+91 90000 00000',
+      created_at: new Date().toISOString(),
+      is_demo: true,
+    });
+  }
+
+  const ok = await issueUserSessionCookie(req, res, user);
+  if (!ok) {
+    return apiError(res, 503, 'SESSION_STORE_ERROR', 'Unable to start demo patient session.');
+  }
+  return res.json({
+    success: true,
+    data: {
+      user: sanitizeUser(user),
+      session_mode: 'cookie',
+    },
+  });
+});
+
+app.get('/api/v1/patient/portal', requireRoles('Patient'), (req: AuthedRequest, res) => {
+  applyGraceSweepSync();
+  const user = req.user!;
+  const patient = patients.find((p) => p.user_id === user.id) ?? null;
+  const ownTokens = tokens
+    .filter((t) => t.patient_user_id === user.id || (patient && t.patient_id === patient.id))
+    .sort((a, b) => new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime());
+  const ownTokenIds = new Set(ownTokens.map((t) => t.id));
+  const ownAppointments = patient
+    ? appointments
+        .filter((a) => a.patient_id === patient.id)
+        .sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime())
+        .map(formatAppointment)
+    : [];
+  const ownNotifications = notifications
+    .filter(
+      (n) =>
+        n.recipient_id === user.id ||
+        (patient && n.recipient_id === patient.id) ||
+        (n.token_id && ownTokenIds.has(n.token_id) && n.recipient_role === 'Patient'),
+    )
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 50);
+
+  const messages_by_token: Record<string, ReturnType<typeof formatMessage>[]> = {};
+  for (const t of ownTokens) {
+    messages_by_token[t.id] = queueMessages
+      .filter((m) => m.token_id === t.id)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+      .map(formatMessage);
+  }
+
+  return res.json({
+    success: true,
+    data: {
+      patient: patient ?? {
+        id: user.id,
+        patient_reference: 'PT-ACCOUNT',
+        user_id: user.id,
+        email: user.email,
+        full_name: user.name,
+        age: 0,
+        phone: user.phone ?? '',
+        created_at: user.created_at,
+        is_demo: Boolean(user.is_demo),
+      },
+      tokens: ownTokens.map((t) => formatToken(t, false, true)),
+      appointments: ownAppointments,
+      notifications: ownNotifications,
+      messages_by_token,
+    },
+  });
+});
+
+app.post('/api/v1/patient/tokens/:id/messages', requireRoles('Patient'), async (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const limit = messageLimiter.check(`patmsg:${user.id}`);
+  if (!limit.allowed) {
+    return apiError(res, 429, 'RATE_LIMITED', 'Please wait a moment before sending another message.');
+  }
+  const key = String(req.params.id ?? '').trim();
+  const token = tokens.find((t) => t.id === key || t.token_number.toUpperCase() === key.toUpperCase());
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Ticket not found.');
+  if (!isPatientOwnerOfToken(user, token)) {
+    return apiError(res, 403, 'FORBIDDEN', 'You can only send messages on your own tickets.');
+  }
+  if (!ACTIVE_STATUSES.has(token.queue_status) && token.queue_status !== 'Skipped' && token.queue_status !== 'No Show') {
+    return apiError(res, 409, 'TOKEN_CLOSED', 'Messaging is closed for completed or cancelled tickets.');
+  }
+  const parsed = postMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Message must be between 1 and 280 characters.');
+  }
+
+  const saved = await appendTokenMessage({
+    token,
+    senderId: user.id,
+    clientMessageId: parsed.data.client_message_id ?? null,
+    senderRole: 'Patient',
+    senderName: `${user.name} (${token.token_number})`,
+    body: parsed.data.body,
+  });
+  if (!saved.ok) {
+    return apiError(res, 503, 'DB_ERROR', saved.error);
+  }
+  if (!saved.deduplicated) {
+    notifyDoctorsForTokenMessage(
+      token,
+      `New message on ${token.token_number}`,
+      parsed.data.body.slice(0, 120),
+    );
+    broadcastQueueEvent({
+      type: 'message:sent',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'patient_message',
+    });
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'message_sent',
+    });
+  }
+  return res.status(saved.deduplicated ? 200 : 201).json({
+    success: true,
+    data: formatMessage(saved.message),
+  });
+});
+
+app.post('/api/v1/patient/tokens/:id/read', requireRoles('Patient'), (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const key = String(req.params.id ?? '').trim();
+  const token = tokens.find((t) => t.id === key || t.token_number.toUpperCase() === key.toUpperCase());
+  if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Ticket not found.');
+  if (!isPatientOwnerOfToken(user, token)) {
+    return apiError(res, 403, 'FORBIDDEN', 'You can only update your own tickets.');
+  }
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  for (const m of queueMessages) {
+    if (m.token_id === token.id && m.sender_role !== 'Patient' && !m.read_by_patient) {
+      m.read_by_patient = true;
+      m.read_at = m.read_at ?? nowIso;
+      updated += 1;
+    }
+  }
+  void pgMarkMessagesRead(token.id, 'Patient');
+  if (updated > 0) {
+    broadcastQueueEvent({
+      type: 'message:read',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'patient_read',
+    });
+  }
+  return res.json({ success: true, data: { updated } });
+});
+
+// =====================================================================
 // DEPARTMENTS & DOCTORS (Public read-only, no PII)
 // =====================================================================
 app.get('/api/v1/departments', (_req, res) => {
@@ -1061,11 +1647,12 @@ const publicRegisterSchema = z.object({
   age: z.coerce.number().int().min(0).max(120),
   phone: z.string().trim().min(7).max(24),
   visit_reason: z.string().trim().max(200).optional(),
+  initial_message: z.string().trim().max(280).optional(),
   department_id: z.string().min(1),
   doctor_id: z.string().nullable().optional(),
 });
 
-app.post('/api/v1/public/register-token', async (req, res) => {
+app.post('/api/v1/public/register-token', async (req: AuthedRequest, res) => {
   const ip = getClientIp(req);
   const limit = registerLimiter.check(ip);
   if (!limit.allowed) {
@@ -1082,6 +1669,8 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       'Please enter your name, valid age (0–120), contact number, and department.',
     );
   }
+
+  const authedPatientUser = req.user?.role === 'Patient' ? req.user : null;
 
   const result = await queueMutex.run(async () => {
     applyGraceSweepSync();
@@ -1116,27 +1705,43 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       ? users.find((u) => u.id === parsed.data.doctor_id && u.role === 'Doctor' && u.is_active && u.department_id === dept.id)
       : null;
 
-    // Never leak or match an existing patient record on unauthenticated registration.
-    const patientRecord = {
-      id: nextEntityId('pat', getDatabaseStatus().mode === 'postgres'),
-      patient_reference: getNextPatientReference(),
-      full_name: parsed.data.full_name,
-      age: parsed.data.age,
-      phone: parsed.data.phone,
-      visit_reason: parsed.data.visit_reason || undefined,
-      created_at: new Date().toISOString(),
-      is_demo: false,
-    };
-    patients.unshift(patientRecord);
+    // Authenticated Patient accounts reuse their own patient record; unauthenticated visitors
+    // always get a brand-new record so existing patient data is never matched or leaked.
+    let patientRecord = authedPatientUser
+      ? patients.find((p) => p.user_id === authedPatientUser.id)
+      : undefined;
+    if (patientRecord) {
+      patientRecord.full_name = parsed.data.full_name;
+      patientRecord.age = parsed.data.age;
+      patientRecord.phone = parsed.data.phone;
+      if (parsed.data.visit_reason) patientRecord.visit_reason = parsed.data.visit_reason;
+    } else {
+      patientRecord = {
+        id: nextEntityId('pat', getDatabaseStatus().mode === 'postgres'),
+        patient_reference: getNextPatientReference(),
+        user_id: authedPatientUser?.id ?? null,
+        email: authedPatientUser?.email ?? null,
+        full_name: parsed.data.full_name,
+        age: parsed.data.age,
+        phone: parsed.data.phone,
+        visit_reason: parsed.data.visit_reason || undefined,
+        created_at: new Date().toISOString(),
+        is_demo: Boolean(authedPatientUser?.is_demo),
+      };
+      patients.unshift(patientRecord);
+    }
 
+    const initialMsg = parsed.data.initial_message?.trim() || null;
     const { token, trackingTokenRaw } = issueTokenInternal({
       dept,
       patientId: patientRecord.id,
+      patientUserId: authedPatientUser?.id ?? null,
+      initialMessage: initialMsg,
       doctorId: validDoctor?.id ?? null,
       priority: 'Standard',
       source: 'Self-Service',
-      actorLabel: 'Self-Service Registration',
-      isDemo: false,
+      actorLabel: authedPatientUser ? authedPatientUser.name : 'Self-Service Registration',
+      isDemo: Boolean(authedPatientUser?.is_demo),
     });
     recentPublicSubmissions.set(dedupeKey, nowMs);
     if (getDatabaseStatus().mode === 'postgres') {
@@ -1152,6 +1757,31 @@ app.post('/api/v1/public/register-token', async (req, res) => {
         priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
       });
     }
+
+    if (initialMsg) {
+      await appendTokenMessage({
+        token,
+        senderId: authedPatientUser?.id ?? null,
+        clientMessageId: `initial-${token.id}`,
+        senderRole: 'Patient',
+        senderName: authedPatientUser ? `${authedPatientUser.name} (${token.token_number})` : `Patient (${token.token_number})`,
+        body: initialMsg,
+      });
+      notifyDoctorsForTokenMessage(
+        token,
+        `New ticket ${token.token_number}`,
+        initialMsg.slice(0, 120),
+      );
+      broadcastQueueEvent({
+        type: 'message:sent',
+        department_id: dept.id,
+        token_number: token.token_number,
+        queue_status: token.queue_status,
+        entity_id: token.id,
+        reason: 'initial_message',
+      });
+    }
+
     broadcastQueueEvent({
       type: 'token:created',
       department_id: dept.id,
@@ -1159,7 +1789,7 @@ app.post('/api/v1/public/register-token', async (req, res) => {
       queue_status: token.queue_status,
       entity_id: token.id,
       reason: 'patient_registered',
-      is_demo: false,
+      is_demo: Boolean(authedPatientUser?.is_demo),
     });
 
     return { ok: true as const, token, trackingTokenRaw };
@@ -1233,6 +1863,7 @@ app.get('/api/v1/public/track/:trackingToken', (req, res) => {
 
 const postMessageSchema = z.object({
   body: z.string().trim().min(1).max(280),
+  client_message_id: z.string().trim().min(1).max(80).optional(),
 });
 
 app.get('/api/v1/public/track/:trackingToken/messages', (req, res) => {
@@ -1247,7 +1878,7 @@ app.get('/api/v1/public/track/:trackingToken/messages', (req, res) => {
   res.json({ success: true, data: list });
 });
 
-app.post('/api/v1/public/track/:trackingToken/messages', (req, res) => {
+app.post('/api/v1/public/track/:trackingToken/messages', async (req, res) => {
   const raw = String(req.params.trackingToken ?? '');
   const limit = messageLimiter.check(`${getClientIp(req)}:${raw.slice(0, 12)}`);
   if (!limit.allowed) {
@@ -1265,25 +1896,41 @@ app.post('/api/v1/public/track/:trackingToken/messages', (req, res) => {
     return apiError(res, 400, 'VALIDATION_ERROR', 'Message must be between 1 and 280 characters.');
   }
 
-  const msg = {
-    id: nextId('msg'),
-    token_id: token.id,
-    sender_role: 'Patient' as const,
-    sender_name: `Patient (${token.token_number})`,
+  const saved = await appendTokenMessage({
+    token,
+    senderId: token.patient_user_id ?? null,
+    clientMessageId: parsed.data.client_message_id ?? null,
+    senderRole: 'Patient',
+    senderName: `Patient (${token.token_number})`,
     body: parsed.data.body,
-    simulated: true,
-    created_at: new Date().toISOString(),
-  };
-  queueMessages.push(msg);
-  broadcastQueueEvent({
-    type: 'queue:updated',
-    department_id: token.department_id,
-    token_number: token.token_number,
-    queue_status: token.queue_status,
-    entity_id: token.id,
-    reason: 'message_sent',
   });
-  res.status(201).json({ success: true, data: formatMessage(msg) });
+  if (!saved.ok) {
+    return apiError(res, 503, 'DB_ERROR', saved.error);
+  }
+  if (!saved.deduplicated) {
+    notifyDoctorsForTokenMessage(
+      token,
+      `New message on ${token.token_number}`,
+      parsed.data.body.slice(0, 120),
+    );
+    broadcastQueueEvent({
+      type: 'message:sent',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'patient_message',
+    });
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'message_sent',
+    });
+  }
+  res.status(saved.deduplicated ? 200 : 201).json({ success: true, data: formatMessage(saved.message) });
 });
 
 // Minimal public board lookup by token number (NO PII, NO messages, NO staff notes)
@@ -1468,6 +2115,7 @@ const generateTokenSchema = z.object({
   priority: z.enum(['Standard', 'Emergency']).optional(),
   priority_category: z.enum(PRIORITY_CATEGORY_VALUES).optional(),
   priority_note: z.string().max(200).optional(),
+  initial_message: z.string().trim().max(280).optional(),
 });
 
 app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'), async (req: AuthedRequest, res) => {
@@ -1480,7 +2128,7 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
     return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only issue tokens for their assigned department.');
   }
 
-  const out = await queueMutex.run(() => {
+  const out = await queueMutex.run(async () => {
     applyGraceSweepSync();
     const dept = departments.find((d) => d.id === parsed.data.department_id && d.is_active);
     if (!dept) return { ok: false as const, status: 404, code: 'DEPARTMENT_NOT_FOUND', message: 'Selected department is not currently active.' };
@@ -1529,9 +2177,12 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       ? users.find((u) => u.id === parsed.data.doctor_id && u.role === 'Doctor' && u.is_active && u.department_id === dept.id)
       : null;
 
+    const initialMsg = parsed.data.initial_message?.trim() || null;
     const { token, trackingTokenRaw } = issueTokenInternal({
       dept,
       patientId: patient.id,
+      patientUserId: patient.user_id ?? null,
+      initialMessage: initialMsg,
       doctorId: validDoctor?.id ?? null,
       priority,
       priorityCategory,
@@ -1540,10 +2191,40 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       actorLabel: `${user.name} (${user.role})`,
       isDemo: false,
     });
-    void pgPersistQueueTokenInsert({
-      ...token,
-      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
-    });
+    if (getDatabaseStatus().mode === 'postgres') {
+      await pgPersistQueueTokenInsert({
+        ...token,
+        priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+      });
+    } else {
+      void pgPersistQueueTokenInsert({
+        ...token,
+        priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+      });
+    }
+    if (initialMsg) {
+      await appendTokenMessage({
+        token,
+        senderId: user.id,
+        clientMessageId: `initial-${token.id}`,
+        senderRole: 'Patient',
+        senderName: `${patient.full_name} (${token.token_number})`,
+        body: initialMsg,
+      });
+      notifyDoctorsForTokenMessage(
+        token,
+        `New ticket ${token.token_number}`,
+        initialMsg.slice(0, 120),
+      );
+      broadcastQueueEvent({
+        type: 'message:sent',
+        department_id: dept.id,
+        token_number: token.token_number,
+        queue_status: token.queue_status,
+        entity_id: token.id,
+        reason: 'initial_message',
+      });
+    }
     recordAudit(user, `Issued token ${token.token_number} for ${dept.name}`, 'QueueToken', token.id);
     broadcastQueueEvent({
       type: 'token:created',
@@ -1568,14 +2249,21 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
   });
 });
 
-// Staff token messages (strictly authorized)
+// Staff token messages (strictly authorized — prevents cross-doctor & cross-department access)
 app.get('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Receptionist', 'Admin'), (req: AuthedRequest, res) => {
   const key = String(req.params.id ?? '').trim();
   const token = tokens.find((t) => t.id === key || t.token_number.toUpperCase() === key.toUpperCase());
   if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
   const user = req.user!;
-  if (user.role === 'Doctor' && user.department_id !== token.department_id) {
-    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only access messages for their assigned department.');
+  if (!canDoctorAccessToken(user, token)) {
+    return apiError(
+      res,
+      403,
+      user.department_id !== token.department_id ? 'DEPARTMENT_FORBIDDEN' : 'DOCTOR_FORBIDDEN',
+      user.department_id !== token.department_id
+        ? 'Doctors can only access messages for their assigned department.'
+        : 'This conversation is assigned to another doctor.',
+    );
   }
   const list = queueMessages
     .filter((m) => m.token_id === token.id)
@@ -1584,13 +2272,20 @@ app.get('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Receptioni
   res.json({ success: true, data: list });
 });
 
-app.post('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Receptionist', 'Admin'), (req: AuthedRequest, res) => {
+app.post('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Receptionist', 'Admin'), async (req: AuthedRequest, res) => {
   const key = String(req.params.id ?? '').trim();
   const token = tokens.find((t) => t.id === key || t.token_number.toUpperCase() === key.toUpperCase());
   if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
   const user = req.user!;
-  if (user.role === 'Doctor' && user.department_id !== token.department_id) {
-    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Doctors can only message patients in their assigned department.');
+  if (!canDoctorAccessToken(user, token)) {
+    return apiError(
+      res,
+      403,
+      user.department_id !== token.department_id ? 'DEPARTMENT_FORBIDDEN' : 'DOCTOR_FORBIDDEN',
+      user.department_id !== token.department_id
+        ? 'Doctors can only message patients in their assigned department.'
+        : 'This conversation is assigned to another doctor.',
+    );
   }
   const parsed = postMessageSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -1599,26 +2294,50 @@ app.post('/api/v1/queues/tokens/:id/messages', requireRoles('Doctor', 'Reception
 
   const senderRole: 'Doctor' | 'Receptionist' | 'Admin' | 'System' =
     user.role === 'Patient' ? 'System' : user.role;
-  const msg = {
-    id: nextId('msg'),
-    token_id: token.id,
-    sender_role: senderRole,
-    sender_name: user.name,
+  const saved = await appendTokenMessage({
+    token,
+    senderId: user.id,
+    clientMessageId: parsed.data.client_message_id ?? null,
+    senderRole,
+    senderName: user.name,
     body: parsed.data.body,
-    simulated: true,
-    created_at: new Date().toISOString(),
-  };
-  queueMessages.push(msg);
-  recordAudit(user, `Saved in-app patient message for token ${token.token_number}`, 'QueueMessage', msg.id);
-  broadcastQueueEvent({
-    type: 'queue:updated',
-    department_id: token.department_id,
-    token_number: token.token_number,
-    queue_status: token.queue_status,
-    entity_id: token.id,
-    reason: 'message_sent',
   });
-  res.status(201).json({ success: true, data: formatMessage(msg) });
+  if (!saved.ok) {
+    return apiError(res, 503, 'DB_ERROR', saved.error);
+  }
+  if (!saved.deduplicated) {
+    recordAudit(user, `Saved in-app patient message for token ${token.token_number}`, 'QueueMessage', saved.message.id);
+    if (token.patient_user_id || token.patient_id) {
+      void createAndDispatchNotification({
+        recipientRole: 'Patient',
+        recipientId: token.patient_user_id ?? token.patient_id,
+        departmentId: token.department_id,
+        tokenId: token.id,
+        tokenNumber: token.token_number,
+        title: `Reply from ${user.name}`,
+        body: parsed.data.body.slice(0, 120),
+        kind: 'message',
+        url: '/',
+      });
+    }
+    broadcastQueueEvent({
+      type: 'message:sent',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'staff_message',
+    });
+    broadcastQueueEvent({
+      type: 'queue:updated',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'message_sent',
+    });
+  }
+  res.status(saved.deduplicated ? 200 : 201).json({ success: true, data: formatMessage(saved.message) });
 });
 
 // Extend Waiting Allowance — fixes previous_status capture bug & enforces eligibility
@@ -2200,7 +2919,9 @@ app.get('/api/v1/staff/queues', requireRoles('Receptionist', 'Doctor', 'Admin'),
     const requestedDeptId = req.query.department_id ? String(req.query.department_id) : null;
     const scopedDeptId = user.role === 'Doctor' ? user.department_id : requestedDeptId;
 
-    const list = scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens;
+    const list = (scopedDeptId ? tokens.filter((t) => t.department_id === scopedDeptId) : tokens).filter((t) =>
+      user.role === 'Doctor' ? !t.doctor_id || t.doctor_id === user.id : true,
+    );
     const active = sortWaitingTokens(
       list.filter((t) => t.queue_status === 'Waiting'),
       priorityRules,
@@ -3182,12 +3903,19 @@ app.post('/api/v1/queues/doctors/:id/reassign-unavailable', requireRoles('Admin'
   res.json({ success: true, data: out });
 });
 
-// Message read receipts (staff-side)
+// Message read receipts (staff-side — enforces strict doctor-assignment scoping)
 app.post('/api/v1/queues/tokens/:id/messages/read', requireRoles('Doctor', 'Receptionist', 'Admin'), (req: AuthedRequest, res) => {
   const token = tokens.find((t) => t.id === req.params.id || t.token_number.toUpperCase() === String(req.params.id).toUpperCase());
   if (!token) return apiError(res, 404, 'TOKEN_NOT_FOUND', 'Token not found.');
-  if (req.user!.role === 'Doctor' && req.user!.department_id !== token.department_id) {
-    return apiError(res, 403, 'DEPARTMENT_FORBIDDEN', 'Cannot access another department.');
+  if (!canDoctorAccessToken(req.user!, token)) {
+    return apiError(
+      res,
+      403,
+      req.user!.department_id !== token.department_id ? 'DEPARTMENT_FORBIDDEN' : 'DOCTOR_FORBIDDEN',
+      req.user!.department_id !== token.department_id
+        ? 'Cannot access another department.'
+        : 'This conversation is assigned to another doctor.',
+    );
   }
   const nowIso = new Date().toISOString();
   let updated = 0;
@@ -3199,6 +3927,16 @@ app.post('/api/v1/queues/tokens/:id/messages/read', requireRoles('Doctor', 'Rece
     }
   }
   void pgMarkMessagesRead(token.id, req.user!.role === 'Admin' ? 'Admin' : 'Doctor');
+  if (updated > 0) {
+    broadcastQueueEvent({
+      type: 'message:read',
+      department_id: token.department_id,
+      token_number: token.token_number,
+      queue_status: token.queue_status,
+      entity_id: token.id,
+      reason: 'staff_read',
+    });
+  }
   res.json({ success: true, data: { updated } });
 });
 
@@ -3682,6 +4420,8 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
     remRes,
     auditRes,
     reassignRes,
+    msgRes,
+    eventRes,
   ] = await Promise.all([
     pgLoadDepartments(HOSPITAL.id),
     pgLoadStaffUsers(HOSPITAL.id),
@@ -3696,6 +4436,8 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
     pgLoadAppointmentReminders(),
     pgLoadAuditLogs(),
     pgLoadReassignments(),
+    pgLoadQueueMessages(),
+    pgLoadQueueEvents(),
   ]);
 
   if (deptRes.ok && deptRes.data) {
@@ -3785,8 +4527,14 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
   if (reassignRes.ok && reassignRes.data) {
     queueReassignments.splice(0, queueReassignments.length, ...reassignRes.data);
   }
+  if (msgRes.ok && msgRes.data) {
+    queueMessages.splice(0, queueMessages.length, ...msgRes.data);
+  }
+  if (eventRes.ok && eventRes.data) {
+    statusHistory.splice(0, statusHistory.length, ...eventRes.data);
+  }
   console.log(
-    `[Database] Restored state from PostgreSQL (departments=${departments.length}, staff=${users.length}, patients=${patients.length}, tokens=${tokens.length}, appointments=${appointments.length}, notifications=${notifications.length}, prefs=${notificationPreferences.size}, pushSubs=${hydratedPush}, reminders=${appointmentReminders.length}, expiredSessionsCleaned=${cleanedSessions.data ?? 0}).`,
+    `[Database] Restored state from PostgreSQL (departments=${departments.length}, staff=${users.length}, patients=${patients.length}, tokens=${tokens.length}, messages=${queueMessages.length}, events=${statusHistory.length}, appointments=${appointments.length}, notifications=${notifications.length}, prefs=${notificationPreferences.size}, pushSubs=${hydratedPush}, reminders=${appointmentReminders.length}, expiredSessionsCleaned=${cleanedSessions.data ?? 0}).`,
   );
 }
 

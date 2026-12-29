@@ -100,6 +100,8 @@ export interface Department {
 export interface PatientRecord {
   id: string;
   patient_reference: string;
+  user_id?: string | null;
+  email?: string | null;
   full_name: string;
   age: number;
   phone: string;
@@ -187,10 +189,12 @@ export interface QueueToken {
   doctor_id?: string | null;
   doctor_name?: string | null;
   patient_id?: string;
+  patient_user_id?: string | null;
   patient_reference?: string;
   patient_name?: string;
   patient_age?: number;
   visit_reason?: string;
+  initial_message?: string | null;
   token_number: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
@@ -285,6 +289,7 @@ export interface QueueMessage {
   doctor_id?: string | null;
   department_id?: string | null;
   sender_id?: string | null;
+  client_message_id?: string | null;
   sender_role: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
   sender_name: string;
   body: string;

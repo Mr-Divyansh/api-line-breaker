@@ -116,3 +116,19 @@ Automated Node tests verify manifest structure, SW cache/exclusion logic, and UI
 4. **Service Worker Update Flow**: Bump `SW_VERSION` in `public/sw.js`, reload the app, verify the polite **Update & Reload** banner appears instead of a forced reload, click it, and confirm the old cache is removed and the new worker activates.
 5. **iOS Safari**: Open the deployed HTTPS URL in Safari on iOS, tap **Install App** in the footer, verify the Add to Home Screen instructions modal appears, and confirm launching from the home screen opens in standalone mode without Safari chrome.
 6. **Lighthouse PWA / Accessibility**: Run Lighthouse in Chrome DevTools or via `.github/workflows/lighthouse.yml` in a Chromium-enabled environment against a running production build.
+
+## Supabase Free Tier Setup (Persistent Live Chat & Separate Accounts)
+
+1. Create a free Supabase project at `https://supabase.com` and run SQL migrations **`001` through `006`** in order in the Supabase SQL Editor.
+2. In **Authentication → Providers → Google**, enable Google OAuth with your OAuth Client ID/Secret and add your frontend callback URL (e.g., `https://api-line-breaker.vercel.app`) to **Redirect URLs**.
+3. Configure **backend** environment variables (never expose `DATABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` in Vercel/frontend):
+   - `DATABASE_URL` (Supabase Postgres connection string with SSL enabled)
+   - `DATABASE_SSL=true`
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+   - `ALLOWED_ORIGINS=https://api-line-breaker.vercel.app`
+   - `ENABLE_DEMO_ACCOUNTS=false` (recommended in production)
+4. Configure **frontend (Vercel)** environment variables:
+   - `VITE_API_BASE_URL=https://<your-express-backend>`
+   - `VITE_SUPABASE_URL=https://<your-project>.supabase.co`
+   - `VITE_SUPABASE_ANON_KEY=<your-public-anon-key>`
+5. Provision real staff/doctor accounts via the Admin panel or `staff_profiles` + `doctors` tables, then test Patient (Chrome Profile 1) and Doctor (Chrome Profile 2) simultaneously against the same ticket.

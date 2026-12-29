@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getApiBaseUrl } from './api';
 import { subscribeDemoDbChanges } from './localDemoDb';
 
 export interface RealtimeQueueEvent {
@@ -23,6 +24,8 @@ interface UseQueueRealtimeOptions {
 const TRACKED_EVENTS = [
   'queue:updated',
   'token:created',
+  'message:sent',
+  'message:read',
   'department:updated',
   'appointment:updated',
   'settings:updated',
@@ -58,8 +61,9 @@ export function useQueueRealtime({
     const connect = () => {
       if (closed || typeof window.EventSource !== 'function') return;
       const qs = departmentId ? `?department_id=${encodeURIComponent(departmentId)}` : '';
+      const base = getApiBaseUrl();
       try {
-        source = new EventSource(`/api/v1/events/queue${qs}`, { withCredentials: true });
+        source = new EventSource(`${base}/api/v1/events/queue${qs}`, { withCredentials: true });
       } catch {
         scheduleReconnect();
         return;

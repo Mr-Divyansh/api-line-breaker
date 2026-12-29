@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
-import { subscribeDemoDbChanges } from '../lib/localDemoDb';
+import { useQueueRealtime } from '../lib/realtime';
 import { DemoDataResetButton } from './DemoDataResetButton';
 import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
 import type {
@@ -58,7 +58,7 @@ export function PatientPortalView({
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [msgText, setMsgText] = useState('');
   const [sending, setSending] = useState(false);
-  const [msgNotice, setMsgNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [msgNotice, setMsgNotice] = useState<{ type: 'ok' | 'err'; text: string; retryText?: string; retryClientId?: string } | null>(null);
 
   const loadPortal = useCallback(async () => {
     try {
@@ -76,17 +76,29 @@ export function PatientPortalView({
     }
   }, []);
 
+  const { connected: liveConnected } = useQueueRealtime({
+    enabled: true,
+    onEvent: (event) => {
+      if (
+        event.type === 'message:sent' ||
+        event.type === 'message:read' ||
+        event.type === 'queue:updated' ||
+        event.type === 'token:created' ||
+        event.type === 'poll:fallback'
+      ) {
+        void loadPortal();
+      }
+    },
+    fallbackPollMs: 8000,
+  });
+
   useEffect(() => {
     void loadPortal();
-    const unsub = subscribeDemoDbChanges(() => {
-      void loadPortal();
-    });
-    const timer = setInterval(() => void loadPortal(), 8000);
+    const timer = setInterval(() => void loadPortal(), liveConnected ? 15000 : 6000);
     return () => {
-      unsub();
       clearInterval(timer);
     };
-  }, [loadPortal]);
+  }, [loadPortal, liveConnected]);
 
   const activeToken =
     data?.tokens.find((t) => t.id === selectedTokenId) ?? data?.tokens[0] ?? null;
@@ -101,9 +113,14 @@ export function PatientPortalView({
     }
   }, [activeToken?.id, activeToken?.unread_for_patient_count]);
 
-  const handleSendMessage = async (text: string) => {
+  const handleSendMessage = async (text: string, existingClientId?: string) => {
     const trimmed = text.trim();
     if (!activeToken || !trimmed || sending) return;
+    const clientMessageId =
+      existingClientId ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `pat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     setSending(true);
     setMsgNotice(null);
     try {
@@ -111,7 +128,7 @@ export function PatientPortalView({
         `/patient/tokens/${encodeURIComponent(activeToken.id)}/messages`,
         {
           method: 'POST',
-          body: JSON.stringify({ body: trimmed }),
+          body: JSON.stringify({ body: trimmed, client_message_id: clientMessageId }),
         },
       );
       setMsgText('');
@@ -130,12 +147,14 @@ export function PatientPortalView({
       });
       setMsgNotice({
         type: 'ok',
-        text: `Message sent to ${activeToken.doctor_name || activeToken.department_name}. Saved in local demo DB.`,
+        text: `Message sent to ${activeToken.doctor_name || activeToken.department_name}.`,
       });
     } catch (err) {
       setMsgNotice({
         type: 'err',
         text: err instanceof ApiError ? err.message : 'Could not send message.',
+        retryText: trimmed,
+        retryClientId: clientMessageId,
       });
     } finally {
       setSending(false);
@@ -185,7 +204,7 @@ export function PatientPortalView({
       <div className="rounded-2xl bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-[#1769E0] dark:text-[#60A5FA]">
-            Patient Portal · Local Demo Database (IndexedDB)
+            Patient Portal · {liveConnected ? 'Live Connected' : 'Syncing'}
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#123B66] dark:text-[#F3F6FC] mt-1 break-words">
             Welcome, {data?.patient.full_name || user.name}
@@ -218,7 +237,7 @@ export function PatientPortalView({
 
       {/* Persistence Hint */}
       <div className="rounded-xl border border-sky-200/80 dark:border-sky-800/50 bg-sky-50/70 dark:bg-sky-950/30 px-4 py-3 text-xs text-[#123B66] dark:text-[#BAE6FD]">
-        <strong>Session note:</strong> Clicking <strong>Logout</strong> only ends your current login session — all your messages, doctor replies, and queue tokens remain saved in this browser&apos;s IndexedDB database across refreshes and restarts.
+        <strong>Session note:</strong> Clicking <strong>Logout</strong> only ends your current login session — your tickets and messages remain saved across refreshes and future sign-ins.
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
@@ -411,14 +430,25 @@ export function PatientPortalView({
 
                 {msgNotice && (
                   <div
-                    className={`rounded-lg border px-3 py-2 text-xs font-medium flex items-center gap-1.5 ${
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
                       msgNotice.type === 'ok'
                         ? 'border-[#16A36A]/30 bg-[#16A36A]/10 text-[#0F6E47] dark:text-[#6EE7B7]'
                         : 'border-[#DC4545]/30 bg-[#DC4545]/5 text-[#DC4545] dark:text-[#FCA5A5]'
                     }`}
                   >
-                    {msgNotice.type === 'ok' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                    {msgNotice.text}
+                    <span className="flex items-center gap-1.5">
+                      {msgNotice.type === 'ok' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                      {msgNotice.text}
+                    </span>
+                    {msgNotice.type === 'err' && msgNotice.retryText && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSendMessage(msgNotice.retryText!, msgNotice.retryClientId)}
+                        className="px-2.5 py-1 rounded bg-[#DC4545] text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -467,7 +497,7 @@ export function PatientPortalView({
                       </button>
                     </form>
                     <p className="text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
-                      In-app demo messaging saved in browser IndexedDB (SMS/WhatsApp not connected).
+                      Direct in-app hospital messaging linked to ticket {activeToken.token_number}.
                     </p>
                   </div>
                 ) : (

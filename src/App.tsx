@@ -381,6 +381,7 @@ export default function App() {
             <Suspense fallback={<RouteLoadingFallback />}>
               {view === 'register' && (
                 <RegisterTokenView
+                  user={user}
                   departments={departments}
                   initialDepartmentId={selectedDeptForRegister}
                   onTrackWithCredential={(cred) => {

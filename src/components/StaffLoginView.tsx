@@ -98,6 +98,12 @@ export function StaffLoginView({
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoLoadingEmail, setDemoLoadingEmail] = useState<string | null>(null);
   const [demoQuickRole, setDemoQuickRole] = useState<'patient' | 'doctor' | 'reception' | 'admin' | null>(null);
+  const [patientAuthMode, setPatientAuthMode] = useState<'login' | 'register'>('login');
+  const [patientFullName, setPatientFullName] = useState('');
+  const [patientEmail, setPatientEmail] = useState('');
+  const [patientPassword, setPatientPassword] = useState('');
+  const [patientAuthBusy, setPatientAuthBusy] = useState(false);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
 
   const activeDepartments = departments.filter((d) => d.is_active !== false);
   const chosenDept =
@@ -124,10 +130,67 @@ export function StaffLoginView({
       .catch(() => {
         if (active) setDemoInfo(null);
       });
+    apiRequest<{ configured: boolean }>('/auth/supabase/config')
+      .then((cfg) => {
+        if (active && cfg?.configured) setSupabaseConfigured(true);
+      })
+      .catch(() => {
+        if (active) setSupabaseConfigured(false);
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  const handlePatientAccountSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const trimmedEmail = patientEmail.trim().toLowerCase();
+    if (!trimmedEmail || !patientPassword) {
+      setError('Please enter your email and password.');
+      return;
+    }
+    if (patientAuthMode === 'register' && patientFullName.trim().length < 2) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (patientPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    setPatientAuthBusy(true);
+    try {
+      const res = await apiRequest<{ user: AuthUser }>(
+        patientAuthMode === 'register' ? '/patient/register' : '/patient/login',
+        {
+          method: 'POST',
+          body: JSON.stringify(
+            patientAuthMode === 'register'
+              ? {
+                  full_name: patientFullName.trim(),
+                  email: trimmedEmail,
+                  password: patientPassword,
+                }
+              : {
+                  email: trimmedEmail,
+                  password: patientPassword,
+                },
+          ),
+        },
+      );
+      onLoginSuccess(res.user);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : patientAuthMode === 'register'
+            ? 'Unable to create your patient account.'
+            : 'Unable to sign in to your patient account.',
+      );
+    } finally {
+      setPatientAuthBusy(false);
+    }
+  };
 
   const handlePatientDemoLogin = async (patientEmail: string, fromQuickCard = false) => {
     setError(null);
@@ -861,9 +924,92 @@ export function StaffLoginView({
                         Patient Portal &amp; Queue Access
                       </h2>
                       <p className="mt-1.5 text-sm text-[#475569] dark:text-white/65 leading-relaxed">
-                        Sign in to a demo patient account to message your assigned doctor (persists in browser IndexedDB), or take a quick walk-in token without logging in.
+                        Sign in to your patient account to create tickets and chat live with your doctor, or take a quick walk-in token without logging in.
                       </p>
                     </div>
+
+                    {/* Patient Account Sign In / Register Form */}
+                    <form
+                      onSubmit={(e) => void handlePatientAccountSubmit(e)}
+                      className="rounded-xl bg-[#F8FAFC] dark:bg-[#060E1F] border border-slate-200 dark:border-white/10 p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#123B66] dark:text-[#93C5FD]">
+                          {patientAuthMode === 'login' ? 'Patient Account Sign In' : 'Create Patient Account'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setPatientAuthMode((m) => (m === 'login' ? 'register' : 'login'));
+                          }}
+                          className="text-xs font-semibold text-[#1677F2] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                        >
+                          {patientAuthMode === 'login' ? 'Need an account?' : 'Already have an account?'}
+                        </button>
+                      </div>
+
+                      {patientAuthMode === 'register' && (
+                        <div>
+                          <label htmlFor="pat-full-name" className="sr-only">Full name</label>
+                          <input
+                            id="pat-full-name"
+                            type="text"
+                            required
+                            value={patientFullName}
+                            onChange={(e) => setPatientFullName(e.target.value)}
+                            placeholder="Full name"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0D1A33] text-sm text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1677F2]"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label htmlFor="pat-email" className="sr-only">Email</label>
+                          <input
+                            id="pat-email"
+                            type="email"
+                            autoComplete="email"
+                            required
+                            value={patientEmail}
+                            onChange={(e) => setPatientEmail(e.target.value)}
+                            placeholder="you@gmail.com"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0D1A33] text-sm text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1677F2]"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="pat-password" className="sr-only">Password</label>
+                          <input
+                            id="pat-password"
+                            type="password"
+                            autoComplete={patientAuthMode === 'register' ? 'new-password' : 'current-password'}
+                            required
+                            minLength={8}
+                            value={patientPassword}
+                            onChange={(e) => setPatientPassword(e.target.value)}
+                            placeholder="Password (8+ chars)"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0D1A33] text-sm text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1677F2]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] text-[#64748B] dark:text-white/55">
+                          {supabaseConfigured
+                            ? 'Supabase Auth is configured for verified Google / email sign-in.'
+                            : 'Uses isolated server-side patient sessions (HttpOnly cookie).'}
+                        </span>
+                        <button
+                          type="submit"
+                          disabled={patientAuthBusy}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1677F2] hover:bg-[#123B66] disabled:opacity-60 cursor-pointer"
+                        >
+                          {patientAuthBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          {patientAuthMode === 'login' ? 'Sign In' : 'Create Account'}
+                        </button>
+                      </div>
+                    </form>
 
                     {demoPatients.length > 0 && (
                       <div className="rounded-xl bg-[#EAF3FF]/65 dark:bg-[#0D2144]/70 border border-[#1677F2]/25 dark:border-[#38BDF8]/25 p-4 space-y-3">

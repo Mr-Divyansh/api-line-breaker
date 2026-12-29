@@ -24,7 +24,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError, savePatientSlip } from '../lib/api';
 import { formatTime, formatWaitMins } from '../lib/format';
 import { buildTrackingUrl, downloadTicketPng } from '../lib/qrTicket';
-import type { Department, DoctorInfo, QueueToken } from '../types';
+import type { AuthUser, Department, DoctorInfo, QueueToken } from '../types';
 
 interface ProblemCategory {
   id: string;
@@ -58,6 +58,7 @@ interface RegisterTokenResponse {
 }
 
 interface RegisterTokenViewProps {
+  user?: AuthUser | null;
   departments: Department[];
   initialDepartmentId?: string | null;
   onTrackWithCredential: (trackingToken: string) => void;
@@ -68,6 +69,7 @@ interface RegisterTokenViewProps {
 }
 
 export function RegisterTokenView({
+  user = null,
   departments,
   initialDepartmentId,
   onTrackWithCredential,
@@ -85,10 +87,11 @@ export function RegisterTokenView({
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
 
   // Minimal registration fields
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(() => (user?.role === 'Patient' ? user.name : ''));
   const [age, setAge] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() => (user?.role === 'Patient' ? user.phone || '' : ''));
   const [visitReason, setVisitReason] = useState('');
+  const [initialMessage, setInitialMessage] = useState('');
 
   const [issuedResult, setIssuedResult] = useState<RegisterTokenResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -158,6 +161,7 @@ export function RegisterTokenView({
           age: parsedAge,
           phone: phone.trim(),
           visit_reason: visitReason.trim() || selectedCategory?.label || undefined,
+          initial_message: initialMessage.trim() || undefined,
           department_id: selectedDeptId,
           doctor_id: selectedDoctorId || null,
         }),
@@ -480,6 +484,29 @@ export function RegisterTokenView({
                   placeholder="Optional brief note for the reception desk"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
                 />
+              </div>
+
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="reg-initial-msg" className="block text-sm font-semibold text-[#123B66]">
+                    Initial Message to Doctor <span className="font-normal text-[#64748B]">(Optional)</span>
+                  </label>
+                  <span className="text-[11px] font-mono text-[#64748B]">
+                    {initialMessage.length}/280
+                  </span>
+                </div>
+                <textarea
+                  id="reg-initial-msg"
+                  rows={2}
+                  maxLength={280}
+                  value={initialMessage}
+                  onChange={(e) => setInitialMessage(e.target.value)}
+                  placeholder="e.g., Hello Doctor, I need help with my appointment today."
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0] resize-none"
+                />
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Attached directly to your ticket conversation so your doctor sees it right away.
+                </p>
               </div>
             </div>
 

@@ -4,6 +4,8 @@ export type QueueEventName =
   | 'connected'
   | 'queue:updated'
   | 'token:created'
+  | 'message:sent'
+  | 'message:read'
   | 'department:updated'
   | 'appointment:updated'
   | 'settings:updated'

@@ -218,11 +218,19 @@ export function DoctorDashboard({
         }, 6500);
       }
       if (
-        event.type === 'queue:updated' &&
+        (event.type === 'message:sent' ||
+          event.type === 'message:read' ||
+          event.type === 'queue:updated') &&
         activeMsgTokenRef.current &&
         event.entity_id === activeMsgTokenRef.current
       ) {
         void refreshOpenMessages(activeMsgTokenRef.current);
+        if (event.type === 'message:sent') {
+          void apiRequest(
+            `/queues/tokens/${encodeURIComponent(activeMsgTokenRef.current)}/messages/read`,
+            { method: 'POST' },
+          ).catch(() => undefined);
+        }
       }
     },
   });
@@ -272,6 +280,10 @@ export function DoctorDashboard({
         `/queues/tokens/${encodeURIComponent(token.id)}/messages`,
       );
       setMessages(rows);
+      void apiRequest(
+        `/queues/tokens/${encodeURIComponent(token.id)}/messages/read`,
+        { method: 'POST' },
+      ).catch(() => undefined);
       setQueueData((prev) => {
         if (!prev) return prev;
         const clearUnread = (arr: QueueToken[]) =>
@@ -293,9 +305,14 @@ export function DoctorDashboard({
     }
   };
 
-  const handleSendReply = async (text: string) => {
+  const handleSendReply = async (text: string, existingClientId?: string) => {
     const trimmed = text.trim();
     if (!msgToken || !trimmed || msgSending) return;
+    const clientMessageId =
+      existingClientId ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     setMsgSending(true);
     setMsgError(null);
     setMsgSuccess(null);
@@ -304,7 +321,7 @@ export function DoctorDashboard({
         `/queues/tokens/${encodeURIComponent(msgToken.id)}/messages`,
         {
           method: 'POST',
-          body: JSON.stringify({ body: trimmed }),
+          body: JSON.stringify({ body: trimmed, client_message_id: clientMessageId }),
         },
       );
       setReplyText('');
@@ -1754,8 +1771,18 @@ export function DoctorDashboard({
             </div>
 
             {msgError && (
-              <div className="p-2.5 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-xs text-[#DC4545] dark:text-[#FCA5A5]">
-                {msgError}
+              <div className="p-2.5 rounded-lg border border-[#DC4545]/30 bg-[#DC4545]/5 dark:bg-red-950/35 text-xs text-[#DC4545] dark:text-[#FCA5A5] flex flex-wrap items-center justify-between gap-2">
+                <span>{msgError}</span>
+                {replyText.trim() && (
+                  <button
+                    type="button"
+                    disabled={msgSending}
+                    onClick={() => void handleSendReply(replyText)}
+                    className="px-2 py-0.5 rounded bg-[#DC4545] text-white text-[10px] font-semibold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
             {msgSuccess && (

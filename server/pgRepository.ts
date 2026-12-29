@@ -9,6 +9,8 @@ import type {
   StoredAppointmentReminder,
   StoredAuditLog,
   StoredDepartment,
+  StoredHistoryEntry,
+  StoredMessage,
   StoredNotification,
   StoredNotificationPreferences,
   StoredPatient,
@@ -478,23 +480,79 @@ export async function pgPersistQueueEvent(
 
 export async function pgPersistQueueMessage(
   msg: {
+    id?: string;
     tokenId: string;
+    senderId?: string | null;
+    clientMessageId?: string | null;
     senderRole: 'Patient' | 'Doctor' | 'Receptionist' | 'Admin' | 'System';
     senderName: string;
     body: string;
     simulated?: boolean;
+    readByDoctor?: boolean;
+    readByPatient?: boolean;
+    createdAt?: string;
   },
   poolOverride?: QueryablePool | null,
-): Promise<PgResult> {
+): Promise<PgResult<{ id: string; deduplicated: boolean }>> {
   const pool = getPool(poolOverride);
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(msg.tokenId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Token ID must be a valid UUID for PostgreSQL persistence.' };
+  }
   try {
-    await pool.query(
-      `INSERT INTO queue_messages (token_id, sender_role, sender_name, body, simulated)
-       VALUES ($1::uuid, $2, $3, $4, $5)`,
-      [msg.tokenId, msg.senderRole, msg.senderName, msg.body, Boolean(msg.simulated)],
+    const hasUuidId = Boolean(msg.id && isUuid(msg.id));
+    const clientMsgId = msg.clientMessageId?.trim() || null;
+    const readByDoctor = msg.readByDoctor ?? msg.senderRole !== 'Patient';
+    const readByPatient = msg.readByPatient ?? msg.senderRole === 'Patient';
+    const createdAt = msg.createdAt ?? new Date().toISOString();
+
+    const res = await pool.query(
+      `INSERT INTO queue_messages (
+         ${hasUuidId ? 'id, ' : ''}token_id, sender_id, client_message_id, sender_role,
+         sender_name, body, simulated, read_by_doctor, read_by_patient, created_at
+       )
+       VALUES (
+         ${hasUuidId ? '$10::uuid, ' : ''}$1::uuid, $2, $3, $4,
+         $5, $6, $7, $8, $9, ${hasUuidId ? '$11' : '$10'}
+       )
+       ON CONFLICT (token_id, client_message_id) WHERE client_message_id IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [
+        msg.tokenId,
+        msg.senderId ?? null,
+        clientMsgId,
+        msg.senderRole,
+        msg.senderName,
+        msg.body,
+        Boolean(msg.simulated),
+        readByDoctor,
+        readByPatient,
+        ...(hasUuidId ? [msg.id, createdAt] : [createdAt]),
+      ],
     );
-    return { ok: true };
+
+    if ((res.rowCount ?? 0) === 0 && clientMsgId) {
+      const existing = await pool.query(
+        `SELECT id FROM queue_messages WHERE token_id = $1::uuid AND client_message_id = $2 LIMIT 1`,
+        [msg.tokenId, clientMsgId],
+      );
+      return {
+        ok: true,
+        data: {
+          id: existing.rows[0]?.id ? String(existing.rows[0].id) : (msg.id ?? ''),
+          deduplicated: true,
+        },
+      };
+    }
+
+    return {
+      ok: true,
+      data: {
+        id: res.rows[0]?.id ? String(res.rows[0].id) : (msg.id ?? ''),
+        deduplicated: false,
+      },
+    };
   } catch (err) {
     return { ok: false, code: 'DB_ERROR', error: logSyncError('queue message insert', err) };
   }
@@ -507,18 +565,24 @@ export async function pgPersistPatient(
   const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
+    const email = patient.email ? patient.email.trim().toLowerCase() : null;
+    const userId = patient.user_id ? patient.user_id.trim() : null;
     if (isUuid(patient.id)) {
       await pool.query(
-        `INSERT INTO patients (id, patient_reference, full_name, age, phone, visit_reason, is_demo, created_at)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO patients (id, patient_reference, user_id, email, full_name, age, phone, visit_reason, is_demo, created_at)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (patient_reference) DO UPDATE
-         SET full_name = EXCLUDED.full_name,
+         SET user_id = COALESCE(EXCLUDED.user_id, patients.user_id),
+             email = COALESCE(EXCLUDED.email, patients.email),
+             full_name = EXCLUDED.full_name,
              age = EXCLUDED.age,
              phone = EXCLUDED.phone,
              visit_reason = EXCLUDED.visit_reason`,
         [
           patient.id,
           patient.patient_reference,
+          userId,
+          email,
           patient.full_name,
           patient.age,
           patient.phone,
@@ -530,15 +594,19 @@ export async function pgPersistPatient(
       return true;
     }
     await pool.query(
-      `INSERT INTO patients (patient_reference, full_name, age, phone, visit_reason, is_demo, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO patients (patient_reference, user_id, email, full_name, age, phone, visit_reason, is_demo, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (patient_reference) DO UPDATE
-       SET full_name = EXCLUDED.full_name,
+       SET user_id = COALESCE(EXCLUDED.user_id, patients.user_id),
+           email = COALESCE(EXCLUDED.email, patients.email),
+           full_name = EXCLUDED.full_name,
            age = EXCLUDED.age,
            phone = EXCLUDED.phone,
            visit_reason = EXCLUDED.visit_reason`,
       [
         patient.patient_reference,
+        userId,
+        email,
         patient.full_name,
         patient.age,
         patient.phone,
@@ -645,22 +713,24 @@ export async function pgPersistQueueTokenInsert(
     const hasTokenUuid = isUuid(token.id);
     await pool.query(
       `INSERT INTO queue_tokens (
-         ${hasTokenUuid ? 'id, ' : ''}hospital_id, department_id, doctor_id, patient_id, service_date,
-         token_number, tracking_token_hash, queue_status, priority, priority_category,
-         priority_weight, priority_note, status_reason, issued_at, called_at,
+         ${hasTokenUuid ? 'id, ' : ''}hospital_id, department_id, doctor_id, patient_id, patient_user_id,
+         initial_message, service_date, token_number, tracking_token_hash, queue_status, priority,
+         priority_category, priority_weight, priority_note, status_reason, issued_at, called_at,
          grace_expires_at, extension_minutes, extension_reason, consultation_started_at,
          completed_at, registration_source, is_demo
        )
        VALUES (
-         ${hasTokenUuid ? '$22::uuid, ' : ''}$1::uuid, $2::uuid, $3::uuid, $4::uuid, current_date,
-         $5, $6, $7, $8, $9,
-         $10, $11, $12, $13, $14,
-         $15, $16, $17, $18,
-         $19, $20, $21
+         ${hasTokenUuid ? '$24::uuid, ' : ''}$1::uuid, $2::uuid, $3::uuid, $4::uuid, $5,
+         $6, current_date, $7, $8, $9, $10,
+         $11, $12, $13, $14, $15, $16,
+         $17, $18, $19, $20,
+         $21, $22, $23
        )
        ON CONFLICT (tracking_token_hash) DO UPDATE
        SET queue_status = EXCLUDED.queue_status,
            doctor_id = EXCLUDED.doctor_id,
+           patient_user_id = COALESCE(EXCLUDED.patient_user_id, queue_tokens.patient_user_id),
+           initial_message = COALESCE(EXCLUDED.initial_message, queue_tokens.initial_message),
            priority = EXCLUDED.priority,
            priority_category = EXCLUDED.priority_category,
            priority_weight = EXCLUDED.priority_weight,
@@ -677,6 +747,8 @@ export async function pgPersistQueueTokenInsert(
         token.department_id,
         doctorId,
         token.patient_id,
+        token.patient_user_id ?? null,
+        token.initial_message ?? null,
         token.token_number,
         token.tracking_token_hash,
         token.queue_status,
@@ -828,6 +900,32 @@ export async function pgPersistStaffUser(
         user.created_at,
       ],
     );
+    if (user.role === 'Doctor' && deptId) {
+      await pool.query(
+        `INSERT INTO doctors (
+           id, staff_profile_id, department_id, room_label, specialization,
+           schedule_summary, availability_status, is_available, is_demo
+         )
+         VALUES ($1::uuid, $1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (staff_profile_id) DO UPDATE
+         SET department_id = EXCLUDED.department_id,
+             room_label = EXCLUDED.room_label,
+             specialization = EXCLUDED.specialization,
+             schedule_summary = EXCLUDED.schedule_summary,
+             availability_status = EXCLUDED.availability_status,
+             is_available = EXCLUDED.is_available`,
+        [
+          user.id,
+          deptId,
+          user.room_label ?? null,
+          user.specialization ?? null,
+          user.schedule_summary ?? null,
+          user.availability_status ?? 'Available',
+          user.is_active && (user.availability_status ?? 'Available') !== 'Off Duty',
+          Boolean(user.is_demo),
+        ],
+      );
+    }
     return true;
   } catch (err) {
     logSyncError('staff upsert', err);
@@ -1566,13 +1664,15 @@ export async function pgLoadPatients(
   if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
   try {
     const res = await pool.query(
-      `SELECT id, patient_reference, full_name, age, phone, visit_reason, is_demo, created_at
+      `SELECT id, patient_reference, user_id, email, full_name, age, phone, visit_reason, is_demo, created_at
        FROM patients
        ORDER BY created_at DESC`,
     );
     const items: StoredPatient[] = res.rows.map((r) => ({
       id: String(r.id),
       patient_reference: String(r.patient_reference),
+      user_id: r.user_id ? String(r.user_id) : null,
+      email: r.email ? String(r.email).toLowerCase() : null,
       full_name: String(r.full_name),
       age: Number(r.age ?? 0),
       phone: String(r.phone ?? ''),
@@ -1596,20 +1696,22 @@ export async function pgLoadQueueTokens(
     const res =
       hospitalId && isUuid(hospitalId)
         ? await pool.query(
-            `SELECT id, hospital_id, department_id, doctor_id, patient_id, token_number,
-                    tracking_token_hash, queue_status, priority, priority_category, priority_note,
-                    status_reason, issued_at, called_at, grace_expires_at, extension_minutes,
-                    extension_reason, consultation_started_at, completed_at, registration_source, is_demo
+            `SELECT id, hospital_id, department_id, doctor_id, patient_id, patient_user_id,
+                    initial_message, token_number, tracking_token_hash, queue_status, priority,
+                    priority_category, priority_note, status_reason, issued_at, called_at,
+                    grace_expires_at, extension_minutes, extension_reason, consultation_started_at,
+                    completed_at, registration_source, is_demo
              FROM queue_tokens
              WHERE hospital_id = $1::uuid
              ORDER BY issued_at DESC`,
             [hospitalId],
           )
         : await pool.query(
-            `SELECT id, hospital_id, department_id, doctor_id, patient_id, token_number,
-                    tracking_token_hash, queue_status, priority, priority_category, priority_note,
-                    status_reason, issued_at, called_at, grace_expires_at, extension_minutes,
-                    extension_reason, consultation_started_at, completed_at, registration_source, is_demo
+            `SELECT id, hospital_id, department_id, doctor_id, patient_id, patient_user_id,
+                    initial_message, token_number, tracking_token_hash, queue_status, priority,
+                    priority_category, priority_note, status_reason, issued_at, called_at,
+                    grace_expires_at, extension_minutes, extension_reason, consultation_started_at,
+                    completed_at, registration_source, is_demo
              FROM queue_tokens
              ORDER BY issued_at DESC`,
           );
@@ -1619,6 +1721,8 @@ export async function pgLoadQueueTokens(
       department_id: String(r.department_id),
       doctor_id: r.doctor_id ? String(r.doctor_id) : null,
       patient_id: String(r.patient_id),
+      patient_user_id: r.patient_user_id ? String(r.patient_user_id) : null,
+      initial_message: r.initial_message ? String(r.initial_message) : null,
       token_number: String(r.token_number),
       tracking_token_hash: String(r.tracking_token_hash),
       queue_status: String(r.queue_status) as TokenStatus,
@@ -1878,4 +1982,75 @@ export async function pgLoadReassignments(
   }
 }
 
+export async function pgLoadQueueMessages(
+  limit = 1000,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredMessage[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, token_id, sender_id, client_message_id, sender_role, sender_name,
+              body, simulated, read_by_doctor, read_by_patient, read_at, created_at
+       FROM (
+         SELECT id, token_id, sender_id, client_message_id, sender_role, sender_name,
+                body, simulated, read_by_doctor, read_by_patient, read_at, created_at
+         FROM queue_messages
+         ORDER BY created_at DESC
+         LIMIT $1
+       ) recent
+       ORDER BY created_at ASC`,
+      [Math.max(1, Math.min(5000, limit))],
+    );
+    const items: StoredMessage[] = res.rows.map((r) => ({
+      id: String(r.id),
+      token_id: String(r.token_id),
+      sender_id: r.sender_id ? String(r.sender_id) : null,
+      client_message_id: r.client_message_id ? String(r.client_message_id) : null,
+      sender_role: String(r.sender_role) as StoredMessage['sender_role'],
+      sender_name: String(r.sender_name),
+      body: String(r.body),
+      simulated: Boolean(r.simulated),
+      read_by_doctor: Boolean(r.read_by_doctor),
+      read_by_patient: Boolean(r.read_by_patient),
+      read_at: isoOrNull(r.read_at),
+      created_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue messages load', err) };
+  }
+}
 
+export async function pgLoadQueueEvents(
+  limit = 1000,
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<StoredHistoryEntry[]>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  try {
+    const res = await pool.query(
+      `SELECT id, token_id, previous_status, new_status, changed_by_label, note, created_at
+       FROM (
+         SELECT id, token_id, previous_status, new_status, changed_by_label, note, created_at
+         FROM queue_events
+         ORDER BY created_at DESC
+         LIMIT $1
+       ) recent
+       ORDER BY created_at ASC`,
+      [Math.max(1, Math.min(5000, limit))],
+    );
+    const items: StoredHistoryEntry[] = res.rows.map((r) => ({
+      id: String(r.id),
+      token_id: String(r.token_id),
+      previous_status: r.previous_status ? (String(r.previous_status) as TokenStatus) : null,
+      new_status: String(r.new_status) as TokenStatus,
+      changed_by_name: String(r.changed_by_label ?? 'System'),
+      note: r.note ? String(r.note) : undefined,
+      changed_at: isoOrNow(r.created_at),
+    }));
+    return { ok: true, data: items };
+  } catch (err) {
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('queue events load', err) };
+  }
+}
