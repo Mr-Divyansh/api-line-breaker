@@ -2,6 +2,7 @@ import type { StoredDepartment, StoredPatient, StoredToken, TokenStatus } from '
 
 export const DEMO_MAX_WAITING_PER_DEPT = 5;
 export const DEMO_MAX_TOTAL_TOKENS = 45;
+export const DEMO_DEFAULT_BATCH_SIZE = 3;
 
 const CLOSED_STATUSES = new Set<TokenStatus>(['Completed', 'Skipped', 'Cancelled', 'No Show']);
 
@@ -120,11 +121,15 @@ const DEFAULT_REASONS = [
   'Routine outpatient checkup',
 ];
 
+export type DemoPriorityCategory = 'Standard' | 'Priority' | 'Senior Citizen' | 'Maternity' | 'Pediatric';
+
 export interface GeneratedDemoPatientDraft {
   full_name: string;
   age: number;
   phone: string;
   visit_reason: string;
+  initial_message: string;
+  priority_category: DemoPriorityCategory;
   department: StoredDepartment;
 }
 
@@ -152,13 +157,15 @@ export function pickFictionalDemoName(existingNames: Set<string>, seed?: number)
 }
 
 /**
- * Chooses an active department that still has room below DEMO_MAX_WAITING_PER_DEPT,
+ * Chooses an active department that still has room below maxWaitingPerDept,
  * prioritizing core OPD departments with the lowest waiting count so queues stay lively.
  */
 export function chooseDemoArrivalDepartment(
   allDepartments: StoredDepartment[],
   allTokens: StoredToken[],
   coreIds: string[] = ['dept-gm', 'dept-or', 'dept-pd', 'dept-cd', 'dept-rad', 'dept-lab'],
+  maxWaitingPerDept = DEMO_MAX_WAITING_PER_DEPT,
+  targetDepartmentId?: string | null,
 ): StoredDepartment | null {
   const activeDepts = allDepartments.filter((d) => d.is_active);
   if (activeDepts.length === 0) return null;
@@ -170,8 +177,15 @@ export function chooseDemoArrivalDepartment(
     }
   }
 
+  if (targetDepartmentId) {
+    const target = activeDepts.find((d) => d.id === targetDepartmentId);
+    if (!target) return null;
+    if ((waitingByDept.get(target.id) ?? 0) >= maxWaitingPerDept) return null;
+    return target;
+  }
+
   const eligible = activeDepts.filter(
-    (d) => (waitingByDept.get(d.id) ?? 0) < DEMO_MAX_WAITING_PER_DEPT,
+    (d) => (waitingByDept.get(d.id) ?? 0) < maxWaitingPerDept,
   );
   if (eligible.length === 0) return null;
 
@@ -190,29 +204,74 @@ export function chooseDemoArrivalDepartment(
   return tied[Math.floor(Math.random() * tied.length)] ?? pool[0];
 }
 
+function resolveDemoPriorityCategory(dept: StoredDepartment, age: number, counter: number): DemoPriorityCategory {
+  if (dept.code === 'PD' || dept.id === 'dept-pd' || age <= 12) return 'Pediatric';
+  if (age >= 65) return 'Senior Citizen';
+  if (counter % 9 === 0) return 'Priority';
+  return 'Standard';
+}
+
 export function buildDemoPatientDraft(
   allDepartments: StoredDepartment[],
   allTokens: StoredToken[],
   allPatients: StoredPatient[],
   counter: number,
+  options?: {
+    maxWaitingPerDept?: number;
+    targetDepartmentId?: string | null;
+    includeInitialMessage?: boolean;
+  },
 ): GeneratedDemoPatientDraft | null {
-  const dept = chooseDemoArrivalDepartment(allDepartments, allTokens);
+  const maxWaiting = options?.maxWaitingPerDept ?? DEMO_MAX_WAITING_PER_DEPT;
+  const dept = chooseDemoArrivalDepartment(
+    allDepartments,
+    allTokens,
+    undefined,
+    maxWaiting,
+    options?.targetDepartmentId,
+  );
   if (!dept) return null;
 
   const existingNames = new Set(
-    allPatients.filter((p) => p.is_demo).slice(0, 60).map((p) => p.full_name.toLowerCase()),
+    allPatients.filter((p) => p.is_demo).slice(0, 80).map((p) => p.full_name.toLowerCase()),
+  );
+  const existingPhones = new Set(
+    allPatients.map((p) => p.phone.replace(/\D/g, '')),
   );
   const full_name = pickFictionalDemoName(existingNames, counter * 13 + Math.floor(Math.random() * 50));
-  const age = dept.id === 'dept-pd' ? 3 + (counter % 10) : 22 + ((counter * 7 + Math.floor(Math.random() * 20)) % 46);
-  const phoneSuffix = String(1000 + ((counter * 37 + Math.floor(Math.random() * 500)) % 8999)).padStart(4, '0');
+  const isPediatric = dept.code === 'PD' || dept.id === 'dept-pd';
+  const age = isPediatric
+    ? 3 + (counter % 10)
+    : 22 + ((counter * 7 + Math.floor(Math.random() * 24)) % 52);
+
+  let phone = '';
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    const num = 1000 + ((counter * 37 + attempt * 113 + Math.floor(Math.random() * 700)) % 8999);
+    const candidate = `555-01${String(num).slice(0, 2)}${String(num).slice(2)}`;
+    if (!existingPhones.has(candidate.replace(/\D/g, ''))) {
+      phone = candidate;
+      break;
+    }
+  }
+  if (!phone) {
+    phone = `555-${String(Date.now() % 10000).padStart(4, '0')}`;
+  }
+
   const reasons = DEPT_REASONS[dept.id] ?? DEFAULT_REASONS;
-  const visit_reason = reasons[Math.floor(Math.random() * reasons.length)];
+  const visit_reason = reasons[(counter + Math.floor(Math.random() * reasons.length)) % reasons.length];
+  const priority_category = resolveDemoPriorityCategory(dept, age, counter);
+  const initial_message =
+    options?.includeInitialMessage === false
+      ? ''
+      : `[DEMO] Initial complaint: ${visit_reason}.`;
 
   return {
     full_name,
     age,
-    phone: `555-9${phoneSuffix.slice(1)}`,
+    phone,
     visit_reason,
+    initial_message,
+    priority_category,
     department: dept,
   };
 }

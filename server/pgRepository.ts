@@ -330,6 +330,11 @@ export async function pgPersistQueueSettings(
     default_extension_minutes: number;
     auto_no_show_enabled: boolean;
     auto_advance_enabled: boolean;
+    auto_demo_arrivals_enabled?: boolean;
+    demo_arrival_interval_seconds?: number;
+    demo_max_waiting_per_dept?: number;
+    demo_max_total_tokens?: number;
+    demo_batch_size?: number;
     hospital_name?: string;
     hospital_address?: string;
     hospital_contact?: string;
@@ -343,20 +348,31 @@ export async function pgPersistQueueSettings(
   if (!isUuid(hospitalId)) {
     return { ok: false, code: 'INVALID_UUID', error: 'Hospital ID must be a valid UUID.' };
   }
+  const prefixMode =
+    settings.token_prefix_mode?.trim().toLowerCase() === 'sequential'
+      ? 'Sequential'
+      : 'Department Code';
   try {
     await pool.query(
       `INSERT INTO queue_settings (
          hospital_id, grace_period_seconds, default_extension_minutes,
          auto_no_show_enabled, auto_advance_enabled,
+         auto_demo_arrivals_enabled, demo_arrival_interval_seconds,
+         demo_max_waiting_per_dept, demo_max_total_tokens, demo_batch_size,
          hospital_name, hospital_address, hospital_contact,
          token_prefix_mode, allow_walk_in_self_service, updated_at
        )
-       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
        ON CONFLICT (hospital_id) DO UPDATE
        SET grace_period_seconds = EXCLUDED.grace_period_seconds,
            default_extension_minutes = EXCLUDED.default_extension_minutes,
            auto_no_show_enabled = EXCLUDED.auto_no_show_enabled,
            auto_advance_enabled = EXCLUDED.auto_advance_enabled,
+           auto_demo_arrivals_enabled = COALESCE(EXCLUDED.auto_demo_arrivals_enabled, queue_settings.auto_demo_arrivals_enabled),
+           demo_arrival_interval_seconds = COALESCE(EXCLUDED.demo_arrival_interval_seconds, queue_settings.demo_arrival_interval_seconds),
+           demo_max_waiting_per_dept = COALESCE(EXCLUDED.demo_max_waiting_per_dept, queue_settings.demo_max_waiting_per_dept),
+           demo_max_total_tokens = COALESCE(EXCLUDED.demo_max_total_tokens, queue_settings.demo_max_total_tokens),
+           demo_batch_size = COALESCE(EXCLUDED.demo_batch_size, queue_settings.demo_batch_size),
            hospital_name = COALESCE(EXCLUDED.hospital_name, queue_settings.hospital_name),
            hospital_address = COALESCE(EXCLUDED.hospital_address, queue_settings.hospital_address),
            hospital_contact = COALESCE(EXCLUDED.hospital_contact, queue_settings.hospital_contact),
@@ -369,17 +385,60 @@ export async function pgPersistQueueSettings(
         settings.default_extension_minutes,
         settings.auto_no_show_enabled,
         settings.auto_advance_enabled,
+        settings.auto_demo_arrivals_enabled ?? true,
+        settings.demo_arrival_interval_seconds ?? 45,
+        settings.demo_max_waiting_per_dept ?? 5,
+        settings.demo_max_total_tokens ?? 45,
+        settings.demo_batch_size ?? 3,
         settings.hospital_name ?? null,
         settings.hospital_address ?? null,
         settings.hospital_contact ?? null,
-        settings.token_prefix_mode?.trim().toLowerCase() === 'sequential'
-          ? 'Sequential'
-          : 'Department Code',
+        prefixMode,
         settings.allow_walk_in_self_service ?? true,
       ],
     );
     return { ok: true };
   } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === '42703') {
+      try {
+        await pool.query(
+          `INSERT INTO queue_settings (
+             hospital_id, grace_period_seconds, default_extension_minutes,
+             auto_no_show_enabled, auto_advance_enabled,
+             hospital_name, hospital_address, hospital_contact,
+             token_prefix_mode, allow_walk_in_self_service, updated_at
+           )
+           VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+           ON CONFLICT (hospital_id) DO UPDATE
+           SET grace_period_seconds = EXCLUDED.grace_period_seconds,
+               default_extension_minutes = EXCLUDED.default_extension_minutes,
+               auto_no_show_enabled = EXCLUDED.auto_no_show_enabled,
+               auto_advance_enabled = EXCLUDED.auto_advance_enabled,
+               hospital_name = COALESCE(EXCLUDED.hospital_name, queue_settings.hospital_name),
+               hospital_address = COALESCE(EXCLUDED.hospital_address, queue_settings.hospital_address),
+               hospital_contact = COALESCE(EXCLUDED.hospital_contact, queue_settings.hospital_contact),
+               token_prefix_mode = COALESCE(EXCLUDED.token_prefix_mode, queue_settings.token_prefix_mode),
+               allow_walk_in_self_service = COALESCE(EXCLUDED.allow_walk_in_self_service, queue_settings.allow_walk_in_self_service),
+               updated_at = now()`,
+          [
+            hospitalId,
+            settings.grace_period_seconds,
+            settings.default_extension_minutes,
+            settings.auto_no_show_enabled,
+            settings.auto_advance_enabled,
+            settings.hospital_name ?? null,
+            settings.hospital_address ?? null,
+            settings.hospital_contact ?? null,
+            prefixMode,
+            settings.allow_walk_in_self_service ?? true,
+          ],
+        );
+        return { ok: true };
+      } catch (fallbackErr) {
+        return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings upsert', fallbackErr) };
+      }
+    }
     return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings upsert', err) };
   }
 }
@@ -396,7 +455,9 @@ export async function pgLoadQueueSettings(
   try {
     const res = await pool.query(
       `SELECT grace_period_seconds, default_extension_minutes, auto_no_show_enabled,
-              auto_advance_enabled, hospital_name, hospital_address, hospital_contact,
+              auto_advance_enabled, auto_demo_arrivals_enabled, demo_arrival_interval_seconds,
+              demo_max_waiting_per_dept, demo_max_total_tokens, demo_batch_size,
+              hospital_name, hospital_address, hospital_contact,
               token_prefix_mode, allow_walk_in_self_service
        FROM queue_settings
        WHERE hospital_id = $1::uuid
@@ -405,6 +466,23 @@ export async function pgLoadQueueSettings(
     );
     return { ok: true, data: res.rows[0] ?? null };
   } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === '42703') {
+      try {
+        const res = await pool.query(
+          `SELECT grace_period_seconds, default_extension_minutes, auto_no_show_enabled,
+                  auto_advance_enabled, hospital_name, hospital_address, hospital_contact,
+                  token_prefix_mode, allow_walk_in_self_service
+           FROM queue_settings
+           WHERE hospital_id = $1::uuid
+           LIMIT 1`,
+          [hospitalId],
+        );
+        return { ok: true, data: res.rows[0] ?? null };
+      } catch (fallbackErr) {
+        return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings read', fallbackErr) };
+      }
+    }
     return { ok: false, code: 'DB_ERROR', error: logSyncError('queue settings read', err) };
   }
 }

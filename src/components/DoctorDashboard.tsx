@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Send,
   SkipForward,
+  UserPlus,
   X,
   XCircle,
 } from 'lucide-react';
@@ -117,6 +118,10 @@ export function DoctorDashboard({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [togglingArrivals, setTogglingArrivals] = useState(false);
+  const [addingBatch, setAddingBatch] = useState(false);
+  const [demoBatchSize, setDemoBatchSize] = useState(3);
+  const [selectedWaitingIds, setSelectedWaitingIds] = useState<string[]>([]);
+  const [batchActionBusy, setBatchActionBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [arrivalNotice, setArrivalNotice] = useState<{ text: string; isDemo: boolean } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -125,6 +130,7 @@ export function DoctorDashboard({
   const requestSeqRef = useRef(0);
   const activeMsgTokenRef = useRef<string | null>(null);
   const arrivalTimerRef = useRef<number | null>(null);
+  const addBatchLockRef = useRef(false);
 
   // Modals
   const [emergencyModalToken, setEmergencyModalToken] = useState<QueueToken | null>(null);
@@ -160,6 +166,14 @@ export function DoctorDashboard({
       const data = await apiRequest<DoctorQueueData>(`/staff/queues${qs}`);
       if (seq !== requestSeqRef.current) return;
       setQueueData(data);
+      setSelectedWaitingIds((prev) => {
+        const waitingSet = new Set(data.waiting.map((t) => t.id));
+        const next = prev.filter((id) => waitingSet.has(id));
+        return next.length === prev.length ? prev : next;
+      });
+      if (typeof data.grace_settings?.demo_batch_size === 'number') {
+        setDemoBatchSize(data.grace_settings.demo_batch_size);
+      }
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       setNotice({
@@ -377,18 +391,25 @@ export function DoctorDashboard({
     }
   };
 
-  const handleToggleDemoArrivals = async () => {
+  const handleToggleDemoArrivals = async (intervalOverride?: number) => {
     if (togglingArrivals || !queueData?.grace_settings?.demo_mode) return;
     setTogglingArrivals(true);
     try {
       const current = queueData.grace_settings.auto_demo_arrivals_enabled !== false;
+      const nextEnabled = intervalOverride !== undefined ? current : !current;
       const res = await apiRequest<{
         demo_mode: boolean;
         auto_demo_arrivals_enabled: boolean;
         demo_arrival_interval_seconds: number;
+        demo_max_waiting_per_dept?: number;
+        demo_max_total_tokens?: number;
+        demo_batch_size?: number;
       }>('/demo/arrivals/toggle', {
         method: 'POST',
-        body: JSON.stringify({ enabled: !current }),
+        body: JSON.stringify({
+          enabled: nextEnabled,
+          ...(intervalOverride !== undefined ? { demo_arrival_interval_seconds: intervalOverride } : {}),
+        }),
       });
       setQueueData((prev) =>
         prev
@@ -398,23 +419,121 @@ export function DoctorDashboard({
                 ...prev.grace_settings,
                 auto_demo_arrivals_enabled: res.auto_demo_arrivals_enabled,
                 demo_arrival_interval_seconds: res.demo_arrival_interval_seconds,
+                demo_max_waiting_per_dept: res.demo_max_waiting_per_dept ?? prev.grace_settings.demo_max_waiting_per_dept,
+                demo_max_total_tokens: res.demo_max_total_tokens ?? prev.grace_settings.demo_max_total_tokens,
+                demo_batch_size: res.demo_batch_size ?? prev.grace_settings.demo_batch_size,
               },
             }
           : prev,
       );
       setNotice({
         type: 'ok',
-        text: res.auto_demo_arrivals_enabled
-          ? `Demo patient arrivals resumed (every ${res.demo_arrival_interval_seconds}s).`
-          : 'Automatic demo patient arrivals paused.',
+        text:
+          intervalOverride !== undefined
+            ? `Demo arrival interval updated to every ${res.demo_arrival_interval_seconds}s.`
+            : res.auto_demo_arrivals_enabled
+              ? `Demo patient arrivals resumed (every ${res.demo_arrival_interval_seconds}s).`
+              : 'Automatic demo patient arrivals paused.',
       });
     } catch (err) {
       setNotice({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Could not toggle demo arrivals.',
+        text: err instanceof ApiError ? err.message : 'Could not update demo arrivals.',
       });
     } finally {
       setTogglingArrivals(false);
+    }
+  };
+
+  const handleAddMoreDemoQueue = async () => {
+    if (addBatchLockRef.current || addingBatch) return;
+    const deptId = queueData?.department?.id || activeDeptScope || undefined;
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `batch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    addBatchLockRef.current = true;
+    setAddingBatch(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        added_count: number;
+        requested_count: number;
+        tokens: QueueToken[];
+        partial_reason?: string | null;
+        deduplicated?: boolean;
+      }>('/demo/arrivals/add-batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          count: demoBatchSize,
+          department_id: deptId,
+          idempotency_key: idempotencyKey,
+        }),
+      });
+      await loadQueue();
+      onRefreshDepartments();
+      const nums = res.tokens.map((t) => t.token_number).join(', ');
+      setNotice({
+        type: 'ok',
+        text: res.partial_reason
+          ? `Added ${res.added_count} of ${res.requested_count} demo patient(s): ${nums}. (${res.partial_reason})`
+          : `Added ${res.added_count} demo patient(s) to queue: ${nums}.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not add demo patients to queue.',
+      });
+    } finally {
+      addBatchLockRef.current = false;
+      setAddingBatch(false);
+    }
+  };
+
+  const toggleSelectWaiting = (tokenId: string) => {
+    setSelectedWaitingIds((prev) =>
+      prev.includes(tokenId) ? prev.filter((id) => id !== tokenId) : [...prev, tokenId],
+    );
+  };
+
+  const handleBatchStatus = async (status: 'Called' | 'Skipped') => {
+    if (batchActionBusy || selectedWaitingIds.length === 0) return;
+    setBatchActionBusy(true);
+    setNotice(null);
+    const targets = waitingTokens.filter((t) => selectedWaitingIds.includes(t.id));
+    let updatedCount = 0;
+    let firstError: string | null = null;
+    for (const token of targets) {
+      try {
+        const updated = await apiRequest<QueueToken>(
+          `/queues/tokens/${encodeURIComponent(token.id)}/status`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              queue_status: status,
+              note: `Batch marked ${status} by ${user.name}`,
+            }),
+          },
+        );
+        applyAuthoritativeToken(updated);
+        updatedCount += 1;
+      } catch (err) {
+        if (!firstError) {
+          firstError = err instanceof ApiError ? err.message : `Could not update ${token.token_number}.`;
+        }
+      }
+    }
+    setSelectedWaitingIds([]);
+    await loadQueue();
+    onRefreshDepartments();
+    setBatchActionBusy(false);
+    if (updatedCount > 0 && !firstError) {
+      setNotice({ type: 'ok', text: `Moved ${updatedCount} selected patient(s) to ${status}.` });
+    } else if (updatedCount > 0 && firstError) {
+      setNotice({ type: 'err', text: `Updated ${updatedCount} patient(s), with error: ${firstError}` });
+    } else if (firstError) {
+      setNotice({ type: 'err', text: firstError });
     }
   };
 
@@ -731,6 +850,22 @@ export function DoctorDashboard({
             <RefreshCw className="w-3.5 h-3.5" />
             Refresh
           </button>
+          {queueData?.grace_settings?.demo_mode && (
+            <button
+              type="button"
+              disabled={addingBatch || busyId !== null}
+              onClick={() => void handleAddMoreDemoQueue()}
+              title="Add a batch of simulated demo patients to the queue"
+              className="inline-flex h-9 items-center gap-1.5 px-3.5 text-xs font-semibold text-amber-900 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 rounded-lg hover:bg-amber-200 dark:hover:bg-amber-900/60 active:scale-[0.97] disabled:opacity-50 transition-all cursor-pointer"
+            >
+              {addingBatch ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserPlus className="w-3.5 h-3.5" />
+              )}
+              + Add More Patient Queue
+            </button>
+          )}
           <button
             type="button"
             disabled={busyId !== null || waitingTokens.length === 0}
@@ -767,33 +902,67 @@ export function DoctorDashboard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {queueData?.grace_settings?.demo_mode && (
-            <button
-              type="button"
-              disabled={togglingArrivals}
-              onClick={handleToggleDemoArrivals}
-              title={
-                queueData.grace_settings.auto_demo_arrivals_enabled !== false
-                  ? 'Pause automatic demo patient arrivals'
-                  : 'Resume automatic demo patient arrivals'
-              }
-              className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md font-semibold border transition-all active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
-                queueData.grace_settings.auto_demo_arrivals_enabled !== false
-                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50'
-                  : 'bg-white dark:bg-[#131F33] text-[#475569] dark:text-[#CBD5E1] border-slate-300 dark:border-[#2B3B52] hover:bg-slate-50 dark:hover:bg-[#1B2B45]'
-              }`}
-            >
-              {togglingArrivals ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : queueData.grace_settings.auto_demo_arrivals_enabled !== false ? (
-                <Pause className="w-3 h-3" />
-              ) : (
-                <Play className="w-3 h-3" />
-              )}
-              <span>
-                Demo Arrivals:{' '}
-                {queueData.grace_settings.auto_demo_arrivals_enabled !== false ? 'Running' : 'Paused'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={togglingArrivals}
+                onClick={() => void handleToggleDemoArrivals()}
+                title={
+                  queueData.grace_settings.auto_demo_arrivals_enabled !== false
+                    ? 'Pause automatic demo patient arrivals'
+                    : 'Resume automatic demo patient arrivals'
+                }
+                className={`inline-flex h-7 items-center gap-1.5 px-2.5 rounded-md font-semibold border transition-all active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
+                  queueData.grace_settings.auto_demo_arrivals_enabled !== false
+                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                    : 'bg-white dark:bg-[#131F33] text-[#475569] dark:text-[#CBD5E1] border-slate-300 dark:border-[#2B3B52] hover:bg-slate-50 dark:hover:bg-[#1B2B45]'
+                }`}
+              >
+                {togglingArrivals ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : queueData.grace_settings.auto_demo_arrivals_enabled !== false ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3" />
+                )}
+                <span>
+                  Demo Arrivals:{' '}
+                  {queueData.grace_settings.auto_demo_arrivals_enabled !== false ? 'Running' : 'Paused'}
+                </span>
+              </button>
+              <label className="inline-flex items-center gap-1 text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
+                <span>Interval</span>
+                <select
+                  aria-label="Demo arrival interval"
+                  disabled={togglingArrivals}
+                  value={queueData.grace_settings.demo_arrival_interval_seconds ?? 45}
+                  onChange={(e) => void handleToggleDemoArrivals(Number(e.target.value))}
+                  className="h-7 px-1.5 rounded-md border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#131F33] text-[#123B66] dark:text-[#F3F6FC] font-semibold"
+                >
+                  <option value={15}>15s</option>
+                  <option value={30}>30s</option>
+                  <option value={45}>45s</option>
+                  <option value={60}>60s</option>
+                  <option value={120}>120s</option>
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
+                <span>Batch</span>
+                <select
+                  aria-label="Demo queue batch size"
+                  disabled={addingBatch}
+                  value={demoBatchSize}
+                  onChange={(e) => setDemoBatchSize(Number(e.target.value))}
+                  className="h-7 px-1.5 rounded-md border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#131F33] text-[#123B66] dark:text-[#F3F6FC] font-semibold"
+                >
+                  {[1, 2, 3, 5, 8, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
           {user.role === 'Admin' ? (
             <div className="flex items-center gap-1.5">
@@ -1213,8 +1382,43 @@ export function DoctorDashboard({
 
       {/* Waiting Queue Table */}
       <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex items-center justify-between">
-          <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">Waiting Queue</h2>
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-display font-bold text-[#123B66] dark:text-[#F3F6FC]">Waiting Queue</h2>
+            {selectedWaitingIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-semibold text-[#1769E0] dark:text-[#93C5FD]">
+                  {selectedWaitingIds.length} selected
+                </span>
+                <button
+                  type="button"
+                  disabled={batchActionBusy}
+                  onClick={() => void handleBatchStatus('Called')}
+                  className="inline-flex h-7 items-center gap-1 px-2.5 rounded-md font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] disabled:opacity-50 cursor-pointer"
+                >
+                  {batchActionBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <PhoneCall className="w-3 h-3" />}
+                  Call Selected
+                </button>
+                <button
+                  type="button"
+                  disabled={batchActionBusy}
+                  onClick={() => void handleBatchStatus('Skipped')}
+                  className="inline-flex h-7 items-center gap-1 px-2.5 rounded-md font-semibold text-[#7C3AED] dark:text-[#C4B5FD] bg-white dark:bg-[#0E192A] border border-slate-300 dark:border-[#2B3B52] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <SkipForward className="w-3 h-3" />
+                  Skip Selected
+                </button>
+                <button
+                  type="button"
+                  disabled={batchActionBusy}
+                  onClick={() => setSelectedWaitingIds([])}
+                  className="h-7 px-2 text-[#64748B] dark:text-[#9FB0C7] hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
           <span className="text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
             {waitingTokens.length} waiting
           </span>
@@ -1223,9 +1427,27 @@ export function DoctorDashboard({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-[#2B3B52] bg-[#F8FAFC] dark:bg-[#0E192A] text-xs font-semibold text-[#64748B] dark:text-[#9FB0C7]">
+                <th className="py-3 px-3 w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all waiting patients"
+                    disabled={waitingTokens.length === 0 || busyId !== null}
+                    checked={
+                      waitingTokens.length > 0 &&
+                      waitingTokens.every((t) => selectedWaitingIds.includes(t.id))
+                    }
+                    onChange={(e) =>
+                      setSelectedWaitingIds(
+                        e.target.checked ? waitingTokens.map((t) => t.id) : [],
+                      )
+                    }
+                    className="h-4 w-4 rounded border-slate-300 accent-[#1769E0] cursor-pointer"
+                  />
+                </th>
                 <th className="py-3 px-4">#</th>
                 <th className="py-3 px-4">Token</th>
                 <th className="py-3 px-4">Patient</th>
+                <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Issued</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -1234,8 +1456,26 @@ export function DoctorDashboard({
               {!loading &&
                 waitingTokens.map((t, idx) => {
                   const isBusy = busyId === t.id;
+                  const isSelected = selectedWaitingIds.includes(t.id);
                   return (
-                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#182740]">
+                    <tr
+                      key={t.id}
+                      className={
+                        isSelected
+                          ? 'bg-[#EAF3FF]/45 dark:bg-[#13294B]/45'
+                          : 'hover:bg-slate-50 dark:hover:bg-[#182740]'
+                      }
+                    >
+                      <td className="py-3.5 px-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select patient ${t.patient_name || t.token_number}`}
+                          disabled={isBusy || batchActionBusy}
+                          checked={isSelected}
+                          onChange={() => toggleSelectWaiting(t.id)}
+                          className="h-4 w-4 rounded border-slate-300 accent-[#1769E0] cursor-pointer"
+                        />
+                      </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
                         #{idx + 1}
                       </td>
@@ -1248,13 +1488,18 @@ export function DoctorDashboard({
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium text-[#172B4D] dark:text-[#E2EEFF]">
                             {t.patient_name}
                           </span>
                           {t.is_demo && (
                             <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                               DEMO
+                            </span>
+                          )}
+                          {t.priority_category && t.priority_category !== 'Standard' && t.priority !== 'Emergency' && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EAF3FF] text-[#1769E0] dark:bg-[#183B68] dark:text-[#93C5FD]">
+                              {t.priority_category}
                             </span>
                           )}
                         </div>
@@ -1267,6 +1512,9 @@ export function DoctorDashboard({
                             <span>{t.priority_note}</span>
                           </div>
                         )}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-[#475569] dark:text-[#CBD5E1] whitespace-nowrap">
+                        {t.department_name || queueData?.department?.name || 'OPD'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums whitespace-nowrap">
                         {formatTime(t.issued_at)}
@@ -1344,7 +1592,7 @@ export function DoctorDashboard({
                 })}
               {!loading && waitingTokens.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
+                  <td colSpan={7} className="py-10 text-center text-sm text-[#64748B] dark:text-[#9FB0C7]">
                     Queue is clear. No patients waiting right now.
                   </td>
                 </tr>
@@ -1711,7 +1959,7 @@ export function DoctorDashboard({
                 </div>
                 <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#B45309] dark:text-[#FCD34D] bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2 py-0.5 rounded">
                   <Info className="w-3 h-3 shrink-0" />
-                  Saved in-app log · External SMS/WhatsApp not connected
+                  Saved persistently · {msgToken.is_demo ? 'Static demo patient (no automatic replies)' : 'External SMS/WhatsApp not connected'}
                 </p>
               </div>
               <button

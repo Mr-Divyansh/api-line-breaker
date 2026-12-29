@@ -324,6 +324,9 @@ export interface QueueSettings {
   auto_advance_enabled: boolean;
   auto_demo_arrivals_enabled?: boolean;
   demo_arrival_interval_seconds?: number;
+  demo_max_waiting_per_dept?: number;
+  demo_max_total_tokens?: number;
+  demo_batch_size?: number;
   demo_mode: boolean;
   hospital_name?: string;
   hospital_address?: string;

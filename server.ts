@@ -865,6 +865,168 @@ function isRuntimeDemoMode(): boolean {
   );
 }
 
+/**
+ * Controls demo-patient simulation (automatic arrivals + manual "+ Add More Patient Queue").
+ * Unlike `isRuntimeDemoMode()`, this may remain active when connected to Supabase PostgreSQL
+ * for hackathon demos so generated fake patients persist in the database.
+ */
+function isDemoSimulationEnabled(): boolean {
+  if (process.env.ENABLE_DEMO_SIMULATION === 'false') return false;
+  if (process.env.ENABLE_DEMO_SIMULATION === 'true') return true;
+  if (process.env.NODE_ENV === 'production') {
+    return process.env.ALLOW_DEMO_IN_PROD === 'true';
+  }
+  return DEMO_MODE_ENABLED;
+}
+
+let demoArrivalCounter = 0;
+const recentDemoBatches = new Map<string, { ts: number; data: Record<string, unknown> }>();
+const DEMO_BATCH_DEDUPE_MS = 30_000;
+
+function cleanupExpiredDemoBatches(nowMs: number) {
+  for (const [key, entry] of recentDemoBatches.entries()) {
+    if (nowMs - entry.ts > DEMO_BATCH_DEDUPE_MS) {
+      recentDemoBatches.delete(key);
+    }
+  }
+}
+
+function getNextDemoPatientReference(): string {
+  let num = patients.filter((p) => p.is_demo).length + 1;
+  const existingRefs = new Set(patients.map((p) => p.patient_reference));
+  while (existingRefs.has(`DEMO-PT-${String(num).padStart(4, '0')}`)) {
+    num += 1;
+  }
+  return `DEMO-PT-${String(num).padStart(4, '0')}`;
+}
+
+async function createDemoQueuePatient(options?: {
+  targetDepartmentId?: string | null;
+  preferredDoctorId?: string | null;
+  actorLabel?: string;
+}): Promise<{ ok: true; token: StoredToken; patientName: string; departmentName: string } | { ok: false; reason: string }> {
+  const activeDemoCount = tokens.filter(
+    (t) => t.is_demo && (t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation'),
+  ).length;
+  const maxTotal = Math.max(5, queueSettings.demo_max_total_tokens || 45);
+  if (activeDemoCount >= maxTotal) {
+    return { ok: false, reason: `Maximum active demo queue size (${maxTotal}) reached.` };
+  }
+
+  const maxWaiting = Math.max(1, queueSettings.demo_max_waiting_per_dept || 8);
+  demoArrivalCounter += 1;
+  const draft = buildDemoPatientDraft(departments, tokens, patients, demoArrivalCounter, {
+    maxWaitingPerDept: maxWaiting,
+    targetDepartmentId: options?.targetDepartmentId ?? null,
+    includeInitialMessage: true,
+  });
+  if (!draft) {
+    return {
+      ok: false,
+      reason: options?.targetDepartmentId
+        ? `Selected department is already at the waiting cap (${maxWaiting}).`
+        : `All active departments are at the waiting cap (${maxWaiting}).`,
+    };
+  }
+
+  const deptDoctors = users.filter(
+    (u) => u.role === 'Doctor' && u.is_active && u.department_id === draft.department.id,
+  );
+  const preferredDoc = options?.preferredDoctorId
+    ? deptDoctors.find((d) => d.id === options.preferredDoctorId)
+    : null;
+  const assignedDoc =
+    preferredDoc ??
+    (deptDoctors.length > 0 ? deptDoctors[demoArrivalCounter % deptDoctors.length] : null);
+
+  const isPg = getDatabaseStatus().mode === 'postgres';
+  const demoPatient = {
+    id: nextEntityId('pat-demo', isPg),
+    patient_reference: getNextDemoPatientReference(),
+    full_name: draft.full_name,
+    age: draft.age,
+    phone: draft.phone,
+    visit_reason: draft.visit_reason,
+    created_at: new Date().toISOString(),
+    is_demo: true,
+  };
+
+  if (isPg) {
+    const savedPat = await pgPersistPatient(demoPatient);
+    if (!savedPat) {
+      return { ok: false, reason: 'Could not save demo patient to Supabase PostgreSQL.' };
+    }
+  } else {
+    void pgPersistPatient(demoPatient);
+  }
+  patients.unshift(demoPatient);
+
+  const { token } = issueTokenInternal({
+    dept: draft.department,
+    patientId: demoPatient.id,
+    initialMessage: draft.initial_message || null,
+    doctorId: assignedDoc?.id ?? null,
+    priority: 'Standard',
+    priorityCategory: draft.priority_category === 'Standard' ? 'Standard' : draft.priority_category,
+    source: 'Self-Service',
+    actorLabel: options?.actorLabel ?? 'Demo Arrival Simulator',
+    isDemo: true,
+  });
+
+  if (isPg) {
+    const savedTok = await pgPersistQueueTokenInsert({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
+    if (!savedTok) {
+      const idx = tokens.findIndex((t) => t.id === token.id);
+      if (idx >= 0) tokens.splice(idx, 1);
+      const pIdx = patients.findIndex((p) => p.id === demoPatient.id);
+      if (pIdx >= 0) patients.splice(pIdx, 1);
+      return { ok: false, reason: 'Could not save demo token to Supabase PostgreSQL.' };
+    }
+  } else {
+    void pgPersistQueueTokenInsert({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
+  }
+
+  if (draft.initial_message) {
+    await appendTokenMessage({
+      token,
+      senderId: null,
+      clientMessageId: `demo-init-${token.id}`,
+      senderRole: 'Patient',
+      senderName: `${demoPatient.full_name} [DEMO] (${token.token_number})`,
+      body: draft.initial_message,
+      simulated: true,
+    });
+  }
+
+  // Only prune in-memory closed demo records when NOT backed by persistent Postgres/Supabase
+  if (!isPg) {
+    pruneExcessClosedDemoRecords(tokens, patients, maxTotal);
+  }
+
+  broadcastQueueEvent({
+    type: 'token:created',
+    department_id: draft.department.id,
+    token_number: token.token_number,
+    queue_status: token.queue_status,
+    entity_id: token.id,
+    reason: 'demo_arrival',
+    is_demo: true,
+  });
+
+  return {
+    ok: true,
+    token,
+    patientName: demoPatient.full_name,
+    departmentName: draft.department.name,
+  };
+}
+
 const recentPublicSubmissions = new Map<string, number>();
 const PUBLIC_DEDUPE_WINDOW_MS = 15_000;
 
@@ -926,7 +1088,7 @@ app.get('/api/v1/events/queue', (req, res) => {
 });
 
 function getLiveQueueSettings() {
-  const demoActive = isRuntimeDemoMode();
+  const demoActive = isDemoSimulationEnabled();
   return {
     ...queueSettings,
     demo_mode: demoActive,
@@ -945,12 +1107,34 @@ const patchSettingsSchema = z.object({
   auto_advance_enabled: z.boolean().optional(),
   auto_demo_arrivals_enabled: z.boolean().optional(),
   demo_arrival_interval_seconds: z.coerce.number().int().min(15).max(300).optional(),
+  demo_max_waiting_per_dept: z.coerce.number().int().min(1).max(30).optional(),
+  demo_max_total_tokens: z.coerce.number().int().min(5).max(200).optional(),
+  demo_batch_size: z.coerce.number().int().min(1).max(10).optional(),
   hospital_name: z.string().trim().min(2).max(120).optional(),
   hospital_address: z.string().trim().min(4).max(200).optional(),
   hospital_contact: z.string().trim().min(4).max(60).optional(),
   token_prefix_mode: z.enum(['Department Code', 'Sequential']).optional(),
   allow_walk_in_self_service: z.boolean().optional(),
 });
+
+function persistCurrentQueueSettings() {
+  return pgPersistQueueSettings(HOSPITAL.id, {
+    grace_period_seconds: queueSettings.grace_period_seconds,
+    default_extension_minutes: queueSettings.default_extension_minutes,
+    auto_no_show_enabled: queueSettings.auto_no_show_enabled,
+    auto_advance_enabled: queueSettings.auto_advance_enabled,
+    auto_demo_arrivals_enabled: queueSettings.auto_demo_arrivals_enabled,
+    demo_arrival_interval_seconds: queueSettings.demo_arrival_interval_seconds,
+    demo_max_waiting_per_dept: queueSettings.demo_max_waiting_per_dept,
+    demo_max_total_tokens: queueSettings.demo_max_total_tokens,
+    demo_batch_size: queueSettings.demo_batch_size,
+    hospital_name: queueSettings.hospital_name,
+    hospital_address: queueSettings.hospital_address,
+    hospital_contact: queueSettings.hospital_contact,
+    token_prefix_mode: queueSettings.token_prefix_mode,
+    allow_walk_in_self_service: queueSettings.allow_walk_in_self_service,
+  });
+}
 
 function handleUpdateSettings(req: AuthedRequest, res: Response) {
   const parsed = patchSettingsSchema.safeParse(req.body);
@@ -963,10 +1147,19 @@ function handleUpdateSettings(req: AuthedRequest, res: Response) {
   if (d.auto_no_show_enabled !== undefined) queueSettings.auto_no_show_enabled = d.auto_no_show_enabled;
   if (d.auto_advance_enabled !== undefined) queueSettings.auto_advance_enabled = d.auto_advance_enabled;
   if (d.auto_demo_arrivals_enabled !== undefined) {
-    queueSettings.auto_demo_arrivals_enabled = isRuntimeDemoMode() ? d.auto_demo_arrivals_enabled : false;
+    queueSettings.auto_demo_arrivals_enabled = isDemoSimulationEnabled() ? d.auto_demo_arrivals_enabled : false;
   }
   if (d.demo_arrival_interval_seconds !== undefined) {
     queueSettings.demo_arrival_interval_seconds = d.demo_arrival_interval_seconds;
+  }
+  if (d.demo_max_waiting_per_dept !== undefined) {
+    queueSettings.demo_max_waiting_per_dept = d.demo_max_waiting_per_dept;
+  }
+  if (d.demo_max_total_tokens !== undefined) {
+    queueSettings.demo_max_total_tokens = d.demo_max_total_tokens;
+  }
+  if (d.demo_batch_size !== undefined) {
+    queueSettings.demo_batch_size = d.demo_batch_size;
   }
   if (d.hospital_name !== undefined) {
     queueSettings.hospital_name = d.hospital_name;
@@ -984,17 +1177,7 @@ function handleUpdateSettings(req: AuthedRequest, res: Response) {
   if (d.allow_walk_in_self_service !== undefined) {
     queueSettings.allow_walk_in_self_service = d.allow_walk_in_self_service;
   }
-  void pgPersistQueueSettings(HOSPITAL.id, {
-    grace_period_seconds: queueSettings.grace_period_seconds,
-    default_extension_minutes: queueSettings.default_extension_minutes,
-    auto_no_show_enabled: queueSettings.auto_no_show_enabled,
-    auto_advance_enabled: queueSettings.auto_advance_enabled,
-    hospital_name: queueSettings.hospital_name,
-    hospital_address: queueSettings.hospital_address,
-    hospital_contact: queueSettings.hospital_contact,
-    token_prefix_mode: queueSettings.token_prefix_mode,
-    allow_walk_in_self_service: queueSettings.allow_walk_in_self_service,
-  });
+  void persistCurrentQueueSettings();
   recordAudit(
     req.user!,
     `Updated hospital settings (grace: ${queueSettings.grace_period_seconds}s, auto no-show: ${queueSettings.auto_no_show_enabled ? 'on' : 'off'}, self-service: ${queueSettings.allow_walk_in_self_service ? 'on' : 'off'}, demo arrivals: ${queueSettings.auto_demo_arrivals_enabled ? 'on' : 'off'})`,
@@ -1011,24 +1194,45 @@ app.get('/api/v1/admin/settings', requireRoles('Admin'), (_req, res) => {
 });
 app.patch('/api/v1/admin/settings', requireRoles('Admin'), handleUpdateSettings);
 
-// DEMO MODE ONLY: allow Doctor/Admin to pause or resume automatic fictional demo arrivals
+// DEMO SIMULATION: allow Doctor/Admin to pause, resume, or tune automatic demo arrivals
 const toggleDemoArrivalsSchema = z.object({
   enabled: z.boolean().optional(),
+  demo_arrival_interval_seconds: z.coerce.number().int().min(15).max(300).optional(),
+  demo_max_waiting_per_dept: z.coerce.number().int().min(1).max(30).optional(),
+  demo_max_total_tokens: z.coerce.number().int().min(5).max(200).optional(),
+  demo_batch_size: z.coerce.number().int().min(1).max(10).optional(),
 });
 
-app.post('/api/v1/demo/arrivals/toggle', requireRoles('Doctor', 'Admin'), (req: AuthedRequest, res) => {
-  if (!isRuntimeDemoMode()) {
-    return apiError(res, 403, 'DEMO_MODE_DISABLED', 'Demo patient arrivals are disabled when connected to a real database.');
+app.post('/api/v1/demo/arrivals/toggle', requireRoles('Doctor', 'Admin'), async (req: AuthedRequest, res) => {
+  if (!isDemoSimulationEnabled()) {
+    return apiError(res, 403, 'DEMO_MODE_DISABLED', 'Demo patient simulation is disabled in this environment.');
   }
   const parsed = toggleDemoArrivalsSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
-    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid toggle request.');
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid demo simulation settings.');
   }
-  const next = parsed.data.enabled !== undefined ? parsed.data.enabled : !queueSettings.auto_demo_arrivals_enabled;
+  const next = parsed.data.enabled !== undefined ? parsed.data.enabled : queueSettings.auto_demo_arrivals_enabled;
   queueSettings.auto_demo_arrivals_enabled = next;
+  if (parsed.data.demo_arrival_interval_seconds !== undefined) {
+    queueSettings.demo_arrival_interval_seconds = parsed.data.demo_arrival_interval_seconds;
+  }
+  if (parsed.data.demo_max_waiting_per_dept !== undefined) {
+    queueSettings.demo_max_waiting_per_dept = parsed.data.demo_max_waiting_per_dept;
+  }
+  if (parsed.data.demo_max_total_tokens !== undefined) {
+    queueSettings.demo_max_total_tokens = parsed.data.demo_max_total_tokens;
+  }
+  if (parsed.data.demo_batch_size !== undefined) {
+    queueSettings.demo_batch_size = parsed.data.demo_batch_size;
+  }
+  if (getDatabaseStatus().mode === 'postgres') {
+    await persistCurrentQueueSettings();
+  } else {
+    void persistCurrentQueueSettings();
+  }
   recordAudit(
     req.user!,
-    `${next ? 'Resumed' : 'Paused'} automatic demo patient arrivals`,
+    `${next ? 'Enabled' : 'Paused'} demo patient arrivals (interval: ${queueSettings.demo_arrival_interval_seconds}s, max/dept: ${queueSettings.demo_max_waiting_per_dept}, batch: ${queueSettings.demo_batch_size})`,
     'Settings',
     'demo-arrivals',
   );
@@ -1039,8 +1243,97 @@ app.post('/api/v1/demo/arrivals/toggle', requireRoles('Doctor', 'Admin'), (req: 
       demo_mode: true,
       auto_demo_arrivals_enabled: queueSettings.auto_demo_arrivals_enabled,
       demo_arrival_interval_seconds: queueSettings.demo_arrival_interval_seconds,
+      demo_max_waiting_per_dept: queueSettings.demo_max_waiting_per_dept,
+      demo_max_total_tokens: queueSettings.demo_max_total_tokens,
+      demo_batch_size: queueSettings.demo_batch_size,
     },
   });
+});
+
+// DEMO SIMULATION: "+ Add More Patient Queue" button (idempotent, persisted in Supabase/PG when connected)
+const addDemoBatchSchema = z.object({
+  count: z.coerce.number().int().min(1).max(10).optional(),
+  department_id: z.string().trim().min(1).max(80).optional().nullable(),
+  idempotency_key: z.string().trim().min(6).max(100).optional(),
+});
+
+app.post('/api/v1/demo/arrivals/add-batch', requireRoles('Doctor', 'Admin', 'Receptionist'), async (req: AuthedRequest, res) => {
+  if (!isDemoSimulationEnabled()) {
+    return apiError(res, 403, 'DEMO_MODE_DISABLED', 'Demo patient simulation is disabled in this environment.');
+  }
+  const parsed = addDemoBatchSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid batch request (count must be 1 to 10).');
+  }
+
+  const nowMs = Date.now();
+  cleanupExpiredDemoBatches(nowMs);
+  const idempotencyKey = parsed.data.idempotency_key
+    ? `${req.user!.id}:${parsed.data.idempotency_key}`
+    : null;
+  if (idempotencyKey) {
+    const cached = recentDemoBatches.get(idempotencyKey);
+    if (cached) {
+      return res.status(200).json({
+        success: true,
+        data: { ...cached.data, deduplicated: true },
+      });
+    }
+  }
+
+  const requestedCount = parsed.data.count ?? queueSettings.demo_batch_size ?? 3;
+  const scopedDeptId =
+    req.user!.role === 'Doctor'
+      ? req.user!.department_id
+      : parsed.data.department_id || null;
+
+  const outcome = await queueMutex.run(async () => {
+    applyGraceSweepSync();
+    const created: ReturnType<typeof formatToken>[] = [];
+    let stopReason: string | null = null;
+    for (let i = 0; i < requestedCount; i += 1) {
+      const result = await createDemoQueuePatient({
+        targetDepartmentId: scopedDeptId,
+        preferredDoctorId: req.user!.role === 'Doctor' ? req.user!.id : null,
+        actorLabel: `${req.user!.name} (Demo Queue Batch)`,
+      });
+      if (!result.ok) {
+        stopReason = result.reason;
+        break;
+      }
+      created.push(formatToken(result.token, true));
+    }
+    if (created.length > 0) {
+      recordAudit(
+        req.user!,
+        `Added ${created.length} demo patient(s) to queue (${created.map((t) => t.token_number).join(', ')})`,
+        'QueueToken',
+        created[0].id,
+      );
+    }
+    return { created, stopReason };
+  });
+
+  if (outcome.created.length === 0) {
+    return apiError(
+      res,
+      409,
+      'QUEUE_AT_CAPACITY',
+      outcome.stopReason || 'Unable to add demo patients right now because the queue is at its configured limit.',
+    );
+  }
+
+  const payload = {
+    added_count: outcome.created.length,
+    requested_count: requestedCount,
+    tokens: outcome.created,
+    partial_reason: outcome.stopReason,
+    deduplicated: false,
+  };
+  if (idempotencyKey) {
+    recentDemoBatches.set(idempotencyKey, { ts: nowMs, data: payload });
+  }
+  return res.status(201).json({ success: true, data: payload });
 });
 
 // =====================================================================
@@ -4473,6 +4766,11 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
     if (typeof s.default_extension_minutes === 'number') queueSettings.default_extension_minutes = s.default_extension_minutes;
     if (typeof s.auto_no_show_enabled === 'boolean') queueSettings.auto_no_show_enabled = s.auto_no_show_enabled;
     if (typeof s.auto_advance_enabled === 'boolean') queueSettings.auto_advance_enabled = s.auto_advance_enabled;
+    if (typeof s.auto_demo_arrivals_enabled === 'boolean') queueSettings.auto_demo_arrivals_enabled = s.auto_demo_arrivals_enabled;
+    if (typeof s.demo_arrival_interval_seconds === 'number') queueSettings.demo_arrival_interval_seconds = s.demo_arrival_interval_seconds;
+    if (typeof s.demo_max_waiting_per_dept === 'number') queueSettings.demo_max_waiting_per_dept = s.demo_max_waiting_per_dept;
+    if (typeof s.demo_max_total_tokens === 'number') queueSettings.demo_max_total_tokens = s.demo_max_total_tokens;
+    if (typeof s.demo_batch_size === 'number') queueSettings.demo_batch_size = s.demo_batch_size;
     if (typeof s.hospital_name === 'string' && s.hospital_name) {
       queueSettings.hospital_name = s.hospital_name;
       HOSPITAL.name = s.hospital_name;
@@ -4632,11 +4930,10 @@ async function startServer() {
   }, 2_000);
   graceSweepTimer.unref?.();
 
-  // Automatic fictional demo patient arrivals (STRICTLY DEMO MODE ONLY)
-  let demoArrivalCounter = 0;
+  // Automatic fictional demo patient arrivals (persisted to Supabase/PostgreSQL when connected; never auto-replies)
   let lastDemoArrivalMs = Date.now();
   const demoArrivalTimer = setInterval(() => {
-    if (!isRuntimeDemoMode() || !queueSettings.auto_demo_arrivals_enabled) {
+    if (!isDemoSimulationEnabled() || !queueSettings.auto_demo_arrivals_enabled) {
       return;
     }
     const intervalMs = Math.max(15, queueSettings.demo_arrival_interval_seconds || 45) * 1000;
@@ -4644,54 +4941,10 @@ async function startServer() {
       return;
     }
     lastDemoArrivalMs = Date.now();
-    void queueMutex.run(() => {
-      if (!isRuntimeDemoMode() || !queueSettings.auto_demo_arrivals_enabled) return;
+    void queueMutex.run(async () => {
+      if (!isDemoSimulationEnabled() || !queueSettings.auto_demo_arrivals_enabled) return;
       applyGraceSweepSync();
-      demoArrivalCounter += 1;
-      const draft = buildDemoPatientDraft(departments, tokens, patients, demoArrivalCounter);
-      if (!draft) return;
-
-      const deptDoctors = users.filter(
-        (u) => u.role === 'Doctor' && u.is_active && u.department_id === draft.department.id,
-      );
-      const assignedDoc =
-        deptDoctors.length > 0
-          ? deptDoctors[demoArrivalCounter % deptDoctors.length]
-          : null;
-
-      const demoPatient = {
-        id: nextId('pat-demo'),
-        patient_reference: getNextPatientReference(),
-        full_name: draft.full_name,
-        age: draft.age,
-        phone: draft.phone,
-        visit_reason: draft.visit_reason,
-        created_at: new Date().toISOString(),
-        is_demo: true,
-      };
-      patients.unshift(demoPatient);
-
-      const { token } = issueTokenInternal({
-        dept: draft.department,
-        patientId: demoPatient.id,
-        doctorId: assignedDoc?.id ?? null,
-        priority: 'Standard',
-        source: 'Self-Service',
-        actorLabel: 'Demo Arrival Simulator',
-        isDemo: true,
-      });
-
-      pruneExcessClosedDemoRecords(tokens, patients);
-
-      broadcastQueueEvent({
-        type: 'token:created',
-        department_id: draft.department.id,
-        token_number: token.token_number,
-        queue_status: token.queue_status,
-        entity_id: token.id,
-        reason: 'demo_arrival',
-        is_demo: true,
-      });
+      await createDemoQueuePatient({ actorLabel: 'Demo Arrival Simulator' });
     });
   }, 5_000);
   demoArrivalTimer.unref?.();

@@ -433,11 +433,16 @@ export async function handleDemoApiRequest(
     }
   }
 
-  // Demo arrivals toggle (handled locally)
+  // Demo arrivals toggle & tuning (handled locally)
   if (pathname === '/demo/arrivals/toggle' && method === 'POST') {
     const user = await requireActiveDemoUser();
+    const patch: Record<string, unknown> = {};
+    if (typeof body.enabled === 'boolean') patch.auto_demo_arrivals_enabled = body.enabled;
+    if (typeof body.demo_arrival_interval_seconds === 'number') {
+      patch.demo_arrival_interval_seconds = Math.max(15, Math.min(300, Math.round(body.demo_arrival_interval_seconds)));
+    }
     const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
-      engine.updateSettings(user, { auto_demo_arrivals_enabled: Boolean(body.enabled) }),
+      engine.updateSettings(user, patch),
     );
     return {
       handled: true,
@@ -445,6 +450,63 @@ export async function handleDemoApiRequest(
         demo_mode: true,
         auto_demo_arrivals_enabled: Boolean(updated.auto_demo_arrivals_enabled),
         demo_arrival_interval_seconds: updated.demo_arrival_interval_seconds ?? 45,
+        demo_max_waiting_per_dept: updated.demo_max_waiting_per_dept ?? 8,
+        demo_max_total_tokens: updated.demo_max_total_tokens ?? 45,
+        demo_batch_size: updated.demo_batch_size ?? 3,
+      },
+    };
+  }
+
+  // Demo arrivals manual batch addition ("+ Add More Patient Queue")
+  if (pathname === '/demo/arrivals/add-batch' && method === 'POST') {
+    const user = await requireActiveDemoUser();
+    const count = Math.max(1, Math.min(10, Number(body.count ?? 3) || 3));
+    const deptId =
+      user.role === 'Doctor'
+        ? (user.department_id ?? 'dept-gm')
+        : (typeof body.department_id === 'string' && body.department_id ? body.department_id : 'dept-gm');
+    const demoNames = [
+      'Aarav Sharma', 'Diya Patel', 'Kabir Verma', 'Meera Nair', 'Rohan Kulkarni',
+      'Ananya Singh', 'Vikram Joshi', 'Priya Deshmukh', 'Karan Malhotra', 'Neha Bansal',
+    ];
+    const demoComplaints = [
+      'Seasonal fever and body ache',
+      'Blood pressure follow-up check',
+      'Mild sore throat and cough',
+      'Routine prescription renewal',
+      'Follow-up health review',
+    ];
+    const tokens = await commitLocalDemoMutation('token:created', (engine) => {
+      const created: unknown[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const seed = Math.floor(Date.now() / 1000) + i;
+        const name = demoNames[(seed + i * 3) % demoNames.length];
+        const complaint = demoComplaints[(seed + i) % demoComplaints.length];
+        const res = engine.registerToken({
+          full_name: name,
+          age: 24 + ((seed * 7 + i * 5) % 42),
+          phone: `555-01${String((seed + i * 17) % 9000 + 1000).slice(0, 4)}`,
+          department_id: deptId,
+          visit_reason: complaint,
+          priority: 'Standard',
+          registration_source: 'Self-Service',
+        });
+        engine.postPatientMessageByTracking(
+          res.tracking_token,
+          `[DEMO] Initial complaint: ${complaint}.`,
+        );
+        created.push(res.token);
+      }
+      return created;
+    });
+    return {
+      handled: true,
+      data: {
+        added_count: tokens.length,
+        requested_count: count,
+        tokens,
+        partial_reason: null,
+        deduplicated: false,
       },
     };
   }

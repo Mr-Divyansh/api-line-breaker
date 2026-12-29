@@ -103,7 +103,6 @@ export function StaffLoginView({
   const [patientEmail, setPatientEmail] = useState('');
   const [patientPassword, setPatientPassword] = useState('');
   const [patientAuthBusy, setPatientAuthBusy] = useState(false);
-  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
 
   const activeDepartments = departments.filter((d) => d.is_active !== false);
   const chosenDept =
@@ -129,13 +128,6 @@ export function StaffLoginView({
       })
       .catch(() => {
         if (active) setDemoInfo(null);
-      });
-    apiRequest<{ configured: boolean }>('/auth/supabase/config')
-      .then((cfg) => {
-        if (active && cfg?.configured) setSupabaseConfigured(true);
-      })
-      .catch(() => {
-        if (active) setSupabaseConfigured(false);
       });
     return () => {
       active = false;
@@ -996,9 +988,7 @@ export function StaffLoginView({
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span className="text-[11px] text-[#64748B] dark:text-white/55">
-                          {supabaseConfigured
-                            ? 'Supabase Auth is configured for verified Google / email sign-in.'
-                            : 'Uses isolated server-side patient sessions (HttpOnly cookie).'}
+                          Uses simple demo patient sessions (HttpOnly cookie).
                         </span>
                         <button
                           type="submit"
