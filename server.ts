@@ -26,6 +26,7 @@ import {
   getClientIp,
   hashPassword,
   hashTrackingCredential,
+  isDemoStaffAccountAllowed,
   isStrongStaffPassword,
   isValidTrackingCredentialFormat,
   parseCookies,
@@ -889,7 +890,12 @@ app.post('/api/v1/auth/login', async (req, res) => {
   }
 
   const user = users.find((u) => u.email === email);
-  if (!user || !user.is_active || !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)) {
+  if (
+    !user ||
+    !user.is_active ||
+    !isDemoStaffAccountAllowed(Boolean(user.is_demo), process.env.NODE_ENV, getDatabaseStatus().mode) ||
+    !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)
+  ) {
     return apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 
@@ -3682,10 +3688,10 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
     pgLoadReassignments(),
   ]);
 
-  if (deptRes.ok && deptRes.data && deptRes.data.length > 0) {
+  if (deptRes.ok && deptRes.data) {
     departments.splice(0, departments.length, ...deptRes.data);
   }
-  if (staffRes.ok && staffRes.data && staffRes.data.length > 0) {
+  if (staffRes.ok && staffRes.data) {
     users.splice(0, users.length, ...staffRes.data);
   }
   if (patRes.ok && patRes.data) {
@@ -3693,6 +3699,18 @@ async function hydrateRuntimeFromPostgres(): Promise<void> {
   }
   if (tokRes.ok && tokRes.data) {
     tokens.splice(0, tokens.length, ...tokRes.data);
+    // Restore per-department token sequence counters so post-restart tokens never collide at -001
+    for (const dept of departments) {
+      let maxSeq = 0;
+      const prefix = `${dept.code}-`;
+      for (const t of tokens) {
+        if (t.department_id === dept.id && t.token_number.startsWith(prefix)) {
+          const parsed = Number.parseInt(t.token_number.slice(prefix.length), 10);
+          if (Number.isFinite(parsed) && parsed > maxSeq) maxSeq = parsed;
+        }
+      }
+      dept.last_token_seq = maxSeq;
+    }
   }
   if (apptRes.ok && apptRes.data) {
     appointments.splice(0, appointments.length, ...apptRes.data);
