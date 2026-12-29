@@ -17,9 +17,9 @@ Configure these on the **backend host** (copy names from `.env.example`; never c
 
 | Variable | Required in Production | Description |
 |---|---|---|
-| `NODE_ENV` | Yes | Set to `production`. Automatically disables `/api/v1/public/demo-accounts` and `/api/v1/public/demo-slips`. |
+| `NODE_ENV` | Yes | Set to `production`. Disables demo-account discovery and demo slips; demo staff accounts are also rejected by the staff login route. |
 | `PORT` | Optional | Listening port (defaults to `3000` or host-assigned port). |
-| `DATABASE_URL` | Yes for persistence | Managed PostgreSQL / Supabase connection string. If unset or unreachable, the server logs a warning and falls back to in-memory Demo Mode. |
+| `DATABASE_URL` | Required in production | Managed PostgreSQL / Supabase connection string. Production startup fails closed if it is missing or unreachable; it never falls back to in-memory data. |
 | `DATABASE_SSL` | Conditional | Set `true` for TLS-enabled managed PostgreSQL instances (set `false` only for private non-TLS networks). |
 | `ALLOWED_ORIGINS` | Recommended | Comma-separated allowlist for cross-origin browser requests (e.g., `https://api-line-breaker.vercel.app`). |
 | `APP_URL` | Recommended | Public canonical URL of the deployed app (e.g., `https://api-line-breaker.vercel.app`). |
@@ -31,15 +31,16 @@ Configure these on the **backend host** (copy names from `.env.example`; never c
 
 ## Database Migrations
 
-Provision a managed PostgreSQL / Supabase database and apply **all three** migrations in exact order:
+Provision a managed PostgreSQL / Supabase database and apply **all four** migrations in exact order:
 
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_rls_policies.sql`
 3. `supabase/migrations/003_complete_operations.sql`
+4. `supabase/migrations/004_smart_queue_and_notifications.sql`
 
 ## Production Deployment Steps
 
-1. Apply database migrations `001` → `002` → `003` against your production PostgreSQL / Supabase database.
+1. Apply database migrations `001` → `002` → `003` → `004` against your production PostgreSQL / Supabase database.
 2. Configure backend environment variables with `NODE_ENV=production` and `ENABLE_DEMO_ACCOUNTS=false`.
 3. Build and start the backend on your persistent Node.js host:
    - Build: `npm run build`
