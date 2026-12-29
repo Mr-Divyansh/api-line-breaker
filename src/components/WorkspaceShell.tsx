@@ -77,6 +77,9 @@ export function WorkspaceShell({
 
   return (
     <div className="alb-workspace-shell min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1220]">
+      <a href="#main-content" className="alb-skip-link">
+        Skip to main content
+      </a>
       {/* Left Sidebar (Desktop) */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-[#123B66] dark:bg-[#0E192A] dark:border-r dark:border-[#2B3B52] text-white flex-col justify-between">
         <div>
@@ -84,7 +87,8 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="cursor-pointer"
+              aria-label="API Line Breaker Home"
+              className="cursor-pointer rounded-md"
             >
               <BrandLogo size="sm" inverted />
             </button>
@@ -99,14 +103,15 @@ export function WorkspaceShell({
                   <button
                     key={item.view}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => onNavigate(item.view)}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#1769E0] text-white'
-                        : 'text-white/75 hover:text-white hover:bg-white/10'
+                        : 'text-white/80 hover:text-white hover:bg-white/10'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </button>
                 );
@@ -150,43 +155,45 @@ export function WorkspaceShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto min-w-0 max-w-full">
-            <div className="lg:hidden flex items-center gap-1">
+            <nav aria-label="Mobile workspace navigation" className="lg:hidden flex items-center gap-1">
               {navItems
                 .filter((i) => i.visible && ['reception', 'doctor', 'admin'].includes(i.view))
                 .map((i) => (
                   <button
                     key={i.view}
                     type="button"
+                    aria-label={i.label}
+                    aria-current={currentView === i.view ? 'page' : undefined}
                     onClick={() => onNavigate(i.view)}
                     className={`min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
                       currentView === i.view
                         ? 'bg-[#EAF3FF] dark:bg-[#183B68] text-[#1769E0] dark:text-[#6EA8FF]'
-                        : 'text-[#64748B] dark:text-[#B7C4D8]'
+                        : 'text-[#475569] dark:text-[#B7C4D8]'
                     }`}
                   >
                     {i.label.split(' ')[0]}
                   </button>
                 ))}
-            </div>
+            </nav>
             <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="compact" />
             <button
               type="button"
               onClick={onLogout}
               className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] hover:bg-red-50 hover:text-[#DC4545] dark:hover:bg-red-950/50 dark:hover:text-[#FCA5A5] border border-slate-200 dark:border-[#2B3B52] rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <LogOut aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">
                 {currentView === 'admin' ? 'Leave Admin Panel' : 'Leave Portal'}
               </span>
               <span className="sm:hidden">Exit</span>
             </button>
-            <span className="hidden xl:inline text-xs font-medium text-[#64748B] dark:text-[#8B9BB2] whitespace-nowrap">
+            <span className="hidden xl:inline text-xs font-medium text-[#475569] dark:text-[#B7C4D8] whitespace-nowrap">
               {user.name} · {user.access_role || user.role}
             </span>
           </div>
         </header>
 
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 focus:outline-none">
           {children}
         </main>
       </div>

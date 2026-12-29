@@ -385,8 +385,8 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
         <svg
           viewBox={`0 0 ${MAP_VIEWBOX.width} ${MAP_VIEWBOX.height}`}
           className="h-auto max-h-full w-full"
-          role="img"
-          aria-label={`Interactive indoor floor map for ${getBuildingShort(activeBuilding)}, Floor ${getFloorCode(activeFloor)}`}
+          role="group"
+          aria-label={`Interactive indoor floor map for ${getBuildingShort(activeBuilding)}, Floor ${getFloorCode(activeFloor)}. Use Tab to select rooms or bridges.`}
         >
           <defs>
             <linearGradient id="destRoomFill" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -457,8 +457,17 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           {floorBridges.map((bridge) => (
             <g
               key={`${bridge.buildingId}-${bridge.floor}-bridge`}
-              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              aria-label={`${bridge.label} — switch to ${getBuildingShort(bridge.targetBuildingId)} floor ${getFloorCode(bridge.targetFloor)}`}
+              className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1677F2]"
               onClick={() => onJumpFloor(bridge.targetBuildingId, bridge.targetFloor)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onJumpFloor(bridge.targetBuildingId, bridge.targetFloor);
+                }
+              }}
             >
               <rect
                 x={bridge.side === 'right' ? 792 : 44}
@@ -534,7 +543,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                   }
                 }}
                 style={{ opacity: opacityClass, transition: 'opacity 180ms ease' }}
-                className="cursor-pointer outline-none"
+                className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1677F2]"
               >
                 {/* Doorway bridge notch linking room straight to corridor */}
                 {!isParking && (

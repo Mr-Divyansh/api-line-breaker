@@ -36,6 +36,11 @@ function getPool(override?: QueryablePool | null): QueryablePool | null {
   return (override ?? getPgPool()) as QueryablePool | null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isUuid(value: string | null | undefined): boolean {
+  return typeof value === 'string' && UUID_RE.test(value.trim());
+}
+
 // =====================================================================
 // SERVER-SIDE SESSIONS (staff_sessions — stores SHA-256 token hash only)
 // =====================================================================
@@ -497,30 +502,35 @@ export async function pgPersistPatient(
 }
 
 export async function pgPersistTokenStatus(
-  token: StoredToken,
+  token: StoredToken & { priority_weight?: number },
   poolOverride?: QueryablePool | null,
 ): Promise<boolean> {
   const pool = getPool(poolOverride);
   if (!pool) return false;
   try {
+    const resolvedCategory =
+      token.priority === 'Emergency' ? 'Emergency' : (token.priority_category ?? 'Standard');
+    const hasWeight = typeof token.priority_weight === 'number' && Number.isFinite(token.priority_weight);
     const res = await pool.query(
       `UPDATE queue_tokens
        SET queue_status = $1,
            priority = $2,
            priority_category = $3,
-           priority_note = $4,
-           status_reason = $5,
-           called_at = $6,
-           grace_expires_at = $7,
-           extension_minutes = $8,
-           extension_reason = $9,
-           consultation_started_at = $10,
-           completed_at = $11
-       WHERE tracking_token_hash = $12`,
+           priority_weight = COALESCE($4, priority_weight),
+           priority_note = $5,
+           status_reason = $6,
+           called_at = $7,
+           grace_expires_at = $8,
+           extension_minutes = $9,
+           extension_reason = $10,
+           consultation_started_at = $11,
+           completed_at = $12
+       WHERE tracking_token_hash = $13`,
       [
         token.queue_status,
         token.priority,
-        token.priority === 'Emergency' ? 'Emergency' : (token.priority_category ?? 'Standard'),
+        resolvedCategory,
+        hasWeight ? Math.round(token.priority_weight!) : null,
         token.priority_note ?? null,
         token.status_reason ?? null,
         token.called_at,
@@ -823,6 +833,15 @@ export async function pgPersistReassignment(
 ): Promise<boolean> {
   const pool = getPool(poolOverride);
   if (!pool) return false;
+  if (
+    !isUuid(rec.token_id) ||
+    !isUuid(rec.department_id) ||
+    (rec.from_doctor_id !== null && !isUuid(rec.from_doctor_id)) ||
+    (rec.to_doctor_id !== null && !isUuid(rec.to_doctor_id))
+  ) {
+    logSyncError('queue reassignment insert', 'Skipped non-UUID demo identifier');
+    return false;
+  }
   try {
     await pool.query(
       `INSERT INTO queue_reassignments (
@@ -846,6 +865,128 @@ export async function pgPersistReassignment(
   } catch (err) {
     logSyncError('queue reassignment insert', err);
     return false;
+  }
+}
+
+/**
+ * Atomically reassigns an active queue token to another doctor in the SAME department:
+ * locks the token row, verifies active status and same-department target doctor,
+ * updates queue_tokens.doctor_id, records queue_reassignments, and appends queue_events.
+ */
+export async function pgReassignTokenTransactional(
+  params: {
+    reassignmentId: string;
+    tokenId: string;
+    targetDoctorId: string;
+    reason: string;
+    actorId: string;
+    actorName: string;
+    createdAt?: string;
+  },
+  poolOverride?: QueryablePool | null,
+): Promise<PgResult<{ token_id: string; department_id: string; from_doctor_id: string | null; to_doctor_id: string }>> {
+  const pool = getPool(poolOverride);
+  if (!pool) return { ok: false, code: 'NO_POOL', error: 'PostgreSQL pool is not connected.' };
+  if (!isUuid(params.tokenId) || !isUuid(params.targetDoctorId)) {
+    return { ok: false, code: 'INVALID_UUID', error: 'Token and doctor IDs must be valid UUIDs for PostgreSQL persistence.' };
+  }
+  try {
+    const out = await withTransaction(async (client) => {
+      const tokRes = await client.query(
+        `SELECT id, department_id, doctor_id, queue_status, token_number
+         FROM queue_tokens
+         WHERE id = $1::uuid
+         FOR UPDATE`,
+        [params.tokenId],
+      );
+      const tok = tokRes.rows[0];
+      if (!tok) {
+        const err = new Error('Token not found.') as Error & { code?: string };
+        err.code = 'TOKEN_NOT_FOUND';
+        throw err;
+      }
+      const status = String(tok.queue_status);
+      if (status !== 'Waiting' && status !== 'Called' && status !== 'In Consultation') {
+        const err = new Error('Only active tokens can be reassigned.') as Error & { code?: string };
+        err.code = 'TOKEN_CLOSED';
+        throw err;
+      }
+      const deptId = String(tok.department_id);
+      const fromDocId = tok.doctor_id ? String(tok.doctor_id) : null;
+      if (fromDocId === params.targetDoctorId) {
+        const err = new Error('Token is already assigned to this doctor.') as Error & { code?: string };
+        err.code = 'DUPLICATE_ASSIGNMENT';
+        throw err;
+      }
+
+      const docRes = await client.query(
+        `SELECT id, department_id, is_available FROM doctors WHERE id = $1::uuid LIMIT 1`,
+        [params.targetDoctorId],
+      );
+      const doc = docRes.rows[0];
+      if (!doc || String(doc.department_id) !== deptId) {
+        const err = new Error('Target doctor must belong to the same department.') as Error & { code?: string };
+        err.code = 'CROSS_DEPARTMENT_FORBIDDEN';
+        throw err;
+      }
+      if (doc.is_available === false) {
+        const err = new Error('Target doctor is currently unavailable.') as Error & { code?: string };
+        err.code = 'DOCTOR_UNAVAILABLE';
+        throw err;
+      }
+
+      await client.query(
+        `UPDATE queue_tokens SET doctor_id = $1::uuid WHERE id = $2::uuid`,
+        [params.targetDoctorId, params.tokenId],
+      );
+
+      const createdAt = params.createdAt ?? new Date().toISOString();
+      await client.query(
+        `INSERT INTO queue_reassignments (
+           id, token_id, department_id, from_doctor_id, to_doctor_id,
+           reason, reassigned_by_id, reassigned_by_name, created_at
+         )
+         VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9)`,
+        [
+          params.reassignmentId,
+          params.tokenId,
+          deptId,
+          fromDocId,
+          params.targetDoctorId,
+          params.reason,
+          params.actorId,
+          params.actorName,
+          createdAt,
+        ],
+      );
+
+      await client.query(
+        `INSERT INTO queue_events (token_id, previous_status, new_status, changed_by_label, note)
+         VALUES ($1::uuid, $2, $2, $3, $4)`,
+        [params.tokenId, status, params.actorName, `Reassigned doctor: ${params.reason}`],
+      );
+
+      return {
+        token_id: params.tokenId,
+        department_id: deptId,
+        from_doctor_id: fromDocId,
+        to_doctor_id: params.targetDoctorId,
+      };
+    }, pool as Parameters<typeof withTransaction>[1]);
+
+    return { ok: true, data: out };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (
+      code === 'TOKEN_NOT_FOUND' ||
+      code === 'TOKEN_CLOSED' ||
+      code === 'DUPLICATE_ASSIGNMENT' ||
+      code === 'CROSS_DEPARTMENT_FORBIDDEN' ||
+      code === 'DOCTOR_UNAVAILABLE'
+    ) {
+      return { ok: false, code, error: err instanceof Error ? err.message : code };
+    }
+    return { ok: false, code: 'DB_ERROR', error: logSyncError('transactional token reassignment', err) };
   }
 }
 

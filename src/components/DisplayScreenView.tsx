@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ArrowLeft, Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { apiRequest } from '../lib/api';
@@ -24,11 +24,26 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [clock, setClock] = useState(() => new Date());
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+  const prevServingRef = useRef<Record<string, string | null>>({});
 
   const load = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const res = await apiRequest<DisplayResponse>('/display');
+      const updates: string[] = [];
+      for (const dept of res.departments) {
+        const nextNum = dept.currently_serving?.token_number ?? null;
+        if (dept.department_id in prevServingRef.current && prevServingRef.current[dept.department_id] !== nextNum) {
+          if (nextNum) {
+            updates.push(`Now serving token ${nextNum} in ${dept.department_name}, ${dept.floor_room}.`);
+          }
+        }
+        prevServingRef.current[dept.department_id] = nextNum;
+      }
+      if (updates.length > 0) {
+        setLiveAnnouncement(updates.join(' '));
+      }
       setData(res);
       setLoadError(null);
     } catch {
@@ -93,20 +108,27 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
 
   return (
     <div className="min-h-screen bg-[#0D2A4A] text-white flex flex-col">
-      <div className="border-b border-white/15 px-4 sm:px-6 lg:px-10 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+      <a href="#main-content" className="alb-skip-link">
+        Skip to live queue board
+      </a>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {liveAnnouncement}
+      </div>
+      <header className="border-b border-white/15 px-4 sm:px-6 lg:px-10 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3 sm:gap-5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-white/75 hover:text-white cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-white/85 hover:text-white cursor-pointer shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
             Exit
           </button>
           <div className="h-5 w-px bg-white/20 hidden sm:block" />
           <div className="min-w-0">
+            <h1 className="sr-only">Public Waiting-Area Queue Display</h1>
             <BrandLogo size="sm" inverted />
-            <p className="text-[11px] text-white/60 mt-0.5 truncate">
+            <p className="text-[11px] text-white/75 mt-0.5 truncate">
               Public Waiting-Area Display · Token numbers only (no personal information)
             </p>
           </div>
@@ -117,7 +139,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             <p className="font-mono text-lg sm:text-xl font-bold tabular-nums leading-none">
               {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </p>
-            <p className="text-[11px] text-white/60 mt-1">
+            <p className="text-[11px] text-white/75 mt-1">
               {liveConnected ? 'Live' : 'Auto-refresh'} · {formatTime(data?.updated_at)}
             </p>
           </div>
@@ -128,7 +150,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             aria-label="Refresh display"
             className="p-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-60 cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw aria-hidden="true" className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
           {fullscreenSupported && (
             <button
@@ -138,19 +160,24 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
               aria-pressed={isFullscreen}
               className="p-2 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {isFullscreen ? <Minimize2 aria-hidden="true" className="w-4 h-4" /> : <Maximize2 aria-hidden="true" className="w-4 h-4" />}
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {data && (
-        <div className="px-4 sm:px-6 lg:px-10 py-3 border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Filter queue display by department"
+          className="px-4 sm:px-6 lg:px-10 py-3 border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto"
+        >
           <button
             type="button"
+            aria-pressed={selectedDept === 'all'}
             onClick={() => setSelectedDept('all')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
-              selectedDept === 'all' ? 'bg-[#1769E0] text-white' : 'text-white/70 hover:bg-white/10'
+              selectedDept === 'all' ? 'bg-[#1769E0] text-white' : 'text-white/80 hover:bg-white/10'
             }`}
           >
             All Departments
@@ -159,9 +186,10 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             <button
               key={d.department_id}
               type="button"
+              aria-pressed={selectedDept === d.department_id}
               onClick={() => setSelectedDept(d.department_id)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
-                selectedDept === d.department_id ? 'bg-[#1769E0] text-white' : 'text-white/70 hover:bg-white/10'
+                selectedDept === d.department_id ? 'bg-[#1769E0] text-white' : 'text-white/80 hover:bg-white/10'
               }`}
             >
               {d.department_name}
@@ -170,7 +198,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
         </div>
       )}
 
-      <div className="flex-1 p-4 sm:p-6 lg:p-10">
+      <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 lg:p-10 focus:outline-none">
         {loading && !data && (
           <div className="flex flex-col items-center justify-center py-24 gap-3 text-white/75">
             <RefreshCw className="w-7 h-7 animate-spin text-cyan-300" />
@@ -250,19 +278,19 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-1.5 text-sm text-white/45">No additional waiting tokens</p>
+                    <p className="mt-1.5 text-sm text-white/75">No additional waiting tokens</p>
                   )}
                 </div>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-white/65 tabular-nums">
+              <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-white/80 tabular-nums">
                 <span>{dept.waiting_count} waiting</span>
                 <span>Est. wait {formatWaitMins(dept.estimated_wait_mins)}</span>
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

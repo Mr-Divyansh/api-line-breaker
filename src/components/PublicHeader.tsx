@@ -313,6 +313,7 @@ export function PublicHeader({
           <button
             type="button"
             onClick={() => handleLink('home')}
+            aria-label="API Line Breaker Home"
             className="whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1677F2] rounded-lg"
           >
             <BrandLogo size="md" inverted={isDark} />
@@ -325,61 +326,67 @@ export function PublicHeader({
           >
             <button
               type="button"
+              aria-current={currentView === 'home' ? 'page' : undefined}
               onClick={() => handleLink('home')}
               className={navLinkClass(currentView === 'home')}
             >
               Home
               {currentView === 'home' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
+              aria-current={currentView === 'find-place' ? 'page' : undefined}
               onClick={() => handleLink('find-place')}
               className={navLinkClass(currentView === 'find-place')}
             >
               Find Place
               {currentView === 'find-place' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
+              aria-current={currentView === 'track' ? 'page' : undefined}
               onClick={() => handleLink('track')}
               className={navLinkClass(currentView === 'track')}
             >
               Track Token
               {currentView === 'track' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
+              aria-current={currentView === 'about' ? 'page' : undefined}
               onClick={() => handleLink('about')}
               className={navLinkClass(currentView === 'about')}
             >
               About
               {currentView === 'about' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
+              aria-current={currentView === 'developer' ? 'page' : undefined}
               onClick={() => handleLink('developer')}
               className={navLinkClass(currentView === 'developer')}
             >
               Developer
               {currentView === 'developer' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
             </button>
 
             <button
               type="button"
+              aria-current={currentView === 'emergency' ? 'page' : undefined}
               onClick={() => handleLink('emergency')}
               className={`relative py-1.5 inline-flex items-center gap-1.5 text-[14px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                 currentView === 'emergency'
@@ -387,10 +394,10 @@ export function PublicHeader({
                   : 'text-[#DC2626] dark:text-[#F87171] hover:text-[#B91C1C] dark:hover:text-[#FCA5A5]'
               }`}
             >
-              <Siren className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+              <Siren aria-hidden="true" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
               Emergency
               {currentView === 'emergency' && (
-                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#DC2626] dark:bg-[#F87171]" />
+                <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#DC2626] dark:bg-[#F87171]" />
               )}
             </button>
           </nav>
@@ -410,9 +417,9 @@ export function PublicHeader({
               }`}
             >
               {user ? (
-                <UserCheck className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                <UserCheck aria-hidden="true" className="w-4 h-4 shrink-0" strokeWidth={2.1} />
               ) : (
-                <LogIn className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                <LogIn aria-hidden="true" className="w-4 h-4 shrink-0" strokeWidth={2.1} />
               )}
               {user ? (user.role === 'Patient' ? 'Patient Portal' : 'Staff Portal') : 'Login'}
             </button>

@@ -1,16 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from 'recharts';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+const AdminChartsPanel = lazy(() =>
+  import('./AdminChartsPanel').then((m) => ({ default: m.AdminChartsPanel })),
+);
 import {
   CalendarPlus,
   Pencil,
@@ -27,6 +18,7 @@ import { useQueueRealtime } from '../lib/realtime';
 import type { ThemeMode } from '../lib/theme';
 import { DemoDataResetButton } from './DemoDataResetButton';
 import { AdminQueueInsightsPanel } from './AdminQueueInsightsPanel';
+import { AdminPriorityRulesPanel } from './AdminPriorityRulesPanel';
 import type {
   AccessRole,
   AdminOverviewStats,
@@ -654,21 +646,6 @@ export function AdminDashboard({
     return `${a.actor_name} ${a.actor_role} ${a.entity_type} ${a.action}`.toLowerCase().includes(q);
   });
 
-  const chartGridColor = isDark ? '#24344C' : '#E2E8F0';
-  const chartTickColor = isDark ? '#9FB0C7' : '#64748B';
-  const tooltipStyle = isDark
-    ? {
-        backgroundColor: '#0E192A',
-        border: '1px solid #2B3B52',
-        borderRadius: '10px',
-        color: '#F3F6FC',
-      }
-    : {
-        backgroundColor: '#FFFFFF',
-        border: '1px solid #E2E8F0',
-        borderRadius: '10px',
-        color: '#123B66',
-      };
 
   const tabs: { id: AdminTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -810,108 +787,28 @@ export function AdminDashboard({
             ))}
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className={`${cardCls} p-6`}>
-              <h2 className="font-display text-base font-bold text-[#123B66] dark:text-[#F3F6FC] mb-1">
-                Department Distribution
-              </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#9FB0C7] mb-5">
-                Active vs completed tokens by department
-              </p>
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={deptStats} margin={{ top: 5, right: 10, left: -16, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} />
-                    <XAxis dataKey="department_code" tick={{ fill: chartTickColor, fontSize: 12 }} />
-                    <YAxis tick={{ fill: chartTickColor, fontSize: 12 }} allowDecimals={false} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: 12, color: chartTickColor }} />
-                    <Bar dataKey="active_tokens" name="Active" fill="#1769E0" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="completed_consultations" name="Completed" fill="#16A36A" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className={`${cardCls} p-6`}>
-              <div className="flex items-start justify-between gap-3 mb-5">
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#123B66] dark:text-[#F3F6FC]">
-                    Patient Flow Trend
-                  </h2>
-                  <p className="text-xs text-[#64748B] dark:text-[#9FB0C7]">
-                    Registrations and completed consultations
-                  </p>
+          <Suspense
+            fallback={
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" role="status" aria-live="polite">
+                <div className={`${cardCls} p-6 h-[396px] flex items-center justify-center text-sm text-[#475569] dark:text-[#B7C4D8]`}>
+                  Loading department chart…
                 </div>
-                <div className="inline-flex p-0.5 bg-slate-100 dark:bg-[#0E192A] rounded-md text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setFlowMode('hourly')}
-                    className={`px-2.5 py-1 rounded font-medium cursor-pointer ${
-                      flowMode === 'hourly'
-                        ? 'bg-white dark:bg-[#1B2B45] text-[#123B66] dark:text-[#F3F6FC] shadow-xs'
-                        : 'text-[#64748B] dark:text-[#9FB0C7]'
-                    }`}
-                  >
-                    Hourly
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFlowMode('daily')}
-                    className={`px-2.5 py-1 rounded font-medium cursor-pointer ${
-                      flowMode === 'daily'
-                        ? 'bg-white dark:bg-[#1B2B45] text-[#123B66] dark:text-[#F3F6FC] shadow-xs'
-                        : 'text-[#64748B] dark:text-[#9FB0C7]'
-                    }`}
-                  >
-                    Weekly
-                  </button>
+                <div className={`${cardCls} p-6 h-[396px] flex items-center justify-center text-sm text-[#475569] dark:text-[#B7C4D8]`}>
+                  Loading flow trend chart…
                 </div>
               </div>
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={
-                      flowMode === 'hourly'
-                        ? hourlyFlow.map((p) => ({
-                            label: p.hour,
-                            registrations: p.registrations,
-                            completed: p.completed,
-                          }))
-                        : dailyFlow.map((p) => ({
-                            label: p.day,
-                            registrations: p.registrations,
-                            completed: p.completed,
-                          }))
-                    }
-                    margin={{ top: 5, right: 10, left: -16, bottom: 5 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} />
-                    <XAxis dataKey="label" tick={{ fill: chartTickColor, fontSize: 12 }} />
-                    <YAxis tick={{ fill: chartTickColor, fontSize: 12 }} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: 12, color: chartTickColor }} />
-                    <Line
-                      type="monotone"
-                      dataKey="registrations"
-                      name="Registrations"
-                      stroke={isDark ? '#60A5FA' : '#123B66'}
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="completed"
-                      name="Completed"
-                      stroke="#16A36A"
-                      strokeWidth={2}
-                      dot={{ r: 3 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
+            }
+          >
+            <AdminChartsPanel
+              deptStats={deptStats}
+              hourlyFlow={hourlyFlow}
+              dailyFlow={dailyFlow}
+              flowMode={flowMode}
+              onChangeFlowMode={setFlowMode}
+              isDark={isDark}
+              cardCls={cardCls}
+            />
+          </Suspense>
 
           <div className={`${cardCls} overflow-hidden`}>
             <div className="px-5 py-4 border-b border-slate-200 dark:border-[#2B3B52]">
@@ -921,14 +818,17 @@ export function AdminDashboard({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
+                <caption className="sr-only">
+                  Department queue breakdown showing registered, waiting, completed, no-show tokens, and average wait time.
+                </caption>
                 <thead>
                   <tr className={thRowCls}>
-                    <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4 text-right">Registered</th>
-                    <th className="py-3 px-4 text-right">Waiting</th>
-                    <th className="py-3 px-4 text-right">Completed</th>
-                    <th className="py-3 px-4 text-right">No Show</th>
-                    <th className="py-3 px-4 text-right">Avg Wait</th>
+                    <th scope="col" className="py-3 px-4">Department</th>
+                    <th scope="col" className="py-3 px-4 text-right">Registered</th>
+                    <th scope="col" className="py-3 px-4 text-right">Waiting</th>
+                    <th scope="col" className="py-3 px-4 text-right">Completed</th>
+                    <th scope="col" className="py-3 px-4 text-right">No Show</th>
+                    <th scope="col" className="py-3 px-4 text-right">Avg Wait</th>
                   </tr>
                 </thead>
                 <tbody className={`${tbodyCls} tabular-nums`}>
@@ -1661,6 +1561,7 @@ export function AdminDashboard({
 
       {/* TAB 9: SETTINGS */}
       {tab === 'settings' && (
+        <div className="space-y-6">
         <form onSubmit={handleSaveSettings} className={`${cardCls} p-6 max-w-2xl space-y-6`}>
           <div>
             <h2 className="font-display text-lg font-bold text-[#123B66] dark:text-[#F3F6FC]">
@@ -1800,6 +1701,9 @@ export function AdminDashboard({
             )}
           </div>
         </form>
+
+        <AdminPriorityRulesPanel />
+        </div>
       )}
 
       {/* TAB 10: AUDIT LOGS */}

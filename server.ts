@@ -78,6 +78,7 @@ import {
   pruneExcessClosedDemoRecords,
 } from './server/demoArrivals.ts';
 import {
+  isUuid,
   pgCreateSession,
   pgDeletePushSubscription,
   pgDeleteSession,
@@ -92,9 +93,9 @@ import {
   pgPersistPatient,
   pgPersistPriorityRules,
   pgPersistPushSubscription,
-  pgPersistReassignment,
   pgPersistStaffAvailability,
   pgPersistTokenStatus,
+  pgReassignTokenTransactional,
 } from './server/pgRepository.ts';
 import {
   appointmentReminders,
@@ -1488,7 +1489,10 @@ app.post('/api/v1/queues/tokens', requireRoles('Receptionist', 'Doctor', 'Admin'
       actorLabel: `${user.name} (${user.role})`,
       isDemo: false,
     });
-    void pgPersistTokenStatus(token);
+    void pgPersistTokenStatus({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
     recordAudit(user, `Issued token ${token.token_number} for ${dept.name}`, 'QueueToken', token.id);
     broadcastQueueEvent({
       type: 'token:created',
@@ -1643,7 +1647,10 @@ app.post('/api/v1/queues/tokens/:id/extend', requireRoles('Doctor', 'Admin', 'Re
       created_at: nowIso,
     });
     recordAudit(user, `Extended waiting allowance for token ${token.token_number} by +${parsed.data.minutes}m (${previousStatus} -> ${token.queue_status})`, 'QueueToken', token.id);
-    void pgPersistTokenStatus(token);
+    void pgPersistTokenStatus({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
     broadcastQueueEvent({
       type: 'queue:updated',
       department_id: token.department_id,
@@ -1891,7 +1898,10 @@ app.patch('/api/v1/queues/tokens/:id/status', requireRoles('Doctor', 'Admin'), a
       );
     }
 
-    void pgPersistTokenStatus(token);
+    void pgPersistTokenStatus({
+      ...token,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(token)],
+    });
     broadcastQueueEvent({
       type: 'queue:updated',
       department_id: token.department_id,
@@ -2045,7 +2055,10 @@ app.post('/api/v1/queues/departments/:id/call-next', requireRoles('Doctor', 'Adm
       created_at: nowIso,
     });
     recordAudit(user, `Called next token ${nextToken.token_number} in ${dept.name}`, 'QueueToken', nextToken.id);
-    void pgPersistTokenStatus(nextToken);
+    void pgPersistTokenStatus({
+      ...nextToken,
+      priority_weight: priorityRules.weights[resolvePriorityCategory(nextToken)],
+    });
     void createAndDispatchNotification({
       recipientRole: 'Patient',
       recipientId: nextToken.patient_id,
@@ -2997,9 +3010,26 @@ function executeReassignment(params: {
     created_at: nowIso,
   };
   queueReassignments.unshift(reassignmentRecord);
-  void pgPersistReassignment(reassignmentRecord);
+  if (isUuid(params.token.id) && isUuid(chosen.id)) {
+    void pgReassignTokenTransactional({
+      reassignmentId: reassignmentRecord.id,
+      tokenId: params.token.id,
+      targetDoctorId: chosen.id,
+      reason: params.reason,
+      actorId: params.actor.id,
+      actorName: params.actor.name,
+      createdAt: nowIso,
+    }).then((pgRes) => {
+      if (!pgRes.ok && pgRes.code !== 'NO_POOL' && pgRes.code !== 'INVALID_UUID') {
+        console.warn(`[PG Reassign] Rolled back (${pgRes.code}): ${pgRes.error}`);
+      }
+    });
+  }
 
-  void pgPersistTokenStatus(params.token);
+  void pgPersistTokenStatus({
+    ...params.token,
+    priority_weight: priorityRules.weights[resolvePriorityCategory(params.token)],
+  });
   void createAndDispatchNotification({
     recipientRole: 'Patient',
     recipientId: params.token.patient_id,

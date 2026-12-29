@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { apiRequest, clearSavedPatientSlips } from './lib/api';
 import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
@@ -19,20 +19,49 @@ import {
 import { PublicHeader } from './components/PublicHeader';
 import { BackToTopButton } from './components/BackToTopButton';
 import { HomeView } from './components/HomeView';
-import { RegisterTokenView } from './components/RegisterTokenView';
-import { TrackTokenView } from './components/TrackTokenView';
-import { FindPlaceView } from './components/FindPlaceView';
-import { EmergencyView } from './components/EmergencyView';
-import { AboutView } from './components/AboutView';
-import { DeveloperProfileView } from './components/DeveloperProfileView';
-import { DisplayScreenView } from './components/DisplayScreenView';
-import { StaffLoginView } from './components/StaffLoginView';
-import { WorkspaceShell } from './components/WorkspaceShell';
-import { ReceptionDashboard } from './components/ReceptionDashboard';
-import { DoctorDashboard } from './components/DoctorDashboard';
-import { AdminDashboard } from './components/AdminDashboard';
-import { PatientPortalView } from './components/PatientPortalView';
+import { RouteLoadingFallback, ViewErrorBoundary } from './components/ViewErrorBoundary';
 import { getCurrentDemoUser, resetDemoDatabase } from './lib/localDemoDb';
+
+// Route-level code splitting: HomeView stays eager for fast first paint; all other routes load on demand.
+const RegisterTokenView = lazy(() =>
+  import('./components/RegisterTokenView').then((m) => ({ default: m.RegisterTokenView })),
+);
+const TrackTokenView = lazy(() =>
+  import('./components/TrackTokenView').then((m) => ({ default: m.TrackTokenView })),
+);
+const FindPlaceView = lazy(() =>
+  import('./components/FindPlaceView').then((m) => ({ default: m.FindPlaceView })),
+);
+const EmergencyView = lazy(() =>
+  import('./components/EmergencyView').then((m) => ({ default: m.EmergencyView })),
+);
+const AboutView = lazy(() =>
+  import('./components/AboutView').then((m) => ({ default: m.AboutView })),
+);
+const DeveloperProfileView = lazy(() =>
+  import('./components/DeveloperProfileView').then((m) => ({ default: m.DeveloperProfileView })),
+);
+const DisplayScreenView = lazy(() =>
+  import('./components/DisplayScreenView').then((m) => ({ default: m.DisplayScreenView })),
+);
+const StaffLoginView = lazy(() =>
+  import('./components/StaffLoginView').then((m) => ({ default: m.StaffLoginView })),
+);
+const WorkspaceShell = lazy(() =>
+  import('./components/WorkspaceShell').then((m) => ({ default: m.WorkspaceShell })),
+);
+const ReceptionDashboard = lazy(() =>
+  import('./components/ReceptionDashboard').then((m) => ({ default: m.ReceptionDashboard })),
+);
+const DoctorDashboard = lazy(() =>
+  import('./components/DoctorDashboard').then((m) => ({ default: m.DoctorDashboard })),
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+const PatientPortalView = lazy(() =>
+  import('./components/PatientPortalView').then((m) => ({ default: m.PatientPortalView })),
+);
 
 const SMOOTH_PUBLIC_VIEWS: AppView[] = [
   'home',
@@ -54,6 +83,7 @@ export default function App() {
   const [trackingTokenParam, setTrackingTokenParam] = useState<string | null>(null);
   const [routeFromCode, setRouteFromCode] = useState<string | null>('ENT-01');
   const [routeToCode, setRouteToCode] = useState<string | null>('CD-01');
+  const [routeAnnouncement, setRouteAnnouncement] = useState('');
 
   const loadDepartments = useCallback(async () => {
     try {
@@ -109,11 +139,12 @@ export default function App() {
     setTheme((prev) => next ?? getNextTheme(prev));
   }, []);
 
-  // Keep document title, meta description, and OpenGraph title/description synced per view
+  // Keep document title, meta description, OpenGraph tags, and screen-reader announcement synced per view
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const meta = getMetaForView(view);
     document.title = meta.title;
+    setRouteAnnouncement(meta.title);
     const setMeta = (selector: string, content: string) => {
       const el = document.querySelector<HTMLMetaElement>(selector);
       if (el) el.setAttribute('content', content);
@@ -194,21 +225,34 @@ export default function App() {
     await loadDepartments();
   };
 
+  const liveAnnouncer = (
+    <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+      {routeAnnouncement}
+    </div>
+  );
+
   if (view === 'display') {
     return (
-      <DisplayScreenView
-        onExit={() =>
-          navigate(
-            user
-              ? user.role === 'Admin'
-                ? 'admin'
-                : user.role === 'Doctor'
-                  ? 'doctor'
-                  : 'reception'
-              : 'home',
-          )
-        }
-      />
+      <>
+        {liveAnnouncer}
+        <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
+          <Suspense fallback={<RouteLoadingFallback label="Loading live waiting display…" />}>
+            <DisplayScreenView
+              onExit={() =>
+                navigate(
+                  user
+                    ? user.role === 'Admin'
+                      ? 'admin'
+                      : user.role === 'Doctor'
+                        ? 'doctor'
+                        : 'reception'
+                    : 'home',
+                )
+              }
+            />
+          </Suspense>
+        </ViewErrorBoundary>
+      </>
     );
   }
 
@@ -218,9 +262,16 @@ export default function App() {
   // Wait for the initial session check on protected routes to prevent flashing the login form
   if (isProtectedView && authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#0B1220] text-[#123B66] dark:text-[#F3F6FC]">
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen flex items-center justify-center bg-[#F4F7FC] dark:bg-[#0B1220] text-[#123B66] dark:text-[#F3F6FC]"
+      >
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-[#123B66]/20 dark:border-white/20 border-t-[#1677F2] dark:border-t-[#55D6E8] animate-spin" />
+          <div
+            aria-hidden="true"
+            className="w-8 h-8 rounded-full border-2 border-[#123B66]/20 dark:border-white/20 border-t-[#1677F2] dark:border-t-[#55D6E8] animate-spin"
+          />
           <p className="text-sm text-[#475569] dark:text-white/75">Checking session…</p>
         </div>
       </div>
@@ -231,57 +282,67 @@ export default function App() {
     const allowed = canAccessWorkspaceView(user.role, view);
     const fallbackView = getDashboardViewForRole(user.role);
     return (
-      <WorkspaceShell
-        user={user}
-        currentView={view}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onNavigate={(v) => navigate(v)}
-        onLogout={handleLogout}
-        onResetDemoData={handleResetDemoData}
-      >
-        {!allowed && (
-          <div className="max-w-lg mx-auto mt-10 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
-            <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
-              Access Restricted
-            </h1>
-            <p className="text-sm text-[#64748B] dark:text-[#9FB0C7]">
-              Your account ({user.role}) does not have permission to view the {getWorkspaceLabel(view)}.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate(fallbackView)}
-              className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg transition-colors cursor-pointer"
+      <>
+        {liveAnnouncer}
+        <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
+          <Suspense fallback={<RouteLoadingFallback label="Loading staff workspace…" />}>
+            <WorkspaceShell
+              user={user}
+              currentView={view}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onNavigate={(v) => navigate(v)}
+              onLogout={handleLogout}
+              onResetDemoData={handleResetDemoData}
             >
-              Go to {getWorkspaceLabel(fallbackView)}
-            </button>
-          </div>
-        )}
-        {allowed && view === 'reception' && (
-          <ReceptionDashboard
-            key={user.id}
-            user={user}
-            departments={departments}
-            onRefreshDepartments={loadDepartments}
-          />
-        )}
-        {allowed && view === 'doctor' && (
-          <DoctorDashboard
-            key={user.id}
-            user={user}
-            departments={departments}
-            onRefreshDepartments={loadDepartments}
-          />
-        )}
-        {allowed && view === 'admin' && (
-          <AdminDashboard
-            key={user.id}
-            theme={theme}
-            onRefreshDepartments={loadDepartments}
-            onResetDemoData={handleResetDemoData}
-          />
-        )}
-      </WorkspaceShell>
+              {!allowed && (
+                <div
+                  role="alert"
+                  className="max-w-lg mx-auto mt-10 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4"
+                >
+                  <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                    Access Restricted
+                  </h1>
+                  <p className="text-sm text-[#475569] dark:text-[#B7C4D8]">
+                    Your account ({user.role}) does not have permission to view the {getWorkspaceLabel(view)}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(fallbackView)}
+                    className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg transition-colors cursor-pointer"
+                  >
+                    Go to {getWorkspaceLabel(fallbackView)}
+                  </button>
+                </div>
+              )}
+              {allowed && view === 'reception' && (
+                <ReceptionDashboard
+                  key={user.id}
+                  user={user}
+                  departments={departments}
+                  onRefreshDepartments={loadDepartments}
+                />
+              )}
+              {allowed && view === 'doctor' && (
+                <DoctorDashboard
+                  key={user.id}
+                  user={user}
+                  departments={departments}
+                  onRefreshDepartments={loadDepartments}
+                />
+              )}
+              {allowed && view === 'admin' && (
+                <AdminDashboard
+                  key={user.id}
+                  theme={theme}
+                  onRefreshDepartments={loadDepartments}
+                  onResetDemoData={handleResetDemoData}
+                />
+              )}
+            </WorkspaceShell>
+          </Suspense>
+        </ViewErrorBoundary>
+      </>
     );
   }
 
@@ -289,6 +350,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1220]">
+      {liveAnnouncer}
+      <a href="#main-content" className="alb-skip-link">
+        Skip to main content
+      </a>
       <PublicHeader
         currentView={view}
         user={user}
@@ -297,8 +362,8 @@ export default function App() {
         onNavigate={navigate}
         floating={view === 'home'}
       />
-      <main key={view} className="flex-1 alb-view-enter">
-        {view === 'home' && (
+      <main id="main-content" tabIndex={-1} key={view} className="flex-1 alb-view-enter focus:outline-none">
+        {view === 'home' ? (
           <HomeView
             departments={departments}
             onNavigate={navigate}
@@ -307,114 +372,119 @@ export default function App() {
               navigate('register');
             }}
           />
-        )}
-        {view === 'register' && (
-          <RegisterTokenView
-            departments={departments}
-            initialDepartmentId={selectedDeptForRegister}
-            onTrackWithCredential={(cred) => {
-              setTrackingTokenParam(cred);
-              setView('track');
-              syncUrl('track', `/track/${encodeURIComponent(cred)}`);
-              smoothScrollToY(0, 620);
-            }}
-            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
-            onOpenEmergency={() => navigate('emergency')}
-            onBackHome={() => navigate('home')}
-            onRefreshDepartments={loadDepartments}
-          />
-        )}
-        {view === 'track' && (
-          <TrackTokenView
-            initialTrackingToken={trackingTokenParam}
-            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
-            onGoRegister={() => {
-              setSelectedDeptForRegister(null);
-              navigate('register');
-            }}
-            onNavigate={navigate}
-          />
-        )}
-        {view === 'find-place' && (
-          <FindPlaceView
-            initialFromCode={routeFromCode}
-            initialToCode={routeToCode}
-            onNavigate={navigate}
-          />
-        )}
-        {view === 'emergency' && (
-          <EmergencyView onOpenRoute={openIndoorRoute} onNavigate={navigate} />
-        )}
-        {view === 'about' && <AboutView onNavigate={navigate} />}
-        {view === 'developer' && <DeveloperProfileView onNavigate={navigate} />}
-        {view === 'patient' && user && user.role === 'Patient' && (
-          <PatientPortalView
-            key={user.id}
-            user={user}
-            onLogout={handleLogout}
-            onResetDemoData={handleResetDemoData}
-            onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
-            onGoRegister={() => {
-              setSelectedDeptForRegister(null);
-              navigate('register');
-            }}
-          />
-        )}
-        {view === 'patient' && user && user.role !== 'Patient' && (
-          <div className="max-w-lg mx-auto mt-16 px-4">
-            <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
-              <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
-                Signed in as {user.role}
-              </h1>
-              <p className="text-sm text-[#64748B] dark:text-[#9FB0C7]">
-                You are currently signed in to a staff session ({user.email}). Open your {getWorkspaceLabel(getDashboardViewForRole(user.role))} or sign out to enter the Patient Portal.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigate(getDashboardViewForRole(user.role))}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg cursor-pointer"
-                >
-                  Open {getWorkspaceLabel(getDashboardViewForRole(user.role))}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleLogout()}
-                  className="px-5 py-2.5 text-sm font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] rounded-lg cursor-pointer"
-                >
-                  Sign Out
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        {(view === 'login' || (isProtectedView && !user)) && (
-          <StaffLoginView
-            user={user}
-            departments={departments}
-            onSelectDeptForRegister={(deptId) => {
-              setSelectedDeptForRegister(deptId);
-              navigate('register');
-            }}
-            redirectReason={
-              isProtectedView && !user
-                ? `Please sign in to open the ${getWorkspaceLabel(view)}.`
-                : null
-            }
-            onLoginSuccess={(authedUser) => {
-              if (isProtectedView && canAccessWorkspaceView(authedUser.role, view)) {
-                setUser(authedUser);
-                setView(view);
-                syncUrl(view);
-                smoothScrollToY(0, 420);
-                return;
-              }
-              handleLoginSuccess(authedUser);
-            }}
-            onLogout={handleLogout}
-            onNavigate={(nextView) => navigate(nextView)}
-            onBackHome={() => navigate('home')}
-          />
+        ) : (
+          <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              {view === 'register' && (
+                <RegisterTokenView
+                  departments={departments}
+                  initialDepartmentId={selectedDeptForRegister}
+                  onTrackWithCredential={(cred) => {
+                    setTrackingTokenParam(cred);
+                    setView('track');
+                    syncUrl('track', `/track/${encodeURIComponent(cred)}`);
+                    smoothScrollToY(0, 620);
+                  }}
+                  onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+                  onOpenEmergency={() => navigate('emergency')}
+                  onBackHome={() => navigate('home')}
+                  onRefreshDepartments={loadDepartments}
+                />
+              )}
+              {view === 'track' && (
+                <TrackTokenView
+                  initialTrackingToken={trackingTokenParam}
+                  onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+                  onGoRegister={() => {
+                    setSelectedDeptForRegister(null);
+                    navigate('register');
+                  }}
+                  onNavigate={navigate}
+                />
+              )}
+              {view === 'find-place' && (
+                <FindPlaceView
+                  initialFromCode={routeFromCode}
+                  initialToCode={routeToCode}
+                  onNavigate={navigate}
+                />
+              )}
+              {view === 'emergency' && (
+                <EmergencyView onOpenRoute={openIndoorRoute} onNavigate={navigate} />
+              )}
+              {view === 'about' && <AboutView onNavigate={navigate} />}
+              {view === 'developer' && <DeveloperProfileView onNavigate={navigate} />}
+              {view === 'patient' && user && user.role === 'Patient' && (
+                <PatientPortalView
+                  key={user.id}
+                  user={user}
+                  onLogout={handleLogout}
+                  onResetDemoData={handleResetDemoData}
+                  onNavigateToLocation={(locCode) => openIndoorRoute('ENT-01', locCode)}
+                  onGoRegister={() => {
+                    setSelectedDeptForRegister(null);
+                    navigate('register');
+                  }}
+                />
+              )}
+              {view === 'patient' && user && user.role !== 'Patient' && (
+                <div className="max-w-lg mx-auto mt-16 px-4">
+                  <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+                    <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                      Signed in as {user.role}
+                    </h1>
+                    <p className="text-sm text-[#475569] dark:text-[#B7C4D8]">
+                      You are currently signed in to a staff session ({user.email}). Open your {getWorkspaceLabel(getDashboardViewForRole(user.role))} or sign out to enter the Patient Portal.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => navigate(getDashboardViewForRole(user.role))}
+                        className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg cursor-pointer"
+                      >
+                        Open {getWorkspaceLabel(getDashboardViewForRole(user.role))}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleLogout()}
+                        className="px-5 py-2.5 text-sm font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] rounded-lg cursor-pointer"
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {(view === 'login' || (isProtectedView && !user)) && (
+                <StaffLoginView
+                  user={user}
+                  departments={departments}
+                  onSelectDeptForRegister={(deptId) => {
+                    setSelectedDeptForRegister(deptId);
+                    navigate('register');
+                  }}
+                  redirectReason={
+                    isProtectedView && !user
+                      ? `Please sign in to open the ${getWorkspaceLabel(view)}.`
+                      : null
+                  }
+                  onLoginSuccess={(authedUser) => {
+                    if (isProtectedView && canAccessWorkspaceView(authedUser.role, view)) {
+                      setUser(authedUser);
+                      setView(view);
+                      syncUrl(view);
+                      smoothScrollToY(0, 420);
+                      return;
+                    }
+                    handleLoginSuccess(authedUser);
+                  }}
+                  onLogout={handleLogout}
+                  onNavigate={(nextView) => navigate(nextView)}
+                  onBackHome={() => navigate('home')}
+                />
+              )}
+            </Suspense>
+          </ViewErrorBoundary>
         )}
       </main>
       {showScrollUtilities && <BackToTopButton />}

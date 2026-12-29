@@ -2205,7 +2205,9 @@ export class LocalDemoEngine {
       for (const [key, val] of Object.entries(patch.weights)) {
         if (typeof val === 'number' && Number.isFinite(val) && key in DEFAULT_PRIORITY_RULES.weights) {
           const cat = key as PriorityCategory;
-          current.weights[cat] = Math.max(cat === 'Emergency' ? 50 : 0, Math.min(500, Math.round(val)));
+          const minBound = cat === 'Emergency' ? 50 : 0;
+          const maxBound = cat === 'Emergency' ? 500 : cat === 'Standard' ? 100 : 400;
+          current.weights[cat] = Math.max(minBound, Math.min(maxBound, Math.round(val)));
         }
       }
     }
