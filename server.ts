@@ -861,7 +861,7 @@ app.post('/api/v1/auth/login', async (req, res) => {
   if (
     !user ||
     !user.is_active ||
-    !isDemoStaffAccountAllowed(user.is_demo, process.env.NODE_ENV, getDatabaseStatus().mode) ||
+    !isDemoStaffAccountAllowed(user.is_demo === true, process.env.NODE_ENV, getDatabaseStatus().mode) ||
     !verifyPassword(parsed.data.password, user.password_salt, user.password_hash)
   ) {
     return apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
