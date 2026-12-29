@@ -7,11 +7,351 @@ import {
   readDemoSessionPointer,
   writeDemoSessionPointer,
 } from './localDemoDb';
+import type { LocalDemoEngine } from './localDemoDb';
 import type { AuthUser, AvailabilityStatus, LocationCategory, PriorityCategory, TokenStatus, UserRole, AccessRole, AppointmentStatus } from '../types';
 
 export interface DemoBridgeResult {
   handled: boolean;
   data?: unknown;
+}
+
+export const DEMO_ARRIVAL_ALLOWED_ROLES: ReadonlySet<UserRole> = new Set([
+  'Doctor',
+  'Admin',
+  'Receptionist',
+]);
+
+export const DEMO_ARRIVAL_TOGGLE_ROLES: ReadonlySet<UserRole> = new Set([
+  'Doctor',
+  'Admin',
+]);
+
+const DEMO_BATCH_IDEMPOTENCY_TTL_MS = 30_000;
+const DEMO_FIRST_NAMES = [
+  'Aarav', 'Aditi', 'Akhil', 'Ananya', 'Anjali', 'Bhavna', 'Diya', 'Gaurav',
+  'Ishita', 'Kabir', 'Karan', 'Kavya', 'Kunal', 'Meera', 'Neha', 'Nikhil',
+  'Pallavi', 'Priya', 'Rohan', 'Sakshi', 'Sameer', 'Shreya', 'Sneha', 'Vikram',
+];
+const DEMO_LAST_NAMES = [
+  'Bansal', 'Deshmukh', 'Joshi', 'Kulkarni', 'Malhotra', 'Nair', 'Patel',
+  'Rao', 'Sharma', 'Shetty', 'Singh', 'Verma',
+];
+const DEMO_COMPLAINTS = [
+  'Seasonal fever and body ache',
+  'Blood pressure follow-up check',
+  'Mild sore throat and cough',
+  'Routine prescription renewal',
+  'Follow-up health review',
+];
+
+interface CachedLocalDemoBatch {
+  ts: number;
+  data: {
+    added_count: number;
+    requested_count: number;
+    tokens: unknown[];
+    partial_reason: string | null;
+    deduplicated: boolean;
+  };
+}
+
+let localDemoArrivalCounter = 0;
+const recentLocalDemoBatches = new Map<string, CachedLocalDemoBatch>();
+
+export function resetLocalDemoBatchCache(): void {
+  recentLocalDemoBatches.clear();
+  localDemoArrivalCounter = 0;
+}
+
+function cleanupExpiredLocalDemoBatches(nowMs: number): void {
+  for (const [key, entry] of recentLocalDemoBatches.entries()) {
+    if (nowMs - entry.ts > DEMO_BATCH_IDEMPOTENCY_TTL_MS) {
+      recentLocalDemoBatches.delete(key);
+    }
+  }
+}
+
+function nextUniqueDemoPatientRef(existingRefs: Set<string>): string {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    localDemoArrivalCounter += 1;
+    const suffix = `${String(localDemoArrivalCounter).padStart(4, '0')}`;
+    const candidate = `DEMO-PT-${suffix}`;
+    if (!existingRefs.has(candidate)) {
+      existingRefs.add(candidate);
+      return candidate;
+    }
+  }
+  const fallback = `DEMO-PT-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 9999)}`;
+  existingRefs.add(fallback);
+  return fallback;
+}
+
+function pickUniqueDemoName(existingNames: Set<string>): string {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const idx = localDemoArrivalCounter * 7 + attempt * 5;
+    const first = DEMO_FIRST_NAMES[idx % DEMO_FIRST_NAMES.length];
+    const last = DEMO_LAST_NAMES[Math.floor(idx / DEMO_FIRST_NAMES.length) % DEMO_LAST_NAMES.length];
+    const candidate = `${first} ${last}`;
+    if (!existingNames.has(candidate.toLowerCase())) {
+      existingNames.add(candidate.toLowerCase());
+      return candidate;
+    }
+  }
+  const first = DEMO_FIRST_NAMES[localDemoArrivalCounter % DEMO_FIRST_NAMES.length];
+  const last = DEMO_LAST_NAMES[(localDemoArrivalCounter + 3) % DEMO_LAST_NAMES.length];
+  return `${first} ${last}`;
+}
+
+function pickUniqueDemoPhone(existingPhones: Set<string>): string {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const num = 1000 + ((localDemoArrivalCounter * 37 + attempt * 113) % 8999);
+    const candidate = `555-01${String(num)}`;
+    const normalized = candidate.replace(/\D/g, '');
+    if (!existingPhones.has(normalized)) {
+      existingPhones.add(normalized);
+      return candidate;
+    }
+  }
+  const fallback = `555-02${String(localDemoArrivalCounter % 10000).padStart(4, '0')}`;
+  existingPhones.add(fallback.replace(/\D/g, ''));
+  return fallback;
+}
+
+function parseIntInRange(value: unknown, min: number, max: number, label: string): number {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new DemoDbError(400, 'VALIDATION_ERROR', `Invalid ${label} (must be an integer between ${min} and ${max}).`);
+  }
+  return num;
+}
+
+export function executeLocalDemoToggleArrivals(
+  engine: LocalDemoEngine,
+  user: AuthUser,
+  body: Record<string, unknown>,
+) {
+  if (!DEMO_ARRIVAL_TOGGLE_ROLES.has(user.role)) {
+    throw new DemoDbError(403, 'FORBIDDEN', `Role "${user.role}" cannot modify demo arrival settings.`);
+  }
+  const patch: Record<string, unknown> = {};
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== 'boolean') {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid demo simulation settings (enabled must be boolean).');
+    }
+    patch.auto_demo_arrivals_enabled = body.enabled;
+  }
+  if (body.demo_arrival_interval_seconds !== undefined) {
+    patch.demo_arrival_interval_seconds = parseIntInRange(
+      body.demo_arrival_interval_seconds,
+      15,
+      300,
+      'demo_arrival_interval_seconds',
+    );
+  }
+  if (body.demo_max_waiting_per_dept !== undefined) {
+    patch.demo_max_waiting_per_dept = parseIntInRange(
+      body.demo_max_waiting_per_dept,
+      1,
+      30,
+      'demo_max_waiting_per_dept',
+    );
+  }
+  if (body.demo_max_total_tokens !== undefined) {
+    patch.demo_max_total_tokens = parseIntInRange(
+      body.demo_max_total_tokens,
+      5,
+      200,
+      'demo_max_total_tokens',
+    );
+  }
+  if (body.demo_batch_size !== undefined) {
+    patch.demo_batch_size = parseIntInRange(body.demo_batch_size, 1, 10, 'demo_batch_size');
+  }
+  const updated = engine.updateSettings(user, patch);
+  return {
+    demo_mode: true,
+    auto_demo_arrivals_enabled: Boolean(updated.auto_demo_arrivals_enabled),
+    demo_arrival_interval_seconds: updated.demo_arrival_interval_seconds ?? 45,
+    demo_max_waiting_per_dept: updated.demo_max_waiting_per_dept ?? 5,
+    demo_max_total_tokens: updated.demo_max_total_tokens ?? 45,
+    demo_batch_size: updated.demo_batch_size ?? 3,
+  };
+}
+
+export function executeLocalDemoAddBatch(
+  engine: LocalDemoEngine,
+  user: AuthUser,
+  body: Record<string, unknown>,
+  nowMs = Date.now(),
+) {
+  // Always enforce authoritative user.role (never trust role fields passed in body)
+  if (!DEMO_ARRIVAL_ALLOWED_ROLES.has(user.role)) {
+    throw new DemoDbError(
+      403,
+      'FORBIDDEN',
+      `Role "${user.role}" cannot add demo patients to the queue.`,
+    );
+  }
+
+  const settings = engine.getSettings();
+  const requestedCount =
+    body.count === undefined
+      ? (settings.demo_batch_size ?? 3)
+      : parseIntInRange(body.count, 1, 10, 'batch count');
+
+  let rawIdemKey: string | null = null;
+  if (body.idempotency_key !== undefined && body.idempotency_key !== null && body.idempotency_key !== '') {
+    if (typeof body.idempotency_key !== 'string') {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid idempotency_key.');
+    }
+    const trimmed = body.idempotency_key.trim();
+    if (trimmed.length < 6 || trimmed.length > 100) {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid idempotency_key length.');
+    }
+    rawIdemKey = trimmed;
+  }
+
+  let requestedDeptId: string | null = null;
+  if (body.department_id !== undefined && body.department_id !== null && body.department_id !== '') {
+    if (typeof body.department_id !== 'string' || body.department_id.trim().length > 80) {
+      throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid department_id.');
+    }
+    requestedDeptId = body.department_id.trim();
+  }
+
+  cleanupExpiredLocalDemoBatches(nowMs);
+  const idempotencyKey = rawIdemKey ? `${user.id}:${rawIdemKey}` : null;
+  if (idempotencyKey) {
+    const cached = recentLocalDemoBatches.get(idempotencyKey);
+    if (cached) {
+      return { ...cached.data, deduplicated: true };
+    }
+  }
+
+  const maxTotal = Math.max(5, settings.demo_max_total_tokens ?? 45);
+  const maxWaiting = Math.max(1, settings.demo_max_waiting_per_dept ?? 5);
+  const snap = engine.getSnapshot();
+  const activeDepts = snap.departments.filter((d) => d.is_active);
+  const targetDeptId =
+    user.role === 'Doctor'
+      ? (user.department_id ?? 'dept-gm')
+      : requestedDeptId;
+
+  const existingRefs = new Set(snap.patients.map((p) => p.patient_reference));
+  const existingNames = new Set(
+    snap.patients.filter((p) => p.is_demo).slice(-80).map((p) => p.full_name.toLowerCase()),
+  );
+  const existingPhones = new Set(
+    snap.patients.map((p) => p.phone.replace(/\D/g, '')),
+  );
+
+  const created: unknown[] = [];
+  let stopReason: string | null = null;
+
+  for (let i = 0; i < requestedCount; i += 1) {
+    const currentSnap = engine.getSnapshot();
+    const activeDemoCount = currentSnap.tokens.filter(
+      (t) =>
+        t.is_demo &&
+        (t.queue_status === 'Waiting' || t.queue_status === 'Called' || t.queue_status === 'In Consultation'),
+    ).length;
+    if (activeDemoCount >= maxTotal) {
+      stopReason = `Maximum active demo queue size (${maxTotal}) reached.`;
+      break;
+    }
+
+    const waitingByDept = new Map<string, number>();
+    for (const tok of currentSnap.tokens) {
+      if (tok.queue_status === 'Waiting') {
+        waitingByDept.set(tok.department_id, (waitingByDept.get(tok.department_id) ?? 0) + 1);
+      }
+    }
+
+    let chosenDept = targetDeptId
+      ? activeDepts.find((d) => d.id === targetDeptId) ?? null
+      : null;
+    if (targetDeptId && !chosenDept) {
+      stopReason = 'Selected department is not active.';
+      break;
+    }
+    if (targetDeptId && chosenDept) {
+      if ((waitingByDept.get(chosenDept.id) ?? 0) >= maxWaiting) {
+        stopReason = `Selected department is already at the waiting cap (${maxWaiting}).`;
+        break;
+      }
+    } else if (!targetDeptId) {
+      const eligible = activeDepts
+        .filter((d) => (waitingByDept.get(d.id) ?? 0) < maxWaiting)
+        .sort(
+          (a, b) =>
+            (waitingByDept.get(a.id) ?? 0) - (waitingByDept.get(b.id) ?? 0) ||
+            a.id.localeCompare(b.id),
+        );
+      if (eligible.length === 0) {
+        stopReason = `All active departments are at the waiting cap (${maxWaiting}).`;
+        break;
+      }
+      chosenDept = eligible[0];
+    }
+
+    if (!chosenDept) {
+      stopReason = `All active departments are at the waiting cap (${maxWaiting}).`;
+      break;
+    }
+
+    const patientRef = nextUniqueDemoPatientRef(existingRefs);
+    const fullName = pickUniqueDemoName(existingNames);
+    const phone = pickUniqueDemoPhone(existingPhones);
+    const complaint = DEMO_COMPLAINTS[localDemoArrivalCounter % DEMO_COMPLAINTS.length];
+    const age = chosenDept.code === 'PD' || chosenDept.id === 'dept-pd'
+      ? 3 + (localDemoArrivalCounter % 10)
+      : 24 + ((localDemoArrivalCounter * 7) % 46);
+
+    const deptDoctors = currentSnap.accounts.filter(
+      (a) => a.role === 'Doctor' && a.is_active && a.department_id === chosenDept!.id,
+    );
+    const assignedDoctorId =
+      user.role === 'Doctor'
+        ? user.id
+        : (deptDoctors.length > 0 ? deptDoctors[localDemoArrivalCounter % deptDoctors.length].id : null);
+
+    const res = engine.registerToken({
+      full_name: fullName,
+      age,
+      phone,
+      department_id: chosenDept.id,
+      doctor_id: assignedDoctorId,
+      visit_reason: complaint,
+      priority: 'Standard',
+      registration_source: 'Self-Service',
+      patient_reference: patientRef,
+    });
+    engine.postPatientMessageByTracking(
+      res.tracking_token,
+      `[DEMO] Initial complaint: ${complaint}.`,
+    );
+    created.push(res.token);
+  }
+
+  if (created.length === 0) {
+    throw new DemoDbError(
+      409,
+      'QUEUE_AT_CAPACITY',
+      stopReason || 'Unable to add demo patients right now because the queue is at its configured limit.',
+    );
+  }
+
+  const payload = {
+    added_count: created.length,
+    requested_count: requestedCount,
+    tokens: created,
+    partial_reason: stopReason,
+    deduplicated: false,
+  };
+  if (idempotencyKey) {
+    recentLocalDemoBatches.set(idempotencyKey, { ts: nowMs, data: payload });
+  }
+  return payload;
 }
 
 function parseJsonBody(body: BodyInit | null | undefined): Record<string, unknown> {
@@ -433,82 +773,41 @@ export async function handleDemoApiRequest(
     }
   }
 
-  // Demo arrivals toggle & tuning (handled locally)
+  // Demo arrivals toggle & tuning (handled locally with Doctor/Admin RBAC)
   if (pathname === '/demo/arrivals/toggle' && method === 'POST') {
     const user = await requireActiveDemoUser();
-    const patch: Record<string, unknown> = {};
-    if (typeof body.enabled === 'boolean') patch.auto_demo_arrivals_enabled = body.enabled;
-    if (typeof body.demo_arrival_interval_seconds === 'number') {
-      patch.demo_arrival_interval_seconds = Math.max(15, Math.min(300, Math.round(body.demo_arrival_interval_seconds)));
-    }
-    const updated = await commitLocalDemoMutation('settings:updated', (engine) =>
-      engine.updateSettings(user, patch),
+    const data = await commitLocalDemoMutation('settings:updated', (engine) =>
+      executeLocalDemoToggleArrivals(engine, user, body),
     );
-    return {
-      handled: true,
-      data: {
-        demo_mode: true,
-        auto_demo_arrivals_enabled: Boolean(updated.auto_demo_arrivals_enabled),
-        demo_arrival_interval_seconds: updated.demo_arrival_interval_seconds ?? 45,
-        demo_max_waiting_per_dept: updated.demo_max_waiting_per_dept ?? 8,
-        demo_max_total_tokens: updated.demo_max_total_tokens ?? 45,
-        demo_batch_size: updated.demo_batch_size ?? 3,
-      },
-    };
+    return { handled: true, data };
   }
 
   // Demo arrivals manual batch addition ("+ Add More Patient Queue")
   if (pathname === '/demo/arrivals/add-batch' && method === 'POST') {
     const user = await requireActiveDemoUser();
-    const count = Math.max(1, Math.min(10, Number(body.count ?? 3) || 3));
-    const deptId =
-      user.role === 'Doctor'
-        ? (user.department_id ?? 'dept-gm')
-        : (typeof body.department_id === 'string' && body.department_id ? body.department_id : 'dept-gm');
-    const demoNames = [
-      'Aarav Sharma', 'Diya Patel', 'Kabir Verma', 'Meera Nair', 'Rohan Kulkarni',
-      'Ananya Singh', 'Vikram Joshi', 'Priya Deshmukh', 'Karan Malhotra', 'Neha Bansal',
-    ];
-    const demoComplaints = [
-      'Seasonal fever and body ache',
-      'Blood pressure follow-up check',
-      'Mild sore throat and cough',
-      'Routine prescription renewal',
-      'Follow-up health review',
-    ];
-    const tokens = await commitLocalDemoMutation('token:created', (engine) => {
-      const created: unknown[] = [];
-      for (let i = 0; i < count; i += 1) {
-        const seed = Math.floor(Date.now() / 1000) + i;
-        const name = demoNames[(seed + i * 3) % demoNames.length];
-        const complaint = demoComplaints[(seed + i) % demoComplaints.length];
-        const res = engine.registerToken({
-          full_name: name,
-          age: 24 + ((seed * 7 + i * 5) % 42),
-          phone: `555-01${String((seed + i * 17) % 9000 + 1000).slice(0, 4)}`,
-          department_id: deptId,
-          visit_reason: complaint,
-          priority: 'Standard',
-          registration_source: 'Self-Service',
-        });
-        engine.postPatientMessageByTracking(
-          res.tracking_token,
-          `[DEMO] Initial complaint: ${complaint}.`,
-        );
-        created.push(res.token);
+    if (!DEMO_ARRIVAL_ALLOWED_ROLES.has(user.role)) {
+      throw new DemoDbError(
+        403,
+        'FORBIDDEN',
+        `Role "${user.role}" cannot add demo patients to the queue.`,
+      );
+    }
+    const rawKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';
+    const nowMs = Date.now();
+    cleanupExpiredLocalDemoBatches(nowMs);
+    if (rawKey.length >= 6 && rawKey.length <= 100) {
+      const cached = recentLocalDemoBatches.get(`${user.id}:${rawKey}`);
+      if (cached) {
+        return {
+          handled: true,
+          data: { ...cached.data, deduplicated: true },
+        };
       }
-      return created;
-    });
-    return {
-      handled: true,
-      data: {
-        added_count: tokens.length,
-        requested_count: count,
-        tokens,
-        partial_reason: null,
-        deduplicated: false,
-      },
-    };
+    }
+    const data = await commitLocalDemoMutation('token:created', (engine) =>
+      executeLocalDemoAddBatch(engine, user, body, nowMs),
+    );
+    return { handled: true, data };
   }
 
   // Appointments

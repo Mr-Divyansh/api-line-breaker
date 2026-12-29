@@ -267,7 +267,7 @@ export const queueSettings = {
   auto_advance_enabled: true,
   auto_demo_arrivals_enabled: DEMO_MODE_ENABLED,
   demo_arrival_interval_seconds: 45,
-  demo_max_waiting_per_dept: 8,
+  demo_max_waiting_per_dept: 5,
   demo_max_total_tokens: 45,
   demo_batch_size: 3,
   demo_mode: DEMO_MODE_ENABLED,

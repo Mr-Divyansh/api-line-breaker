@@ -571,6 +571,9 @@ export class LocalDemoEngine {
       auto_advance_enabled: s.auto_advance_enabled,
       auto_demo_arrivals_enabled: s.auto_demo_arrivals_enabled,
       demo_arrival_interval_seconds: s.demo_arrival_interval_seconds,
+      demo_max_waiting_per_dept: s.demo_max_waiting_per_dept ?? 5,
+      demo_max_total_tokens: s.demo_max_total_tokens ?? 45,
+      demo_batch_size: s.demo_batch_size ?? 3,
       demo_mode: true,
       hospital_name: s.hospital_name,
       hospital_address: s.hospital_address,
@@ -661,6 +664,7 @@ export class LocalDemoEngine {
     registration_source: 'Self-Service' | 'Reception';
     doctor_id?: string | null;
     account_id?: string | null;
+    patient_reference?: string;
   }): { token: QueueToken; tracking_token: string; patient_reference: string; patient_id: string } {
     this.applyGraceSweep();
     const dept = this.getDept(params.department_id);
@@ -676,9 +680,14 @@ export class LocalDemoEngine {
     let patient = existingPatient;
     if (!patient) {
       const refNum = 2100 + this.snap.patients.length + 1;
+      const requestedRef = params.patient_reference?.trim();
+      const patientRef =
+        requestedRef && !this.snap.patients.some((p) => p.patient_reference === requestedRef)
+          ? requestedRef
+          : `PT-${refNum}`;
       patient = {
         id: randomId('pat'),
-        patient_reference: `PT-${refNum}`,
+        patient_reference: patientRef,
         full_name: params.full_name.trim(),
         age: Math.max(0, Math.min(120, Math.round(params.age))),
         phone: params.phone.trim(),
@@ -1991,16 +2000,63 @@ export class LocalDemoEngine {
 
   updateSettings(user: AuthUser, patch: Partial<DemoSettingsRecord>): QueueSettings {
     this.assertStaffRole(user, ['Doctor', 'Admin']);
+    const adminOnlyKeys: (keyof DemoSettingsRecord)[] = [
+      'default_extension_minutes',
+      'auto_no_show_enabled',
+      'auto_advance_enabled',
+      'hospital_name',
+      'hospital_address',
+      'hospital_contact',
+      'token_prefix_mode',
+      'allow_walk_in_self_service',
+    ];
+    if (user.role !== 'Admin') {
+      const attemptedAdminKey = adminOnlyKeys.find((k) => patch[k] !== undefined);
+      if (attemptedAdminKey) {
+        throw new DemoDbError(
+          403,
+          'FORBIDDEN',
+          `Only Admin users can modify "${attemptedAdminKey}".`,
+        );
+      }
+    }
+
     const s = this.snap.settings;
     if (typeof patch.grace_period_seconds === 'number') {
       s.grace_period_seconds = Math.max(10, Math.min(1800, Math.round(patch.grace_period_seconds)));
     }
+    if (typeof patch.auto_demo_arrivals_enabled === 'boolean') {
+      s.auto_demo_arrivals_enabled = patch.auto_demo_arrivals_enabled;
+    }
+    if (typeof patch.demo_arrival_interval_seconds === 'number') {
+      if (!Number.isFinite(patch.demo_arrival_interval_seconds)) {
+        throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid demo arrival interval.');
+      }
+      s.demo_arrival_interval_seconds = Math.max(15, Math.min(300, Math.round(patch.demo_arrival_interval_seconds)));
+    }
+    if (typeof patch.demo_max_waiting_per_dept === 'number') {
+      if (!Number.isFinite(patch.demo_max_waiting_per_dept)) {
+        throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid demo waiting cap per department.');
+      }
+      s.demo_max_waiting_per_dept = Math.max(1, Math.min(30, Math.round(patch.demo_max_waiting_per_dept)));
+    }
+    if (typeof patch.demo_max_total_tokens === 'number') {
+      if (!Number.isFinite(patch.demo_max_total_tokens)) {
+        throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid demo total token cap.');
+      }
+      s.demo_max_total_tokens = Math.max(5, Math.min(200, Math.round(patch.demo_max_total_tokens)));
+    }
+    if (typeof patch.demo_batch_size === 'number') {
+      if (!Number.isFinite(patch.demo_batch_size)) {
+        throw new DemoDbError(400, 'VALIDATION_ERROR', 'Invalid demo batch size.');
+      }
+      s.demo_batch_size = Math.max(1, Math.min(10, Math.round(patch.demo_batch_size)));
+    }
+
     if (user.role === 'Admin') {
       if (typeof patch.default_extension_minutes === 'number') s.default_extension_minutes = patch.default_extension_minutes;
       if (typeof patch.auto_no_show_enabled === 'boolean') s.auto_no_show_enabled = patch.auto_no_show_enabled;
       if (typeof patch.auto_advance_enabled === 'boolean') s.auto_advance_enabled = patch.auto_advance_enabled;
-      if (typeof patch.auto_demo_arrivals_enabled === 'boolean') s.auto_demo_arrivals_enabled = patch.auto_demo_arrivals_enabled;
-      if (typeof patch.demo_arrival_interval_seconds === 'number') s.demo_arrival_interval_seconds = patch.demo_arrival_interval_seconds;
       if (typeof patch.hospital_name === 'string') s.hospital_name = patch.hospital_name;
       if (typeof patch.hospital_address === 'string') s.hospital_address = patch.hospital_address;
       if (typeof patch.hospital_contact === 'string') s.hospital_contact = patch.hospital_contact;

@@ -9,6 +9,8 @@ API Line Breaker uses two components in production:
 
 Because `server.ts` maintains long-lived SSE streams, background timers, in-memory sessions/rate limiters, and a queue mutex, host it on a **persistent Node.js host** (e.g., Render, Railway, Fly.io, or Cloud Run) rather than stateless Vercel serverless functions.
 
+> **Single-instance deployment requirement (hackathon demo):** Run **exactly one Express backend instance** until database-backed locking, persistent idempotency keys, and atomic PostgreSQL token sequencing (`queue_counters`) are wired in. Running 2+ instances concurrently causes duplicate/multiplied demo arrivals (per-process `demoArrivalTimer` and `lastDemoArrivalMs`), missed `idempotency_key` deduplication (per-process `recentDemoBatches` map), and in-memory `last_token_seq` contention.
+
 `vercel.json` intentionally does **not** define a placeholder `/api/*` proxy. Once your persistent backend URL is live, either configure a `/api/:path*` rewrite in `vercel.json` pointing to that exact backend origin, or deploy the unified app (`npm run build && npm start`) directly from the persistent Node.js host.
 
 ## Environment Variables

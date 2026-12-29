@@ -913,7 +913,7 @@ async function createDemoQueuePatient(options?: {
     return { ok: false, reason: `Maximum active demo queue size (${maxTotal}) reached.` };
   }
 
-  const maxWaiting = Math.max(1, queueSettings.demo_max_waiting_per_dept || 8);
+  const maxWaiting = Math.max(1, queueSettings.demo_max_waiting_per_dept || 5);
   demoArrivalCounter += 1;
   const draft = buildDemoPatientDraft(departments, tokens, patients, demoArrivalCounter, {
     maxWaitingPerDept: maxWaiting,

@@ -19,7 +19,14 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../lib/api';
+import {
+  apiRequest,
+  ApiError,
+  getStoragePersistenceLabel,
+  isLocalDemoModeActive,
+  resolveRuntimeStorageKind,
+  type RuntimeStorageKind,
+} from '../lib/api';
 import { formatCountdown, formatTime, statusTextClass } from '../lib/format';
 import { useQueueRealtime } from '../lib/realtime';
 import type {
@@ -124,6 +131,7 @@ export function DoctorDashboard({
   const [batchActionBusy, setBatchActionBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [arrivalNotice, setArrivalNotice] = useState<{ text: string; isDemo: boolean } | null>(null);
+  const [storageKind, setStorageKind] = useState<RuntimeStorageKind>('unknown');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Sequence guard prevents older polling/SSE responses from overwriting newer mutation state
@@ -248,6 +256,27 @@ export function DoctorDashboard({
       }
     },
   });
+
+  useEffect(() => {
+    let active = true;
+    const detectStorage = async () => {
+      const [localBridge, health] = await Promise.all([
+        isLocalDemoModeActive().catch(() => false),
+        apiRequest<{ storage?: { mode?: string } }>('/health').catch(() => null),
+      ]);
+      if (!active) return;
+      setStorageKind(
+        resolveRuntimeStorageKind({
+          serverStorageMode: health?.storage?.mode ?? null,
+          localDemoBridgeActive: localBridge,
+        }),
+      );
+    };
+    void detectStorage();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     loadQueue();
@@ -1959,7 +1988,7 @@ export function DoctorDashboard({
                 </div>
                 <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#B45309] dark:text-[#FCD34D] bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2 py-0.5 rounded">
                   <Info className="w-3 h-3 shrink-0" />
-                  Saved persistently · {msgToken.is_demo ? 'Static demo patient (no automatic replies)' : 'External SMS/WhatsApp not connected'}
+                  {getStoragePersistenceLabel(storageKind)} · {msgToken.is_demo ? 'Static demo patient (no automatic replies)' : 'External SMS/WhatsApp not connected'}
                 </p>
               </div>
               <button

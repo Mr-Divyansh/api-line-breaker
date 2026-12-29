@@ -127,6 +127,31 @@ export async function isLocalDemoModeActive(): Promise<boolean> {
   return modeCheckPromise;
 }
 
+export type RuntimeStorageKind = 'database' | 'browser-local' | 'demo-memory' | 'unknown';
+
+export function resolveRuntimeStorageKind(params: {
+  serverStorageMode?: string | null;
+  localDemoBridgeActive?: boolean;
+}): RuntimeStorageKind {
+  if (params.serverStorageMode === 'postgres') return 'database';
+  if (params.localDemoBridgeActive) return 'browser-local';
+  if (params.serverStorageMode === 'demo-memory') return 'demo-memory';
+  return 'unknown';
+}
+
+export function getStoragePersistenceLabel(kind: RuntimeStorageKind): string {
+  switch (kind) {
+    case 'database':
+      return 'Saved to database';
+    case 'browser-local':
+      return 'Saved locally in this browser';
+    case 'demo-memory':
+      return 'Temporary demo session — data may be lost after restart';
+    default:
+      return 'Storage status unavailable';
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
