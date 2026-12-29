@@ -1,5 +1,6 @@
 import { ArrowUpRight } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PwaInstallButton } from './PwaControls';
 import { PROJECT_LINKS } from '../data/projectInfo';
 import type { AppView } from '../lib/format';
 
@@ -22,6 +23,9 @@ export function PublicFooter({ onNavigate, onEmergencyClick }: PublicFooterProps
             <p className="text-xs sm:text-sm text-white/65 leading-relaxed max-w-sm">
               Digital OPD tokens, QR check-in, live queue tracking, and multi-floor indoor navigation built by Team API Devs for OpenVerse &rsquo;26.
             </p>
+            <div className="pt-1">
+              <PwaInstallButton variant="footer" />
+            </div>
           </div>
 
           {/* Quick Links */}

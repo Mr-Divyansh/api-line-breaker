@@ -55,3 +55,55 @@ Provision a managed PostgreSQL / Supabase database and apply **all three** migra
 4. Confirm direct refresh on `/track/<valid-ref>` renders the tracking page without a `404`.
 5. Confirm camera QR scanning works over HTTPS and `Permissions-Policy` includes `camera=(self)`.
 6. Confirm a failing or unreachable API never activates local demo mode on the client.
+
+## PWA Architecture, Offline Support & Installability
+
+### Canonical Manifest
+- `/manifest.webmanifest` is the **sole** linked web app manifest in `index.html` (duplicate `/site.webmanifest` `<link rel="manifest">` was removed; `/site.webmanifest` remains on disk mirrored to identical canonical metadata for backward compatibility).
+- Required fields configured: `id: "/"`, `name: "API Line Breaker — Smart Hospital Queue Management"`, `short_name: "Line Breaker"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `background_color: "#071020"`, `theme_color: "#0A2558"`, `categories: ["health", "medical"]`, and icons with explicit `purpose: "any"` (`favicon.svg`, `icon-192.png`, `icon-512.png`). Separate maskable icons are intentionally omitted until PNG safe-zone padding is verified.
+
+### Service Worker & Caching Strategy (`public/sw.js`)
+- Versioned cache: `alb-static-shell-v2.0.0` (derived from `SW_VERSION` and `CACHE_PREFIX = 'alb-static-shell-'`).
+- **Pre-cached public static assets only**: `/offline.html`, `/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.svg`, and `/favicon-32x32.png`.
+- **Runtime static allow-list (cache-first)**: Only `GET` same-origin requests to the allow-listed public icons/manifest/offline page or immutable `/assets/*` files ending in `.js`, `.mjs`, `.css`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`, `.ico`, `.woff`, or `.woff2` — and only when `response.ok`, `response.type === 'basic'`, and `Cache-Control` does not include `no-store` or `private`.
+- **Navigation requests**: Network-first, falling back to `/offline.html` when offline. Navigation HTML responses are not written to the cache.
+- **Cache cleanup**: On `activate`, any cache matching `alb-static-shell-*` other than the current version is deleted before `clients.claim()`.
+
+### Strict Security Exclusions (Never Cached)
+- All `/api/*` requests (queue state, tokens, auth, messages, appointments, notifications, push subscriptions, health) are strictly **network-only** with zero cache lookup and zero cache fallback.
+- Non-`GET` requests and cross-origin requests bypass caching completely.
+- Any request with a `?track=` query parameter is strictly **network-only**.
+- Private or dynamic app route HTML (`/track`, `/patient`, `/reception`, `/doctor`, `/admin`, `/login`) is never cached.
+- No patient credentials, session cookies, tokens, messages, appointments, or notification histories are stored in Cache Storage.
+
+### Offline Limitations
+- Live queue positions, token status, staff dashboards, authentication, patient messaging, and emergency dispatch updates require an active internet connection.
+- Neither `/offline.html` nor the in-app offline banner ever displays stale or cached queue numbers as live data.
+- The indoor floor map may display basic SVG structure only if previously visited online; live hallway closures and room assignments require internet confirmation.
+- Both `/offline.html` and the in-app banner direct users in a medical emergency to call **112 / 108** immediately or go straight to the nearest hospital Emergency entrance.
+
+### Installation Behavior
+- `usePWAInstall()` (`src/lib/pwa.ts`) listens for `beforeinstallprompt` and `appinstalled`, detects standalone installed mode (`display-mode: standalone` and `navigator.standalone`), and detects iOS Safari.
+- The `PwaInstallButton` (`src/components/PwaControls.tsx`) is mounted in the public footer and workspace sidebar:
+  - Hidden automatically when already running as an installed app.
+  - Triggers the native browser install prompt when `beforeinstallprompt` is available.
+  - Opens an accessible manual installation instruction dialog on iOS Safari / browsers without `beforeinstallprompt`.
+  - Records dismissal with a **7-day cooldown** (`alb_pwa_install_dismissed_at` in `localStorage`) so users are not repeatedly prompted.
+  - Marks the app as installed only after browser confirmation (`outcome === 'accepted'` or `appinstalled`).
+
+### Service Worker Lifecycle & Update Process
+- Registered once via the existing `registerNotificationServiceWorker()` helper in `src/lib/pushClient.ts` (called by `useServiceWorkerUpdate()` in `src/lib/pwa.ts`).
+- New Service Worker versions do **not** call `skipWaiting()` automatically during `install`, avoiding mid-session asset mismatches.
+- When an updated worker reaches `waiting`, `PwaStatusBanner` displays a polite update banner with **Update & Reload** and **Later**.
+- Clicking **Update & Reload** posts `{ type: 'SKIP_WAITING' }` to the waiting worker, waits for `controllerchange`, and reloads cleanly once.
+- Going back online triggers a polite, dismissible recovery toast so users know live data can be refreshed.
+- Existing Web Push (`push` and `notificationclick` with `sanitizeInternalUrl`) handlers remain preserved in `public/sw.js`.
+
+### Manual Browser Testing Instructions
+Automated Node tests verify manifest structure, SW cache/exclusion logic, and UI wiring, but full browser PWA verification requires HTTPS (or `http://localhost`):
+1. **Manifest & Installability (Chrome/Edge DevTools)**: Open **Application → Manifest**. Verify zero errors, single canonical `/manifest.webmanifest`, valid icons (`192x192`, `512x512`), and test installing via the footer/sidebar **Install App** button. Confirm the prompt hides after installation and respects dismissal cooldown.
+2. **Offline Fallback**: Open **Application → Service Workers**, confirm `sw.js` is activated, switch **Network → Offline**, reload `/`, and verify `/offline.html` renders with clear offline wording, no stale queue data, retry button, indoor map caveat, and 112/108 notice. Also toggle offline while inside the SPA to verify the in-app offline banner and recovery toast on reconnect.
+3. **Cache Security Check**: Visit `/api/v1/health`, `/track/<ref>`, `/login`, and `/patient`, then inspect **Application → Cache Storage → `alb-static-shell-v2.0.0`**. Confirm **no** `/api/*` responses, **no** `?track=` URLs, and **no** private route HTML appear in the cache.
+4. **Service Worker Update Flow**: Bump `SW_VERSION` in `public/sw.js`, reload the app, verify the polite **Update & Reload** banner appears instead of a forced reload, click it, and confirm the old cache is removed and the new worker activates.
+5. **iOS Safari**: Open the deployed HTTPS URL in Safari on iOS, tap **Install App** in the footer, verify the Add to Home Screen instructions modal appears, and confirm launching from the home screen opens in standalone mode without Safari chrome.
+6. **Lighthouse PWA / Accessibility**: Run Lighthouse in Chrome DevTools or via `.github/workflows/lighthouse.yml` in a Chromium-enabled environment against a running production build.

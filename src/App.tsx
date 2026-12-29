@@ -20,6 +20,7 @@ import { PublicHeader } from './components/PublicHeader';
 import { BackToTopButton } from './components/BackToTopButton';
 import { HomeView } from './components/HomeView';
 import { RouteLoadingFallback, ViewErrorBoundary } from './components/ViewErrorBoundary';
+import { PwaStatusBanner } from './components/PwaControls';
 import { getCurrentDemoUser, resetDemoDatabase } from './lib/localDemoDb';
 
 // Route-level code splitting: HomeView stays eager for fast first paint; all other routes load on demand.
@@ -235,6 +236,7 @@ export default function App() {
     return (
       <>
         {liveAnnouncer}
+        <PwaStatusBanner />
         <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
           <Suspense fallback={<RouteLoadingFallback label="Loading live waiting display…" />}>
             <DisplayScreenView
@@ -284,6 +286,7 @@ export default function App() {
     return (
       <>
         {liveAnnouncer}
+        <PwaStatusBanner />
         <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
           <Suspense fallback={<RouteLoadingFallback label="Loading staff workspace…" />}>
             <WorkspaceShell
@@ -351,6 +354,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1220]">
       {liveAnnouncer}
+      <PwaStatusBanner />
       <a href="#main-content" className="alb-skip-link">
         Skip to main content
       </a>

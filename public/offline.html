@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — API Line Breaker</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #f4f7fc;
+        color: #0b1428;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0b1220;
+          color: #f3f6fc;
+        }
+        .card {
+          background: #131f33 !important;
+          border-color: #2b3b52 !important;
+        }
+        .muted {
+          color: #b7c4d8 !important;
+        }
+        .notice {
+          background: #16243a !important;
+          border-color: #2b3b52 !important;
+        }
+        .btn-secondary {
+          background: #1b2b45 !important;
+          color: #f3f6fc !important;
+          border-color: #2b3b52 !important;
+        }
+      }
+      .card {
+        width: 100%;
+        max-width: 32rem;
+        background: #ffffff;
+        border: 1px solid #dbe4f0;
+        border-radius: 1rem;
+        padding: 2rem;
+        box-shadow: 0 12px 32px rgba(10, 37, 88, 0.08);
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.25rem 0.65rem;
+        border-radius: 9999px;
+        background: #fef3c7;
+        color: #92400e;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 1rem 0 0.5rem;
+        font-size: 1.5rem;
+        line-height: 1.25;
+      }
+      .muted {
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1.55;
+        color: #475569;
+      }
+      .notice {
+        margin: 1.25rem 0;
+        padding: 0.9rem 1rem;
+        border-radius: 0.75rem;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        font-size: 0.875rem;
+        line-height: 1.5;
+      }
+      .notice strong {
+        display: block;
+        margin-bottom: 0.25rem;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+      }
+      button,
+      a.btn {
+        appearance: none;
+        border: 1px solid transparent;
+        border-radius: 0.65rem;
+        padding: 0.7rem 1.15rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a.btn:focus-visible {
+        outline: 2px solid #1677f2;
+        outline-offset: 2px;
+      }
+      .btn-primary {
+        background: #1769e0;
+        color: #ffffff;
+      }
+      .btn-secondary {
+        background: #f1f5f9;
+        color: #0b1428;
+        border-color: #cbd5e1;
+      }
+      .emergency {
+        margin-top: 1.25rem;
+        font-size: 0.82rem;
+        color: #b91c1c;
+        font-weight: 600;
+      }
+      @media (prefers-color-scheme: dark) {
+        .emergency {
+          color: #fca5a5;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <span class="badge">Offline Mode</span>
+      <h1>No internet connection</h1>
+      <p class="muted">
+        API Line Breaker cannot reach the hospital server right now. Live queue
+        positions, OPD token tracking, patient messages, appointments, and
+        private tracking links require an active internet connection.
+      </p>
+
+      <div class="notice" role="status">
+        <strong>Privacy &amp; Accuracy Notice</strong>
+        For your privacy and safety, personal tickets, staff dashboards, and
+        live queue statuses are never cached offline and outdated numbers are
+        never shown as live.
+      </div>
+
+      <p class="muted" style="font-size: 0.85rem">
+        If you previously opened the static indoor map while online, it may be
+        available once reconnected to the app shell, though offline directions
+        cannot reflect temporary corridor closures or room changes.
+      </p>
+
+      <div class="actions">
+        <button type="button" class="btn-primary" id="retry-btn">
+          Retry Connection
+        </button>
+        <a href="/" class="btn btn-secondary">Try Home Page</a>
+      </div>
+
+      <p class="emergency">
+        Medical emergency? Dial 112 or 108 directly from your phone.
+      </p>
+    </main>
+
+    <script>
+      document.getElementById('retry-btn').addEventListener('click', function () {
+        window.location.reload();
+      });
+      window.addEventListener('online', function () {
+        window.location.reload();
+      });
+    </script>
+  </body>
+</html>

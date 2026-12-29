@@ -11,6 +11,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './ThemeToggle';
 import { DemoDataResetButton } from './DemoDataResetButton';
+import { PwaInstallButton } from './PwaControls';
 import type { AuthUser } from '../types';
 import type { AppView } from '../lib/format';
 import type { ThemeMode } from '../lib/theme';
@@ -130,6 +131,7 @@ export function WorkspaceShell({
           {onResetDemoData && (
             <DemoDataResetButton onReset={onResetDemoData} variant="sidebar" />
           )}
+          <PwaInstallButton variant="sidebar" />
           <button
             type="button"
             onClick={onLogout}
