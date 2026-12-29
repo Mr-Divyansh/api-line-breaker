@@ -1,6 +1,9 @@
 name: Lighthouse Audit
 
 on:
+  push:
+    branches:
+      - "chore/**"
   workflow_dispatch:
   schedule:
     - cron: "30 4 * * 1"
