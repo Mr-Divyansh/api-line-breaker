@@ -1,0 +1,46 @@
+name: Lighthouse Audit
+
+on:
+  push:
+    branches:
+      - "chore/**"
+  workflow_dispatch:
+  schedule:
+    - cron: "30 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-production-audit
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    name: Audit production frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Lighthouse CI
+        run: npm install --global @lhci/cli
+
+      - name: Run Lighthouse audits
+        run: lhci autorun --config=./lighthouserc.json
+
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-production-report
+          path: .lighthouseci/
+          if-no-files-found: warn
+          retention-days: 14
