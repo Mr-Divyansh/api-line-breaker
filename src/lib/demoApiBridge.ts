@@ -500,6 +500,30 @@ export async function handleDemoApiRequest(
     };
   }
 
+  // Public demo portal discovery for explicitly enabled static Vercel builds.
+  // Accounts and all subsequent activity remain inside this browser's IndexedDB demo store.
+  if (pathname === '/public/demo-accounts' && method === 'GET') {
+    const engine = await getLocalDemoEngine();
+    const roleSummaries: Record<UserRole, string> = {
+      Patient: 'Queue & Messages',
+      Doctor: 'Call & Consult',
+      Receptionist: 'Walk-in & Slip',
+      Admin: 'Analytics & Logs',
+    };
+    const accounts = (['Patient', 'Doctor', 'Receptionist', 'Admin'] as UserRole[])
+      .flatMap((role) => engine.listDemoAccountsByRole(role))
+      .map((account) => ({
+        label: account.role === 'Receptionist' ? 'Reception' : account.role,
+        email: account.email,
+        role: account.role,
+        summary: roleSummaries[account.role],
+      }));
+    return {
+      handled: true,
+      data: { demo_mode: true, password: 'local-demo-entry', accounts },
+    };
+  }
+
   // Public demo patient accounts list
   if (pathname === '/public/demo-patients' && method === 'GET') {
     const engine = await getLocalDemoEngine();
