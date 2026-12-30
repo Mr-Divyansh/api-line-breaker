@@ -62,6 +62,7 @@ const API_BASE_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
     ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '')
     : '';
+const PUBLIC_DEMO_PORTALS_ENABLED = import.meta.env?.VITE_ENABLE_PUBLIC_DEMO_PORTALS === 'true';
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 export function getApiBaseUrl(): string {
@@ -102,6 +103,10 @@ async function fetchWithTimeout(
 
 export async function isLocalDemoModeActive(): Promise<boolean> {
   if (cachedDemoMode !== null) return cachedDemoMode;
+  if (PUBLIC_DEMO_PORTALS_ENABLED) {
+    cachedDemoMode = true;
+    return true;
+  }
   if (typeof window === 'undefined') return false;
   if (!modeCheckPromise) {
     modeCheckPromise = fetchWithTimeout(
@@ -163,7 +168,6 @@ export async function apiRequest<T>(
   };
 
   const skipBridge =
-    path.startsWith('/public/demo-accounts') ||
     path.startsWith('/navigation/') ||
     path.startsWith('/push/') ||
     path === '/health';
