@@ -481,7 +481,7 @@ export function StaffLoginView({
                           Demo Mode · Choose a Portal
                         </p>
                         <p className="text-xs text-[#475569] dark:text-white/65 mt-0.5">
-                          Sample data only — disabled automatically in production or when PostgreSQL is connected.
+                          Sample data only — isolated demonstration environment.
                         </p>
                       </div>
                     </div>
