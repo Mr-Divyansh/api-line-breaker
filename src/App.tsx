@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { apiRequest, clearSavedPatientSlips } from './lib/api';
-import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
+import { smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
 import {
   canAccessWorkspaceView,
@@ -125,11 +125,6 @@ export default function App() {
       window.removeEventListener('popstate', onPopState);
     };
   }, [loadDepartments]);
-
-  useEffect(() => {
-    if (!SMOOTH_PUBLIC_VIEWS.includes(view)) return;
-    return enableSmoothWheelScroll();
-  }, [view]);
 
   useEffect(() => {
     applyThemeToDocument(theme);
