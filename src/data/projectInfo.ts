@@ -14,8 +14,8 @@ export const PROJECT_LINKS = {
 } as const;
 
 export const DEVELOPER_INFO = {
-  name: 'Divyansh Kumar',
-  initials: 'DK',
+  name: 'Mr. Divyansh',
+  initials: 'MD',
   role: 'Developer of API Line Breaker',
   education: 'BCA Student',
   institution: 'Sri Sai University, Palampur',
@@ -33,7 +33,7 @@ export const DEVELOPER_INFO = {
 export const ABOUT_PROJECT_FACTS = [
   { label: 'Project Name', value: 'API Line Breaker' },
   { label: 'Team', value: 'API Devs' },
-  { label: 'Primary Developer', value: 'Divyansh Kumar' },
+  { label: 'Primary Developer', value: 'Mr. Divyansh' },
   { label: 'Institution', value: 'Sri Sai University, Palampur' },
   { label: 'Project Type', value: 'Hackathon Prototype' },
   { label: 'Event', value: "OpenVerse '26" },
@@ -276,7 +276,7 @@ export const DEVELOPMENT_JOURNEY = [
   {
     phase: 'Phase 03 · Current',
     title: 'Visual Polish, Smooth Motion & Documentation',
-    desc: 'Refined the landing experience, scroll-linked animations, unified brand logo and favicons, expanded the About page, and launched a dedicated Developer Profile for Divyansh Kumar.',
+    desc: 'Refined the landing experience, scroll-linked animations, unified brand logo and favicons, expanded the About page, and launched a dedicated Developer Profile for Mr. Divyansh.',
   },
 ] as const;
 
@@ -340,7 +340,7 @@ export const DEVELOPER_PROJECTS = [
     name: 'D Web Studio',
     tag: 'Creator Organization',
     summary:
-      'Independent web creation banner under which Divyansh Kumar experiments with modern responsive interfaces, full-stack web prototypes, and clean product engineering.',
+      'Independent web creation banner under which Mr. Divyansh experiments with modern responsive interfaces, full-stack web prototypes, and clean product engineering.',
     highlights: [
       'Focus on practical, mobile-first web experiences',
       'Emphasis on readable typography, clean layouts, and smooth interaction',

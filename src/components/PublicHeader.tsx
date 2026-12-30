@@ -3,6 +3,8 @@ import { LogIn, Siren, UserCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { ThemeToggle } from './ThemeToggle';
+import { LanguageSelector } from './LanguageSelector';
+import { useI18n } from '../i18n/I18nContext';
 import { getDashboardViewForRole } from '../lib/authValidation';
 import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 import type { AppView } from '../lib/format';
@@ -36,6 +38,7 @@ export function PublicHeader({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const ambPosRef = useRef<HTMLDivElement | null>(null);
   const ambFlipRef = useRef<HTMLDivElement | null>(null);
+  const { t } = useI18n();
 
   const isDark = theme === 'dark';
 
@@ -325,8 +328,8 @@ export function PublicHeader({
 
           {/* Center: Clean Single-Line Navigation Links */}
           <nav
-            aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-5 xl:gap-7"
+            aria-label={t('nav.primaryNavAria')}
+            className="hidden lg:flex items-center gap-4 xl:gap-6"
           >
             <button
               type="button"
@@ -334,7 +337,7 @@ export function PublicHeader({
               onClick={() => handleLink('home')}
               className={navLinkClass(currentView === 'home')}
             >
-              Home
+              {t('nav.home')}
               {currentView === 'home' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
@@ -346,7 +349,7 @@ export function PublicHeader({
               onClick={() => handleLink('find-place')}
               className={navLinkClass(currentView === 'find-place')}
             >
-              Find Place
+              {t('nav.findPlace')}
               {currentView === 'find-place' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
@@ -358,7 +361,7 @@ export function PublicHeader({
               onClick={() => handleLink('track')}
               className={navLinkClass(currentView === 'track')}
             >
-              Track Token
+              {t('nav.trackToken')}
               {currentView === 'track' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
@@ -370,7 +373,7 @@ export function PublicHeader({
               onClick={() => handleLink('about')}
               className={navLinkClass(currentView === 'about')}
             >
-              About
+              {t('nav.about')}
               {currentView === 'about' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
@@ -382,7 +385,7 @@ export function PublicHeader({
               onClick={() => handleLink('developer')}
               className={navLinkClass(currentView === 'developer')}
             >
-              Developer
+              {t('nav.developer')}
               {currentView === 'developer' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#1677F2]" />
               )}
@@ -399,22 +402,23 @@ export function PublicHeader({
               }`}
             >
               <Siren aria-hidden="true" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-              Emergency
+              {t('nav.emergency')}
               {currentView === 'emergency' && (
                 <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#DC2626] dark:bg-[#F87171]" />
               )}
             </button>
           </nav>
 
-          {/* Right: Custom Square 16x16 Theme Toggle + Single Unified Login Button */}
-          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+          {/* Right: Language Selector + Custom Square 16x16 Theme Toggle + Single Unified Login Button */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <LanguageSelector variant="desktop" />
             <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="desktop" />
 
             <button
               type="button"
               onClick={() => handleLink(loginTarget)}
               aria-current={currentView === 'login' ? 'page' : undefined}
-              className={`alb-btn-press inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px] font-semibold rounded-full shadow-[0_6px_18px_rgba(10,37,88,0.22)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${
+              className={`alb-btn-press inline-flex items-center gap-2 px-4 xl:px-5 py-2.5 text-[13.5px] font-semibold rounded-full shadow-[0_6px_18px_rgba(10,37,88,0.22)] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${
                 currentView === 'login'
                   ? 'text-white bg-[#1677F2] hover:bg-[#1E88FF]'
                   : 'text-white bg-[#0A2558] hover:bg-[#0D3275] dark:bg-[#1677F2] dark:hover:bg-[#2585FF]'
@@ -425,19 +429,20 @@ export function PublicHeader({
               ) : (
                 <LogIn aria-hidden="true" className="w-4 h-4 shrink-0" strokeWidth={2.1} />
               )}
-              {user ? (user.role === 'Patient' ? 'Patient Portal' : 'Staff Portal') : 'Login'}
+              {user ? (user.role === 'Patient' ? t('nav.patientPortal') : t('nav.staffPortal')) : t('nav.login')}
             </button>
           </div>
 
-          {/* Mobile: Compact Square Theme Toggle + Single Morphing Menu Toggle */}
-          <div className="lg:hidden flex items-center gap-2 shrink-0">
+          {/* Mobile: Compact Language Selector + Square Theme Toggle + Single Morphing Menu Toggle */}
+          <div className="lg:hidden flex items-center gap-1.5 shrink-0">
+            <LanguageSelector variant="mobile" />
             <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="mobile" />
 
             <button
               ref={toggleBtnRef}
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-label={mobileOpen ? t('nav.closeMenu') : t('nav.openMenu')}
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav-drawer"
               className="alb-menu-toggle inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#0B1428] dark:text-[#F3F6FC] hover:bg-slate-100 dark:hover:bg-[#1C2D45] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8]"

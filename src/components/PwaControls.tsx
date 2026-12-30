@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Download, RefreshCw, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall, useServiceWorkerUpdate } from '../lib/pwa';
+import { useI18n } from '../i18n/I18nContext';
 
 export function PwaStatusBanner() {
+  const { t } = useI18n();
   const { isOnline, justRecovered } = useOnlineStatus();
   const { updateAvailable, applyUpdate, dismissUpdate } = useServiceWorkerUpdate();
 
@@ -18,9 +20,9 @@ export function PwaStatusBanner() {
         >
           <WifiOff aria-hidden="true" className="w-5 h-5 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-bold">You are offline</p>
+            <p className="text-xs font-bold">{t('pwa.offlineTitle')}</p>
             <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/90">
-              Live queue status, private tracking links, and messaging require an internet connection. Offline views never show outdated queue numbers as live.
+              {t('pwa.offlineBody')}
             </p>
             <button
               type="button"
@@ -30,7 +32,7 @@ export function PwaStatusBanner() {
               className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold underline underline-offset-2 hover:text-amber-700 dark:hover:text-white cursor-pointer"
             >
               <RefreshCw aria-hidden="true" className="w-3 h-3" />
-              Retry connection
+              {t('pwa.retryConnection')}
             </button>
           </div>
         </div>
@@ -43,7 +45,7 @@ export function PwaStatusBanner() {
           className="pointer-events-auto rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-[#102920] text-emerald-950 dark:text-emerald-100 shadow-lg px-4 py-2.5 flex items-center gap-2.5 text-xs font-semibold"
         >
           <Wifi aria-hidden="true" className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
-          <span>Back online — live queue syncing has resumed.</span>
+          <span>{t('pwa.backOnline')}</span>
         </div>
       )}
 
@@ -56,7 +58,7 @@ export function PwaStatusBanner() {
           <RefreshCw aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5 text-[#1769E0] dark:text-[#55D6E8]" />
           <div className="min-w-0 flex-1 space-y-2">
             <p className="text-xs font-semibold">
-              A newer version of API Line Breaker is ready.
+              {t('pwa.updateReady')}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -64,14 +66,14 @@ export function PwaStatusBanner() {
                 onClick={applyUpdate}
                 className="px-3 py-1.5 rounded-lg bg-[#1769E0] hover:bg-[#123B66] text-white text-xs font-semibold cursor-pointer transition-colors"
               >
-                Update &amp; Reload
+                {t('pwa.updateReload')}
               </button>
               <button
                 type="button"
                 onClick={dismissUpdate}
                 className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-[#B7C4D8] hover:bg-slate-100 dark:hover:bg-[#1B2B45] cursor-pointer"
               >
-                Later
+                {t('common.later')}
               </button>
             </div>
           </div>
@@ -86,6 +88,7 @@ interface PwaInstallButtonProps {
 }
 
 export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) {
+  const { t } = useI18n();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
@@ -109,7 +112,7 @@ export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) 
     return (
       <button type="button" onClick={() => void install()} className={baseCls}>
         <Download aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-        Install App
+        {t('pwa.installApp')}
       </button>
     );
   }
@@ -126,7 +129,7 @@ export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) 
         }
       >
         <Smartphone aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-        {isIOS ? 'Install on iOS' : 'Install App'}
+        {isIOS ? t('pwa.installIos') : t('pwa.installApp')}
       </button>
 
       {showGuide && (
@@ -143,11 +146,11 @@ export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) 
           >
             <div className="flex items-start justify-between gap-3">
               <h2 id="pwa-install-guide-title" className="font-display text-lg font-bold">
-                {isIOS ? 'Install on iPhone / iPad' : 'Install API Line Breaker'}
+                {isIOS ? t('pwa.installIosTitle') : t('pwa.installTitle')}
               </h2>
               <button
                 type="button"
-                aria-label="Close install instructions"
+                aria-label={t('common.close')}
                 onClick={() => setShowGuide(false)}
                 className="p-1 rounded-lg text-[#475569] dark:text-[#B7C4D8] hover:bg-slate-100 dark:hover:bg-[#1B2B45] cursor-pointer"
               >
@@ -162,7 +165,7 @@ export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) 
               </ol>
             ) : (
               <p className="text-sm text-[#475569] dark:text-[#B7C4D8] leading-relaxed">
-                Open your browser&rsquo;s menu and select <strong>Install app</strong> or <strong>Add to Home Screen</strong>. Note that live queue data always requires an active internet connection.
+                {t('pwa.installDesktopBody')}
               </p>
             )}
             <button
@@ -170,7 +173,7 @@ export function PwaInstallButton({ variant = 'footer' }: PwaInstallButtonProps) 
               onClick={() => setShowGuide(false)}
               className="w-full py-2.5 rounded-lg bg-[#1769E0] hover:bg-[#123B66] text-white text-sm font-semibold cursor-pointer transition-colors"
             >
-              Got it
+              {t('common.gotIt')}
             </button>
           </div>
         </div>

@@ -153,7 +153,7 @@ export function DeveloperProfileView({ onNavigate }: DeveloperProfileViewProps) 
             </div>
             <div className="space-y-4 text-[15px] sm:text-[16px] leading-[1.72] text-[#475569]">
               <p>
-                Hi, I&rsquo;m Divyansh Kumar—also known online as <strong className="text-[#0B1428]">DG2BOSS</strong>. I am pursuing my Bachelor of Computer Applications (BCA) at Sri Sai University, Palampur, and building web projects under <strong className="text-[#0B1428]">D Web Studio</strong>.
+                Hi, I&rsquo;m Mr. Divyansh—also known online as <strong className="text-[#0B1428]">DG2BOSS</strong>. I am pursuing my Bachelor of Computer Applications (BCA) at Sri Sai University, Palampur, and building web projects under <strong className="text-[#0B1428]">D Web Studio</strong>.
               </p>
               <p>
                 I enjoy working across both the interface patients actually see and the backend logic that keeps data structured, fast, and secure. My goal with every build is straightforward: clear design, honest engineering, and smooth usability on both phones and desktops.

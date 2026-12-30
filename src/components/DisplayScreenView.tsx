@@ -4,6 +4,7 @@ import { BrandLogo } from './BrandLogo';
 import { apiRequest } from '../lib/api';
 import { formatTime, formatWaitMins } from '../lib/format';
 import { useQueueRealtime } from '../lib/realtime';
+import { useI18n } from '../i18n/I18nContext';
 import type { DisplayDepartmentCard } from '../types';
 
 interface DisplayResponse {
@@ -17,6 +18,7 @@ interface DisplayScreenViewProps {
 }
 
 export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
+  const { t } = useI18n();
   const [data, setData] = useState<DisplayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,12 +49,12 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
       setData(res);
       setLoadError(null);
     } catch {
-      setLoadError('Unable to reach the live queue display right now.');
+      setLoadError(t('display.loadError'));
     } finally {
       setLoading(false);
       if (isManual) setRefreshing(false);
     }
-  }, []);
+  }, [t]);
 
   const { connected: liveConnected } = useQueueRealtime({
     enabled: true,
@@ -109,7 +111,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
   return (
     <div className="min-h-screen bg-[#0D2A4A] text-white flex flex-col">
       <a href="#main-content" className="alb-skip-link">
-        Skip to live queue board
+        {t('nav.skipToQueueBoard')}
       </a>
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {liveAnnouncement}
@@ -121,15 +123,15 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             onClick={onExit}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-white/85 hover:text-white cursor-pointer shrink-0"
           >
-            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
-            Exit
+            <ArrowLeft aria-hidden="true" className="w-4 h-4 rtl:rotate-180" />
+            {t('common.exit')}
           </button>
           <div className="h-5 w-px bg-white/20 hidden sm:block" />
           <div className="min-w-0">
-            <h1 className="sr-only">Public Waiting-Area Queue Display</h1>
+            <h1 className="sr-only">{t('display.srHeading')}</h1>
             <BrandLogo size="sm" inverted />
             <p className="text-[11px] text-white/75 mt-0.5 truncate">
-              Public Waiting-Area Display · Token numbers only (no personal information)
+              {t('display.subtitle')}
             </p>
           </div>
         </div>
@@ -147,7 +149,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             type="button"
             onClick={() => void load(true)}
             disabled={refreshing}
-            aria-label="Refresh display"
+            aria-label={t('common.refresh')}
             className="p-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw aria-hidden="true" className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -156,7 +158,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-label={isFullscreen ? t('display.fullscreenExit') : t('display.fullscreenEnter')}
               aria-pressed={isFullscreen}
               className="p-2 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
             >
@@ -180,7 +182,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
               selectedDept === 'all' ? 'bg-[#1769E0] text-white' : 'text-white/80 hover:bg-white/10'
             }`}
           >
-            All Departments
+            {t('common.allDepartments')}
           </button>
           {data.departments.map((d) => (
             <button
@@ -202,7 +204,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
         {loading && !data && (
           <div className="flex flex-col items-center justify-center py-24 gap-3 text-white/75">
             <RefreshCw className="w-7 h-7 animate-spin text-cyan-300" />
-            <p className="text-sm font-medium">Loading live queue board…</p>
+            <p className="text-sm font-medium">{t('nav.loadingDisplay')}</p>
           </div>
         )}
         {!loading && !data && loadError && (
@@ -217,7 +219,7 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
               className="inline-flex items-center gap-2 rounded-lg bg-[#1769E0] hover:bg-[#1E88FF] px-4 py-2 text-xs font-bold text-white cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Retry Connection
+              {t('common.retry')}
             </button>
           </div>
         )}
@@ -256,13 +258,13 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
 
                 <div className="mt-5 sm:mt-6 py-4 sm:py-5 border-y border-white/15 grid grid-cols-12 gap-3 sm:gap-4 items-end">
                   <div className="col-span-7 min-w-0">
-                    <p className="text-xs font-medium text-white/65">NOW SERVING</p>
+                    <p className="text-xs font-medium text-white/65 uppercase">{t('display.nowServing')}</p>
                     <p className="mt-1 font-mono text-4xl sm:text-5xl font-bold text-[#4ADE80] tabular-nums tracking-tight leading-none">
-                      {dept.currently_serving?.token_number ?? 'Ready'}
+                      {dept.currently_serving?.token_number ?? t('common.ready')}
                     </p>
                   </div>
-                  <div className="col-span-5 text-right min-w-0">
-                    <p className="text-xs font-medium text-[#FCD34D]">NEXT</p>
+                  <div className="col-span-5 text-right rtl:text-left min-w-0">
+                    <p className="text-xs font-medium text-[#FCD34D] uppercase">{t('display.nextInLine')}</p>
                     <p className="mt-1 font-mono text-2xl sm:text-3xl font-bold text-[#FCD34D] tabular-nums leading-none">
                       {dept.next_token?.token_number ?? '—'}
                     </p>
@@ -284,8 +286,8 @@ export function DisplayScreenView({ onExit }: DisplayScreenViewProps) {
               </div>
 
               <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-white/80 tabular-nums">
-                <span>{dept.waiting_count} waiting</span>
-                <span>Est. wait {formatWaitMins(dept.estimated_wait_mins)}</span>
+                <span>{dept.waiting_count} {t('display.waitingCount')}</span>
+                <span>{t('display.estimatedWait')} {formatWaitMins(dept.estimated_wait_mins)}</span>
               </div>
             </div>
           ))}

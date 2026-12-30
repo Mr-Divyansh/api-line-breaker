@@ -27,6 +27,7 @@ import { FeaturesCrossRoadAmbulance } from '../FeaturesCrossRoadAmbulance';
 import { ImpactHomeArrival } from '../ImpactHomeArrival';
 import type { Department } from '../../types';
 import { formatWaitMins, type AppView } from '../../lib/format';
+import { useI18n } from '../../i18n/I18nContext';
 
 import crowdedWaitingImg from '../../assets/images/crowded_opd_waiting_1798186067349.jpg';
 import manualRegImg from '../../assets/images/manual_paper_registration_1798186067476.jpg';
@@ -151,9 +152,22 @@ export function HomeSections({
   onSelectDeptForRegister,
   onOpenQrModal,
 }: HomeSectionsProps) {
+  const { t } = useI18n();
   const [selectedPreviewDeptIdx, setSelectedPreviewDeptIdx] = useState(0);
   const [timelineVisible, setTimelineVisible] = useState(false);
   const timelineRef = useRef<HTMLDivElement | null>(null);
+
+  const translatedProblems = PROBLEMS.map((item, idx) => ({
+    ...item,
+    title: t(`home.problem${idx + 1}Title` as 'home.problem1Title'),
+    desc: t(`home.problem${idx + 1}Desc` as 'home.problem1Desc'),
+  }));
+
+  const translatedSteps = STEPS.map((step, idx) => ({
+    ...step,
+    title: t(`home.step${idx + 1}Title` as 'home.step1Title'),
+    desc: t(`home.step${idx + 1}Desc` as 'home.step1Desc'),
+  }));
 
   useEffect(() => {
     const el = timelineRef.current;
@@ -237,18 +251,18 @@ export function HomeSections({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="max-w-3xl">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-              The Problem
+              {t('home.problemEyebrow')}
             </p>
             <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-              Long Queues Shouldn&rsquo;t Be Part of Healthcare.
+              {t('home.problemTitle')}
             </h2>
             <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65] max-w-2xl">
-              Every day, patients spend valuable time waiting in crowded hospital queues, struggling with registration, finding departments, and wondering when their turn will arrive.
+              {t('home.problemDesc')}
             </p>
           </Reveal>
 
           <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
-            {PROBLEMS.map((item, idx) => {
+            {translatedProblems.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <Reveal key={item.num} delayMs={idx * 55} className="h-full">
@@ -318,13 +332,13 @@ export function HomeSections({
             <Reveal variant="left" className="lg:col-span-6 space-y-6">
               <div>
                 <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-                  Our Solution
+                  {t('home.solutionEyebrow')}
                 </p>
                 <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-                  Digital Tokens Instead of Paper Lines.
+                  {t('home.solutionTitle')}
                 </h2>
                 <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
-                  Check in once at the door, keep your token number on your phone, and sit comfortably until your room is ready.
+                  {t('home.solutionDesc')}
                 </p>
               </div>
 
@@ -332,18 +346,18 @@ export function HomeSections({
                 {[
                   {
                     icon: Ticket,
-                    title: 'Digital Token Management',
-                    desc: 'Issue department-specific tokens digitally with clear queue positions instead of crowded paper lines.',
+                    title: t('home.solutionB1Title'),
+                    desc: t('home.solutionB1Desc'),
                   },
                   {
                     icon: Activity,
-                    title: 'Live Queue Visibility',
-                    desc: 'Patients follow the currently serving token and approximate wait window right from their phone.',
+                    title: t('home.solutionB2Title'),
+                    desc: t('home.solutionB2Desc'),
                   },
                   {
                     icon: MapPin,
-                    title: 'Easy Hospital Navigation',
-                    desc: 'Interactive multi-floor maps and voice-ready directions guide visitors straight to the right wing.',
+                    title: t('home.solutionB3Title'),
+                    desc: t('home.solutionB3Desc'),
                   },
                 ].map((benefit) => {
                   const Icon = benefit.icon;
@@ -371,11 +385,11 @@ export function HomeSections({
                   onClick={() => onNavigate('register')}
                   className="alb-btn-press inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 rounded-full shadow-[0_8px_22px_rgba(255,138,31,0.32)] transition-all cursor-pointer"
                 >
-                  Try Patient Token Flow
-                  <ArrowRight className="w-4 h-4" />
+                  {t('home.solutionCta')}
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                 </button>
                 <span className="text-xs text-[#64748B]">
-                  Prototype preview · Sample queue data
+                  {t('home.solutionPreviewNote')}
                 </span>
               </div>
             </Reveal>
@@ -391,7 +405,7 @@ export function HomeSections({
                       <div className="w-20 h-1.5 rounded-full bg-white/20 mx-auto mb-3.5" />
                       <div className="flex items-center justify-between text-[11px] text-white/75">
                         <span>API Line Breaker</span>
-                        <span>Sample Token</span>
+                        <span>{t('home.sampleToken')}</span>
                       </div>
                       <p className="mt-2 font-display text-sm font-bold text-white">
                         {featuredSolutionDept?.name ?? 'General Medicine'}
@@ -405,13 +419,13 @@ export function HomeSections({
                     <div className="p-4 space-y-3.5">
                       <div className="rounded-2xl bg-white border border-slate-200/90 p-4 text-center">
                         <p className="text-[11px] font-semibold text-[#64748B]">
-                          Your Digital Token
+                          {t('home.yourDigitalToken')}
                         </p>
                         <p className="mt-1 font-mono text-4xl font-extrabold text-[#0A2558] tabular-nums tracking-tight">
                           {featuredSolutionDept?.next_token ?? 'A-016'}
                         </p>
                         <p className="mt-1.5 text-xs font-semibold text-[#16A36A]">
-                          Currently Serving:{' '}
+                          {t('home.currentlyServing')}{' '}
                           <span className="font-mono tabular-nums">
                             {featuredSolutionDept?.currently_serving ?? 'A-014'}
                           </span>
@@ -421,7 +435,7 @@ export function HomeSections({
                       {/* Wait Progress Bar */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] text-[#475569]">
-                          <span>Approx. Wait</span>
+                          <span>{t('home.approxWait')}</span>
                           <span className="font-mono font-bold text-[#1769E0] tabular-nums">
                             {formatWaitMins(featuredSolutionDept?.estimated_wait_mins ?? 12)}
                           </span>
@@ -432,7 +446,7 @@ export function HomeSections({
                       </div>
 
                       <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-[#EAF3FF]/80 text-xs text-[#123B66]">
-                        <span className="font-medium">Waiting ahead</span>
+                        <span className="font-medium">{t('home.waitingAhead')}</span>
                         <span className="font-mono font-bold tabular-nums">
                           {Math.max(1, (featuredSolutionDept?.waiting_count ?? 3) - 1)}
                         </span>
@@ -444,7 +458,7 @@ export function HomeSections({
                         className="w-full py-2.5 rounded-full bg-[#1769E0] hover:bg-[#123B66] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Navigation className="w-3.5 h-3.5" />
-                        Guide Me to Room
+                        {t('home.guideMeToRoom')}
                       </button>
                     </div>
                   </div>
@@ -454,9 +468,9 @@ export function HomeSections({
                 <div className="w-full sm:w-[210px] sm:-ml-12 sm:mt-24 bg-white border border-slate-200 rounded-2xl p-4 shadow-[0_18px_40px_rgba(10,37,88,0.14)] space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="font-display text-xs font-bold text-[#0A2558]">
-                      Queue Preview
+                      {t('home.queuePreview')}
                     </p>
-                    <span className="text-[10px] font-medium text-[#64748B]">Demo</span>
+                    <span className="text-[10px] font-medium text-[#64748B]">{t('common.demo')}</span>
                   </div>
                   <div className="space-y-2 text-xs">
                     {(departments.slice(0, 3).length > 0
@@ -475,7 +489,7 @@ export function HomeSections({
                           {d.name}
                         </span>
                         <span className="font-mono font-bold text-[#16A36A] tabular-nums shrink-0">
-                          {d.currently_serving ?? 'Ready'}
+                          {d.currently_serving ?? t('common.ready')}
                         </span>
                       </div>
                     ))}
@@ -494,10 +508,10 @@ export function HomeSections({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-              Simple Process
+              {t('home.howEyebrow')}
             </p>
             <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-              Four Steps From Entry to Consultation.
+              {t('home.howTitle')}
             </h2>
           </Reveal>
 
@@ -525,7 +539,7 @@ export function HomeSections({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-6">
-              {STEPS.map((step, idx) => {
+              {translatedSteps.map((step, idx) => {
                 const Icon = step.icon;
                 return (
                   <Reveal
@@ -572,16 +586,16 @@ export function HomeSections({
           <div data-features-header>
             <Reveal className="max-w-4xl">
               <p className="text-[13px] font-semibold tracking-[0.04em] text-[#1D4ED8] lg:text-[#7CC4FF] lg:drop-shadow-[0_1px_6px_rgba(7,16,32,0.9)]">
-                Core Capabilities
+                {t('home.featuresEyebrow')}
               </p>
               <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] lg:text-white text-balance lg:drop-shadow-[0_2px_10px_rgba(7,16,32,0.85)]">
-                Everything You Need. One Smarter System.
+                {t('home.featuresTitle')}
               </h2>
               <p
                 data-features-subtitle
                 className="mt-4 text-[15px] sm:text-[17px] text-[#475569] lg:text-white lg:font-medium leading-[1.65] max-w-2xl lg:drop-shadow-[0_2px_10px_rgba(4,8,18,0.98)]"
               >
-                From registration to queue tracking, every step is designed to make hospital visits calmer and more organized.
+                {t('home.featuresDesc')}
               </p>
             </Reveal>
           </div>
@@ -594,10 +608,10 @@ export function HomeSections({
                   <div>
                     <span className="font-mono text-xs font-semibold text-[#1769E0]">01</span>
                     <h3 className="mt-2 font-display text-xl font-bold text-[#0A2558]">
-                      QR-Based Registration
+                      {t('home.cap1Title')}
                     </h3>
                     <p className="mt-2 text-sm text-[#475569] leading-relaxed">
-                      Visitors scan once at the entrance to pick a department and get a token — no account or app download required.
+                      {t('home.cap1Desc')}
                     </p>
                   </div>
                   <button
@@ -606,8 +620,8 @@ export function HomeSections({
                     className="inline-flex items-center gap-2 text-sm font-semibold text-[#1769E0] hover:text-[#0A2558] transition-colors w-fit cursor-pointer"
                   >
                     <QrCode className="w-4 h-4" />
-                    Preview Check-In QR
-                    <ArrowRight className="w-4 h-4" />
+                    {t('home.cap1Cta')}
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                   </button>
                 </div>
                 <div className="sm:col-span-6 relative min-h-[220px] bg-slate-100 overflow-hidden">
@@ -626,16 +640,16 @@ export function HomeSections({
                 <div className="relative">
                   <span className="font-mono text-xs font-medium text-[#93C5FD]">02</span>
                   <h3 className="mt-2 font-display text-xl font-semibold text-white">
-                    Digital Token Generation
+                    {t('home.cap2Title')}
                   </h3>
                   <p className="mt-2 text-sm text-[#CBD5E1] leading-relaxed">
-                    Each patient gets a numbered token and a private link to check live progress from any phone.
+                    {t('home.cap2Desc')}
                   </p>
                 </div>
 
                 <div className="relative bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-4 flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-[11px] text-[#7CC4FF]">Sample OPD Slip</p>
+                    <p className="text-[11px] text-[#7CC4FF]">{t('home.cap2SlipLabel')}</p>
                     <p className="font-mono text-3xl font-extrabold text-white tabular-nums mt-0.5">
                       {featuredSolutionDept?.next_token ?? 'A-016'}
                     </p>
@@ -648,7 +662,7 @@ export function HomeSections({
                     onClick={() => onNavigate('register')}
                     className="alb-btn-press px-5 py-2.5 rounded-full bg-[#FF8A1F] text-white text-xs font-bold hover:bg-[#E8750C] transition-colors whitespace-nowrap cursor-pointer shadow-[0_6px_16px_rgba(255,138,31,0.35)]"
                   >
-                    Get Token
+                    {t('home.cap2Cta')}
                   </button>
                 </div>
               </div>
@@ -660,10 +674,10 @@ export function HomeSections({
                 <div>
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">03</span>
                   <h3 className="mt-2 font-display text-xl font-bold text-[#0A2558]">
-                    Real-Time Queue Tracking
+                    {t('home.cap3Title')}
                   </h3>
                   <p className="mt-2 text-sm text-[#475569] leading-relaxed">
-                    Monitor your current queue position. Select a sample department below to preview its live prototype queue.
+                    {t('home.cap3Desc')}
                   </p>
                 </div>
 
@@ -689,19 +703,19 @@ export function HomeSections({
                     {activePreviewDept && (
                       <div className="grid grid-cols-3 gap-3 text-center pt-1">
                         <div className="py-3 px-2 rounded-xl bg-[#EAF3FF]/65">
-                          <p className="text-[11px] text-[#64748B]">Serving</p>
+                          <p className="text-[11px] text-[#64748B]">{t('home.cap3Serving')}</p>
                           <p className="mt-1 font-mono text-xl font-bold text-[#16A36A] tabular-nums">
-                            {activePreviewDept.currently_serving ?? 'Ready'}
+                            {activePreviewDept.currently_serving ?? t('common.ready')}
                           </p>
                         </div>
                         <div className="py-3 px-2 rounded-xl bg-[#F8FAFC] border border-slate-200/80">
-                          <p className="text-[11px] text-[#64748B]">Next</p>
+                          <p className="text-[11px] text-[#64748B]">{t('home.cap3Next')}</p>
                           <p className="mt-1 font-mono text-xl font-bold text-[#0A2558] tabular-nums">
                             {activePreviewDept.next_token ?? '—'}
                           </p>
                         </div>
                         <div className="py-3 px-2 rounded-xl bg-[#F8FAFC] border border-slate-200/80">
-                          <p className="text-[11px] text-[#64748B]">Waiting</p>
+                          <p className="text-[11px] text-[#64748B]">{t('home.cap3Waiting')}</p>
                           <p className="mt-1 font-mono text-xl font-bold text-[#1769E0] tabular-nums">
                             {activePreviewDept.waiting_count ?? 0}
                           </p>
@@ -712,7 +726,7 @@ export function HomeSections({
                 )}
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                  <span className="text-xs text-[#64748B]">Sample prototype queue</span>
+                  <span className="text-xs text-[#64748B]">{t('home.cap3Note')}</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -722,8 +736,8 @@ export function HomeSections({
                     }
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1769E0] hover:text-[#0A2558] cursor-pointer"
                   >
-                    Open Queue Tracker
-                    <ArrowRight className="w-4 h-4" />
+                    {t('home.cap3Cta')}
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                   </button>
                 </div>
               </div>
@@ -735,10 +749,10 @@ export function HomeSections({
                 <div>
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">04</span>
                   <h3 className="mt-2 font-display text-xl font-bold text-[#0A2558]">
-                    Estimated Waiting Time
+                    {t('home.cap4Title')}
                   </h3>
                   <p className="mt-2 text-sm text-[#475569] leading-relaxed">
-                    Get an approximate idea of your waiting time calculated from active tokens and average consultation duration per department.
+                    {t('home.cap4Desc')}
                   </p>
                 </div>
 
@@ -773,7 +787,7 @@ export function HomeSections({
                 </div>
 
                 <p className="text-xs text-[#64748B] pt-2 border-t border-slate-100">
-                  Estimates are approximate and based on demonstration queue data.
+                  {t('home.cap4Note')}
                 </p>
               </div>
             </Reveal>
@@ -784,10 +798,10 @@ export function HomeSections({
                 <div className="p-7 space-y-2">
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">05</span>
                   <h3 className="font-display text-xl font-bold text-[#0A2558]">
-                    Staff Dashboard
+                    {t('home.cap5Title')}
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    Receptionists and doctors register walk-ins, call the next token, and mark visits done from one screen.
+                    {t('home.cap5Desc')}
                   </p>
                 </div>
                 <div className="relative h-44 mx-6 mb-6 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
@@ -807,9 +821,9 @@ export function HomeSections({
                   >
                     <span className="inline-flex items-center gap-2">
                       <LayoutDashboard className="w-4 h-4 text-[#1769E0]" />
-                      Open Staff Sign In
+                      {t('home.cap5Cta')}
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#1769E0]" />
+                    <ArrowRight className="w-3.5 h-3.5 text-[#1769E0] rtl:rotate-180" />
                   </button>
                 </div>
               </div>
@@ -821,10 +835,10 @@ export function HomeSections({
                 <div className="p-7 space-y-2">
                   <span className="font-mono text-xs font-semibold text-[#1769E0]">06</span>
                   <h3 className="font-display text-xl font-bold text-[#0A2558]">
-                    Department Navigation
+                    {t('home.cap6Title')}
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    Multi-floor indoor maps with lift-accessible routes and clear step-by-step directions.
+                    {t('home.cap6Desc')}
                   </p>
                 </div>
                 <div className="relative h-44 mx-6 mb-6 rounded-xl border border-slate-200 bg-[#EAF3FF]/55 p-4 overflow-hidden">
@@ -864,8 +878,8 @@ export function HomeSections({
                     className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg px-3.5 py-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769E0] hover:bg-white cursor-pointer"
                   >
                     <MapPin className="w-3.5 h-3.5" />
-                    Open Indoor Map
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    {t('home.cap6Cta')}
+                    <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                   </button>
                 </div>
               </div>
@@ -881,10 +895,10 @@ export function HomeSections({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-              Built For Everyone
+              {t('home.expEyebrow')}
             </p>
             <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-              Two Experiences. One Connected System.
+              {t('home.expTitle')}
             </h2>
           </Reveal>
 
@@ -895,20 +909,20 @@ export function HomeSections({
                 <div className="lg:col-span-6 space-y-5">
                   <div className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.1em] text-[#1769E0]">
                     <Smartphone className="w-4 h-4" />
-                    Patient Experience
+                    {t('home.patientExpLabel')}
                   </div>
                   <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2558]">
-                    Clear guidance from check-in to consultation.
+                    {t('home.patientExpTitle')}
                   </h3>
                   <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                    See where you stand in the queue and which room to visit without crowding the desk.
+                    {t('home.patientExpDesc')}
                   </p>
                   <ul className="space-y-2.5 pt-1">
                     {[
-                      'Register at the entrance and get a token in seconds.',
-                      'Follow the live serving number from your seat.',
-                      'Check a rough wait estimate before walking over.',
-                      'Find rooms, labs, and lifts across every floor.',
+                      t('home.patientExpPt1'),
+                      t('home.patientExpPt2'),
+                      t('home.patientExpPt3'),
+                      t('home.patientExpPt4'),
                     ].map((point) => (
                       <li key={point} className="flex items-center gap-2.5 text-sm font-medium text-[#123B66]">
                         <CheckCircle2 className="w-4.5 h-4.5 text-[#16A36A] shrink-0" />
@@ -922,14 +936,14 @@ export function HomeSections({
                       onClick={() => onNavigate('register')}
                       className="alb-btn-press px-6 py-2.5 rounded-full bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 text-white text-sm font-semibold shadow-[0_6px_18px_rgba(255,138,31,0.28)] transition-all cursor-pointer"
                     >
-                      Get a Token
+                      {t('home.getToken')}
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigate('track')}
                       className="alb-btn-press px-6 py-2.5 rounded-full bg-white border border-slate-300 hover:border-[#1769E0] text-[#0A2558] text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      Track Token
+                      {t('nav.trackToken')}
                     </button>
                   </div>
                 </div>
@@ -939,11 +953,11 @@ export function HomeSections({
                   <div className="w-full max-w-[290px] rounded-[34px] bg-[#0A2558] p-2.5 shadow-[0_22px_50px_rgba(10,37,88,0.2)]">
                     <div className="rounded-[26px] bg-white p-5 space-y-4">
                       <div className="flex items-center justify-between text-xs text-[#64748B]">
-                        <span className="font-semibold text-[#0A2558]">My Visit</span>
-                        <span>No sign-in</span>
+                        <span className="font-semibold text-[#0A2558]">{t('home.myVisit')}</span>
+                        <span>{t('home.noSignIn')}</span>
                       </div>
                       <div className="rounded-xl bg-[#F4F8FD] border border-slate-200/80 p-4 text-center">
-                        <p className="text-[11px] text-[#64748B]">Department Token</p>
+                        <p className="text-[11px] text-[#64748B]">{t('home.deptToken')}</p>
                         <p className="font-mono text-3xl font-extrabold text-[#1769E0] tabular-nums mt-0.5">
                           {activePreviewDept?.next_token ?? 'A-016'}
                         </p>
@@ -953,25 +967,25 @@ export function HomeSections({
                       </div>
                       <div className="grid grid-cols-2 gap-2.5 text-xs">
                         <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200/70">
-                          <p className="text-[#64748B]">Est. Wait</p>
+                          <p className="text-[#64748B]">{t('home.estWait')}</p>
                           <p className="font-mono font-bold text-[#0A2558] tabular-nums mt-0.5">
                             {formatWaitMins(activePreviewDept?.estimated_wait_mins ?? 12)}
                           </p>
                         </div>
                         <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200/70">
-                          <p className="text-[#64748B]">Status</p>
+                          <p className="text-[#64748B]">{t('home.status')}</p>
                           <p className="font-semibold text-[#16A36A] mt-0.5 inline-flex items-center gap-1.5">
                             <span
                               aria-hidden="true"
                               className="alb-live-dot inline-block w-2 h-2 rounded-full bg-[#16A36A] shrink-0"
                             />
-                            Waiting
+                            {t('common.waiting')}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-[#475569] pt-1">
                         <Bell className="w-4 h-4 text-[#1769E0] shrink-0" />
-                        <span>Updates appear automatically when called.</span>
+                        <span>{t('home.autoUpdates')}</span>
                       </div>
                     </div>
                   </div>
@@ -992,9 +1006,9 @@ export function HomeSections({
                         <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
                       </div>
                       <span className="text-[11px] font-semibold text-[#475569]">
-                        Staff Queue Workspace (Preview)
+                        {t('home.staffWorkspacePreview')}
                       </span>
-                      <span className="text-[10px] font-mono text-[#64748B]">Demo</span>
+                      <span className="text-[10px] font-mono text-[#64748B]">{t('common.demo')}</span>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -1004,12 +1018,12 @@ export function HomeSections({
                             {featuredSolutionDept?.name ?? 'General Medicine'} Queue
                           </p>
                           <p className="text-[11px] text-[#64748B]">
-                            Sample department overview
+                            {t('common.sampleData')}
                           </p>
                         </div>
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1769E0] text-white text-[11px] font-semibold">
                           <UserPlus className="w-3.5 h-3.5" />
-                          Walk-In Token
+                          {t('home.walkInToken')}
                         </span>
                       </div>
 
@@ -1022,9 +1036,9 @@ export function HomeSections({
                             ? `${match[1]}-${String(Number(match[2]) + 1).padStart(match[2].length, '0')}`
                             : 'A-017';
                           return [
-                            { id: 'serving', tok: servingTok, label: 'In Consultation', color: 'text-[#16A36A]' },
-                            { id: 'called', tok: calledTok, label: 'Called', color: 'text-[#B45309]' },
-                            { id: 'waiting', tok: waitingTok, label: 'Waiting', color: 'text-[#1769E0]' },
+                            { id: 'serving', tok: servingTok, label: t('common.inConsultation'), color: 'text-[#16A36A]' },
+                            { id: 'called', tok: calledTok, label: t('common.called'), color: 'text-[#B45309]' },
+                            { id: 'waiting', tok: waitingTok, label: t('common.waiting'), color: 'text-[#1769E0]' },
                           ];
                         })().map((row) => (
                           <div key={row.id} className="px-3.5 py-2.5 flex items-center justify-between bg-white">
@@ -1034,7 +1048,7 @@ export function HomeSections({
                             <span className={`font-semibold ${row.color}`}>
                               {row.label}
                             </span>
-                            <span className="text-[11px] text-[#64748B]">Update</span>
+                            <span className="text-[11px] text-[#64748B]">{t('common.update')}</span>
                           </div>
                         ))}
                       </div>
@@ -1045,20 +1059,20 @@ export function HomeSections({
                 <div className="lg:col-span-6 order-1 lg:order-2 space-y-5">
                   <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.06em] text-[#93C5FD]">
                     <Stethoscope className="w-4 h-4" />
-                    Staff Experience
+                    {t('home.staffExpLabel')}
                   </div>
                   <h3 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-[-0.02em]">
-                    Built to keep outpatient queues calm and coordinated.
+                    {t('home.staffExpTitle')}
                   </h3>
                   <p className="text-sm sm:text-base text-[#CBD5E1] leading-relaxed">
-                    Manage patient queues and improve everyday hospital workflow through a dedicated staff dashboard.
+                    {t('home.staffExpDesc')}
                   </p>
                   <ul className="space-y-2.5 pt-1">
                     {[
-                      'Register walk-in patients.',
-                      'Manage patient queues.',
-                      'Update token statuses.',
-                      'Monitor department queues.',
+                      t('home.staffExpPt1'),
+                      t('home.staffExpPt2'),
+                      t('home.staffExpPt3'),
+                      t('home.staffExpPt4'),
                     ].map((point) => (
                       <li key={point} className="flex items-center gap-2.5 text-sm font-medium text-white/95">
                         <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0" />
@@ -1072,8 +1086,8 @@ export function HomeSections({
                       onClick={() => onNavigate('login')}
                       className="alb-btn-press inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white text-[#0A2558] hover:bg-[#EAF3FF] text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      Login as Staff
-                      <ArrowRight className="w-4 h-4" />
+                      {t('home.loginAsStaff')}
+                      <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                     </button>
                   </div>
                 </div>
@@ -1102,13 +1116,13 @@ export function HomeSections({
             <Reveal variant="right" delayMs={100} className="lg:col-span-6 space-y-6">
               <div>
                 <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
-                  Our Impact
+                  {t('home.impactEyebrow')}
                 </p>
                 <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] text-balance">
-                  Less Queue Confusion. More Time for Care.
+                  {t('home.impactTitle')}
                 </h2>
                 <p className="mt-4 text-[15px] sm:text-[17px] text-[#475569] leading-[1.65]">
-                  Clear queue updates and room directions mean smaller hallway crowds, calmer reception desks, and more focused visits.
+                  {t('home.impactDesc')}
                 </p>
               </div>
 
@@ -1116,18 +1130,18 @@ export function HomeSections({
                 {[
                   {
                     icon: Users,
-                    title: 'Less Physical Queue Dependency',
-                    desc: 'Patients can stay informed from seating areas instead of crowding around consultation doors.',
+                    title: t('home.impact1Title'),
+                    desc: t('home.impact1Desc'),
                   },
                   {
                     icon: ShieldCheck,
-                    title: 'Better Queue Coordination',
-                    desc: 'Shared digital token visibility helps reception desks and doctors stay aligned on patient order.',
+                    title: t('home.impact2Title'),
+                    desc: t('home.impact2Desc'),
                   },
                   {
                     icon: Clock,
-                    title: 'Improved Patient Experience',
-                    desc: 'Clear department directions and approximate wait guidance reduce uncertainty during hospital visits.',
+                    title: t('home.impact3Title'),
+                    desc: t('home.impact3Desc'),
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -1153,7 +1167,7 @@ export function HomeSections({
               </div>
 
               <p className="text-xs text-[#64748B]">
-                Goals of this prototype — sample queue data for demonstration.
+                {t('home.impactNote')}
               </p>
             </Reveal>
           </div>
@@ -1177,10 +1191,10 @@ export function HomeSections({
 
         <Reveal className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.025em] leading-[1.1] text-balance">
-            Your Time Matters. Your Care Comes First.
+            {t('home.ctaTitle')}
           </h2>
           <p className="mt-5 text-base sm:text-lg text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto text-balance">
-            Experience a calmer, faster way to navigate hospital queues with API Line Breaker.
+            {t('home.ctaDesc')}
           </p>
 
           <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-4">
@@ -1190,8 +1204,8 @@ export function HomeSections({
               className="group alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] hover:brightness-105 hover:shadow-[0_14px_34px_rgba(255,138,31,0.44)] rounded-full shadow-[0_12px_30px_rgba(255,138,31,0.34)] transition-all cursor-pointer"
             >
               <Ticket className="w-4.5 h-4.5 transition-transform duration-200 group-hover:-rotate-6" />
-              Get a Token
-              <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
+              {t('home.getToken')}
+              <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1 rtl:rotate-180" />
             </button>
             <button
               type="button"
@@ -1199,7 +1213,7 @@ export function HomeSections({
               className="alb-btn-press inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[15px] font-medium text-white bg-white/[0.06] border border-white/25 hover:bg-white/[0.12] hover:border-white/45 rounded-full transition-all cursor-pointer"
             >
               <Stethoscope className="w-4.5 h-4.5 text-[#93C5FD]" />
-              Login as Staff
+              {t('home.loginAsStaff')}
             </button>
           </div>
         </Reveal>

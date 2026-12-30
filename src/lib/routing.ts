@@ -60,9 +60,9 @@ const ROUTE_META: Record<AppView, RouteMeta> = {
     path: '/about',
   },
   developer: {
-    title: 'Divyansh Kumar (DG2BOSS) — Developer of API Line Breaker',
+    title: 'Mr. Divyansh (DG2BOSS) — Developer of API Line Breaker',
     description:
-      'Developer profile of Divyansh Kumar (DG2BOSS), BCA student at Sri Sai University, Palampur and creator of API Line Breaker at D Web Studio.',
+      'Developer profile of Mr. Divyansh (DG2BOSS), BCA student at Sri Sai University, Palampur and creator of API Line Breaker at D Web Studio.',
     path: '/developer',
   },
   display: {

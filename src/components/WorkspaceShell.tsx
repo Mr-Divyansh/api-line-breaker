@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './ThemeToggle';
+import { LanguageSelector } from './LanguageSelector';
 import { DemoDataResetButton } from './DemoDataResetButton';
 import { PwaInstallButton } from './PwaControls';
+import { useI18n } from '../i18n/I18nContext';
 import type { AuthUser } from '../types';
 import type { AppView } from '../lib/format';
 import type { ThemeMode } from '../lib/theme';
@@ -37,40 +39,41 @@ export function WorkspaceShell({
   onResetDemoData,
   children,
 }: WorkspaceShellProps) {
+  const { t } = useI18n();
   const navItems: { view: AppView; label: string; icon: typeof ClipboardList; visible: boolean }[] = [
     {
       view: 'reception',
-      label: 'Reception Desk',
+      label: t('nav.receptionDesk'),
       icon: ClipboardList,
       visible: user.role === 'Receptionist' || user.role === 'Admin',
     },
     {
       view: 'doctor',
-      label: 'Doctor Queue',
+      label: t('nav.doctorQueue'),
       icon: Stethoscope,
       visible: user.role === 'Doctor' || user.role === 'Admin',
     },
     {
       view: 'admin',
-      label: 'Admin & Analytics',
+      label: t('nav.adminAnalytics'),
       icon: BarChart3,
       visible: user.role === 'Admin',
     },
     {
       view: 'find-place',
-      label: 'Find a Place',
+      label: t('nav.findPlace'),
       icon: MapPin,
       visible: true,
     },
     {
       view: 'display',
-      label: 'Display Screen',
+      label: t('nav.displayScreen'),
       icon: Monitor,
       visible: true,
     },
     {
       view: 'home',
-      label: 'Public Site',
+      label: t('nav.publicSite'),
       icon: Globe,
       visible: true,
     },
@@ -79,7 +82,7 @@ export function WorkspaceShell({
   return (
     <div className="alb-workspace-shell min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1220]">
       <a href="#main-content" className="alb-skip-link">
-        Skip to main content
+        {t('nav.skipToContent')}
       </a>
       {/* Left Sidebar (Desktop) */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-[#123B66] dark:bg-[#0E192A] dark:border-r dark:border-[#2B3B52] text-white flex-col justify-between">
@@ -138,7 +141,7 @@ export function WorkspaceShell({
             className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold text-white bg-white/12 hover:bg-[#DC4545] transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
-            <span>{currentView === 'admin' ? 'Leave Admin Panel' : 'Leave Staff Portal'}</span>
+            <span>{currentView === 'admin' ? t('nav.leaveAdminPanel') : t('nav.leaveStaffPortal')}</span>
           </button>
         </div>
       </aside>
@@ -152,12 +155,12 @@ export function WorkspaceShell({
               <span className="hidden sm:inline">API Line Breaker</span>
             </span>
             <span className="text-sm text-[#64748B] dark:text-[#8B9BB2] truncate hidden sm:inline">
-              Staff Portal / <strong className="text-[#123B66] dark:text-[#F3F6FC] font-semibold capitalize">{currentView}</strong>
+              {t('nav.staffPortal')} / <strong className="text-[#123B66] dark:text-[#F3F6FC] font-semibold capitalize">{currentView}</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto min-w-0 max-w-full">
-            <nav aria-label="Mobile workspace navigation" className="lg:hidden flex items-center gap-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto min-w-0 max-w-full">
+            <nav aria-label={t('nav.workspaceNavAria')} className="lg:hidden flex items-center gap-1">
               {navItems
                 .filter((i) => i.visible && ['reception', 'doctor', 'admin'].includes(i.view))
                 .map((i) => (
@@ -177,6 +180,7 @@ export function WorkspaceShell({
                   </button>
                 ))}
             </nav>
+            <LanguageSelector variant="compact" />
             <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} size="compact" />
             <button
               type="button"
@@ -185,9 +189,9 @@ export function WorkspaceShell({
             >
               <LogOut aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">
-                {currentView === 'admin' ? 'Leave Admin Panel' : 'Leave Portal'}
+                {currentView === 'admin' ? t('nav.leaveAdminPanel') : t('nav.leavePortal')}
               </span>
-              <span className="sm:hidden">Exit</span>
+              <span className="sm:hidden">{t('common.exit')}</span>
             </button>
             <span className="hidden xl:inline text-xs font-medium text-[#475569] dark:text-[#B7C4D8] whitespace-nowrap">
               {user.name} · {user.access_role || user.role}

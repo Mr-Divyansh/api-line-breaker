@@ -15,6 +15,7 @@ import { BrandLogo } from './BrandLogo';
 import { Reveal } from './Reveal';
 import { HeroRoadAmbulance } from './HeroRoadAmbulance';
 import { HomeSections } from './home/HomeSections';
+import { useI18n } from '../i18n/I18nContext';
 import type { Department } from '../types';
 import type { AppView } from '../lib/format';
 
@@ -31,6 +32,7 @@ export function HomeView({
   onNavigate,
   onSelectDeptForRegister,
 }: HomeViewProps) {
+  const { t, dir } = useI18n();
   const [qrOpen, setQrOpen] = useState(false);
   const [confirmCallOpen, setConfirmCallOpen] = useState(false);
   const [heroError, setHeroError] = useState(false);
@@ -113,29 +115,29 @@ export function HomeView({
 
   const heroFeatures = [
     {
-      title: 'QR-Based Registration',
-      desc: 'Quick and hassle-free check-in',
+      title: t('home.featQrTitle'),
+      desc: t('home.featQrDesc'),
       icon: QrCode,
       boxClass: 'bg-[#EBF4FF] text-[#1677F2]',
       action: () => setQrOpen(true),
     },
     {
-      title: 'Real-Time Tracking',
-      desc: 'Track your queue live',
+      title: t('home.featTrackTitle'),
+      desc: t('home.featTrackDesc'),
       icon: Clock,
       boxClass: 'bg-[#EBF4FF] text-[#1677F2]',
       action: () => onNavigate('track'),
     },
     {
-      title: 'Turn Updates',
-      desc: 'Check when your number is called',
+      title: t('home.featUpdatesTitle'),
+      desc: t('home.featUpdatesDesc'),
       icon: Bell,
       boxClass: 'bg-[#EBF4FF] text-[#1D74F5]',
       action: () => onNavigate('track'),
     },
     {
-      title: 'Department Navigation',
-      desc: 'Find your way easily',
+      title: t('home.featNavTitle'),
+      desc: t('home.featNavDesc'),
       icon: MapPin,
       boxClass: 'bg-[#FFF2E5] text-[#FF8A1F]',
       action: () => onNavigate('find-place'),
@@ -323,14 +325,17 @@ export function HomeView({
         {/* Subtle left-edge miniature hospital + scroll-linked ambulance (desktop ambient accent) */}
         <HeroRoadAmbulance />
 
-        {/* Hero Main Content — sits cleanly over the background while road & ambulance run smoothly behind */}
-        <div className="relative z-10 w-full px-5 sm:px-6 lg:pl-[190px] lg:pr-8 xl:pl-[228px] 2xl:pl-[256px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-6 sm:pb-8 lg:pb-8">
+        {/* Hero Main Content — keep split layout anchored LTR over dark navy scrim while text follows active dir */}
+        <div
+          dir="ltr"
+          className="relative z-10 w-full px-5 sm:px-6 lg:pl-[190px] lg:pr-8 xl:pl-[228px] 2xl:pl-[256px] pt-[122px] sm:pt-[132px] lg:pt-[134px] pb-6 sm:pb-8 lg:pb-8"
+        >
           {/* Copy column safely framed between the visible road and the slimmer navy curve */}
-          <div className="max-w-[540px] lg:max-w-[310px] xl:max-w-[400px] 2xl:max-w-[505px]">
+          <div dir={dir} className="max-w-[540px] lg:max-w-[310px] xl:max-w-[400px] 2xl:max-w-[505px]">
             {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
             <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[11px] font-medium tracking-[0.02em] text-[#E2E8F0]">
-                Smart Hospital Queue Management
+                {t('home.badge')}
               </span>
               <svg
                 aria-hidden="true"
@@ -365,11 +370,11 @@ export function HomeView({
               className="alb-hero-rise font-display text-[36px] sm:text-[46px] lg:text-[34px] xl:text-[43px] 2xl:text-[54px] font-extrabold tracking-[-0.03em] leading-[1.06] text-white text-balance"
               style={{ animationDelay: '60ms' }}
             >
-              Break the <span className="text-[#2D9CFF]">Queue.</span>
+              {t('home.headlineBreak')} <span className="text-[#2D9CFF]">{t('home.headlineQueue')}</span>
               <br />
-              Not the Patient&rsquo;s
+              {t('home.headlineNot')}
               <br />
-              <span className="text-[#2D9CFF]">Time.</span>
+              <span className="text-[#2D9CFF]">{t('home.headlineTime')}</span>
             </h1>
 
             {/* Supporting Copy */}
@@ -377,7 +382,7 @@ export function HomeView({
               className="alb-hero-rise mt-4 sm:mt-5 text-[15px] sm:text-[16px] lg:text-[14.5px] xl:text-[15.5px] 2xl:text-[16.5px] text-[#CBD5E1] leading-[1.6] max-w-[420px] xl:max-w-[410px] 2xl:max-w-[455px]"
               style={{ animationDelay: '120ms' }}
             >
-              Skip the long waiting lines. Get digital tokens, track your queue in real time and navigate hospital departments with ease.
+              {t('home.subtitle')}
             </p>
 
             {/* Classic Pill Action Buttons */}
@@ -391,8 +396,8 @@ export function HomeView({
                 className="group alb-btn-press inline-flex items-center justify-center gap-2.5 px-7 py-3.5 min-h-[48px] text-[15px] font-semibold text-white bg-gradient-to-r from-[#FF9F2E] to-[#FF7B1A] rounded-full shadow-[0_10px_28px_rgba(255,138,31,0.38)] hover:brightness-105 hover:shadow-[0_14px_34px_rgba(255,138,31,0.46)] transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF8A1F]"
               >
                 <Ticket className="w-4.5 h-4.5 shrink-0 transition-transform duration-200 group-hover:-rotate-6" strokeWidth={2.2} />
-                Get a Token
-                <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" strokeWidth={2.2} />
+                {t('home.getToken')}
+                <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1 rtl:rotate-180" strokeWidth={2.2} />
               </button>
 
               <button
@@ -401,7 +406,7 @@ export function HomeView({
                 className="group alb-btn-press inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[48px] text-[15px] font-medium text-white bg-[#0B162C]/55 border border-white/25 rounded-full hover:bg-white/[0.12] hover:border-white/40 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <MapPin className="w-4 h-4 shrink-0 text-white/90 transition-transform duration-200 group-hover:scale-110" strokeWidth={2} />
-                Find a Place
+                {t('home.findPlace')}
               </button>
             </div>
 
@@ -416,10 +421,10 @@ export function HomeView({
                 </span>
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-bold text-[#DC2626] leading-tight">
-                    Emergency Assistance
+                    {t('home.emergencyTitle')}
                   </p>
-                  <p className="text-[12px] text-[#334155] mt-0.5 leading-snug truncate">
-                    For immediate emergencies, call 112.
+                  <p className="text-[12px] text-[#334155] mt-0.5 leading-snug">
+                    {t('home.emergencyDesc')}
                   </p>
                 </div>
               </div>
@@ -429,7 +434,7 @@ export function HomeView({
                 className="alb-btn-press inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] text-[12.5px] font-semibold text-white bg-[#EF232E] rounded-xl hover:bg-[#D41A24] shadow-[0_6px_14px_rgba(239,35,46,0.28)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <PhoneCall className="w-3.5 h-3.5" strokeWidth={2.2} />
-                Call 112
+                {t('home.call112')}
               </button>
             </div>
           </div>
@@ -520,50 +525,50 @@ export function HomeView({
               <div className="md:col-span-5 space-y-4">
                 <BrandLogo size="md" inverted />
                 <p className="text-sm font-medium text-[#93C5FD]">
-                  Break the Queue. Not the Patient&rsquo;s Time.
+                  {t('footer.tagline')}
                 </p>
                 <p className="text-xs sm:text-sm text-white/65 leading-relaxed max-w-sm">
-                  Digital OPD tokens, QR check-in, live queue tracking, and indoor hospital navigation for calmer outpatient visits.
+                  {t('footer.descHome')}
                 </p>
               </div>
 
               {/* Quick Links */}
               <div className="md:col-span-3 space-y-3">
-                <h3 className="font-display text-sm font-semibold text-white">Quick Links</h3>
+                <h3 className="font-display text-sm font-semibold text-white">{t('footer.quickLinks')}</h3>
                 <ul className="space-y-2.5 text-sm text-white/70">
                   <li>
                     <button type="button" onClick={() => onNavigate('home')} className="hover:text-white transition-colors cursor-pointer">
-                      Home
+                      {t('nav.home')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('find-place')} className="hover:text-white transition-colors cursor-pointer">
-                      Find Place
+                      {t('nav.findPlace')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('track')} className="hover:text-white transition-colors cursor-pointer">
-                      Track Token
+                      {t('nav.trackToken')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
-                      Patient Login
+                      {t('nav.patientLogin')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('about')} className="hover:text-white transition-colors cursor-pointer">
-                      About
+                      {t('nav.about')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('developer')} className="hover:text-white transition-colors cursor-pointer">
-                      Developer Profile
+                      {t('nav.developerProfile')}
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => onNavigate('login')} className="hover:text-white transition-colors cursor-pointer">
-                      Staff Login
+                      {t('nav.staffLogin')}
                     </button>
                   </li>
                 </ul>
@@ -572,9 +577,9 @@ export function HomeView({
               {/* Emergency & Prototype Notice */}
               <div className="md:col-span-4 space-y-4">
                 <div className="space-y-2">
-                  <h3 className="font-display text-sm font-semibold text-white">Emergency</h3>
+                  <h3 className="font-display text-sm font-semibold text-white">{t('nav.emergency')}</h3>
                   <p className="text-sm text-white/75">
-                    For immediate emergencies, call{' '}
+                    {t('footer.emergencyLine')}{' '}
                     <button
                       type="button"
                       onClick={() => setConfirmCallOpen(true)}
@@ -587,9 +592,9 @@ export function HomeView({
                 </div>
 
                 <div className="rounded-xl bg-white/[0.04] border border-white/10 p-4 space-y-1.5">
-                  <p className="text-xs font-semibold text-[#FDBA74]">Demo Notice</p>
+                  <p className="text-xs font-semibold text-[#FDBA74]">{t('footer.demoNoticeTitle')}</p>
                   <p className="text-xs text-white/65 leading-relaxed">
-                    Sample queue numbers are shown for demonstration purposes. This site is not connected to a live hospital system.
+                    {t('footer.demoNoticeBody')}
                   </p>
                 </div>
               </div>
@@ -599,8 +604,8 @@ export function HomeView({
 
         <div className="border-t border-white/10">
           <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-4 text-xs text-white/55 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-            <span>&copy; {new Date().getFullYear()} API Line Breaker &middot; Built by API Devs</span>
-            <span>Prototype &middot; Sample Data</span>
+            <span>&copy; {new Date().getFullYear()} {t('footer.copyright')}</span>
+            <span>{t('footer.prototypeHome')}</span>
           </div>
         </div>
       </footer>
@@ -611,7 +616,7 @@ export function HomeView({
           className="fixed inset-0 z-50 bg-[#071020]/65 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Confirm emergency call to 112"
+          aria-label={t('modal.callTitle')}
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmCallOpen(false);
           }}
@@ -621,20 +626,20 @@ export function HomeView({
               <div className="flex items-center gap-2.5 text-[#DC2626]">
                 <PhoneCall className="w-5 h-5 shrink-0" />
                 <h2 className="font-display text-lg font-semibold text-[#0B1428]">
-                  Confirm Call to 112
+                  {t('modal.callTitle')}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmCallOpen(false)}
-                aria-label="Close confirmation dialog"
+                aria-label={t('common.close')}
                 className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-sm text-[#334155] leading-relaxed">
-              This will open your device&rsquo;s phone dialer to call <strong>112</strong> for immediate emergency assistance. This prototype does not automatically dispatch ambulances.
+              {t('modal.callBody')}
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -642,7 +647,7 @@ export function HomeView({
                 onClick={() => setConfirmCallOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <a
                 href="tel:112"
@@ -650,7 +655,7 @@ export function HomeView({
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-[#B91C1C] transition-colors"
               >
                 <PhoneCall className="w-4 h-4" />
-                Call 112
+                {t('home.call112')}
               </a>
             </div>
           </div>
@@ -663,7 +668,7 @@ export function HomeView({
           className="fixed inset-0 z-50 bg-[#071020]/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="QR Code Patient Registration"
+          aria-label={t('modal.qrTitle')}
           onClick={(e) => {
             if (e.target === e.currentTarget) setQrOpen(false);
           }}
@@ -672,16 +677,16 @@ export function HomeView({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="font-display text-lg font-semibold text-[#0B1428]">
-                  QR Patient Check-In
+                  {t('modal.qrTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Display this code at hospital entrances for contactless registration.
+                  {t('modal.qrDesc')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
-                aria-label="Close modal"
+                aria-label={t('common.close')}
                 className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -690,7 +695,7 @@ export function HomeView({
             <div className="mt-6 flex flex-col items-center justify-center p-6 bg-white border border-slate-200 rounded-xl alb-qr-plate">
               <QRCodeSVG value={qrUrl} size={184} fgColor="#0B1428" bgColor="#FFFFFF" />
               <p className="mt-4 text-xs text-slate-600 text-center">
-                Scan with any smartphone camera to open registration directly.
+                {t('modal.qrScanHint')}
               </p>
             </div>
             <div className="mt-5 flex justify-end gap-3">
@@ -699,7 +704,7 @@ export function HomeView({
                 onClick={() => setQrOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
               >
-                Close
+                {t('common.close')}
               </button>
               <button
                 type="button"
@@ -709,7 +714,7 @@ export function HomeView({
                 }}
                 className="px-4 py-2 text-sm font-semibold text-white bg-[#FF8A1F] rounded-xl hover:bg-[#E8750C] transition-colors cursor-pointer"
               >
-                Open Registration
+                {t('modal.openRegistration')}
               </button>
             </div>
           </div>

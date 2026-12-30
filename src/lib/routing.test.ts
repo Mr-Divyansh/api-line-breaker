@@ -44,6 +44,6 @@ test('getPathForView and getMetaForView return valid titles and paths', () => {
   assert.equal(getPathForView('developer'), '/developer');
   assert.equal(getPathForView('about'), '/about');
   const devMeta = getMetaForView('developer');
-  assert.match(devMeta.title, /Divyansh Kumar/);
+  assert.match(devMeta.title, /Mr\. Divyansh/);
   assert.ok(devMeta.description.length > 30);
 });

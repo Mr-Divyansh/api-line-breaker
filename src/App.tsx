@@ -22,6 +22,7 @@ import { HomeView } from './components/HomeView';
 import { RouteLoadingFallback, ViewErrorBoundary } from './components/ViewErrorBoundary';
 import { PwaStatusBanner } from './components/PwaControls';
 import { getCurrentDemoUser, resetDemoDatabase } from './lib/localDemoDb';
+import { useI18n } from './i18n/I18nContext';
 
 // Route-level code splitting: HomeView stays eager for fast first paint; all other routes load on demand.
 const RegisterTokenView = lazy(() =>
@@ -75,6 +76,7 @@ const SMOOTH_PUBLIC_VIEWS: readonly AppView[] = [
 ];
 
 export default function App() {
+  const { t } = useI18n();
   const [view, setView] = useState<AppView>('home');
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme());
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -233,7 +235,7 @@ export default function App() {
         {liveAnnouncer}
         <PwaStatusBanner />
         <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
-          <Suspense fallback={<RouteLoadingFallback label="Loading live waiting display…" />}>
+          <Suspense fallback={<RouteLoadingFallback label={t('nav.loadingDisplay')} />}>
             <DisplayScreenView
               onExit={() =>
                 navigate(
@@ -269,7 +271,7 @@ export default function App() {
             aria-hidden="true"
             className="w-8 h-8 rounded-full border-2 border-[#123B66]/20 dark:border-white/20 border-t-[#1677F2] dark:border-t-[#55D6E8] animate-spin"
           />
-          <p className="text-sm text-[#475569] dark:text-white/75">Checking session…</p>
+          <p className="text-sm text-[#475569] dark:text-white/75">{t('common.checkingSession')}</p>
         </div>
       </div>
     );
@@ -283,7 +285,7 @@ export default function App() {
         {liveAnnouncer}
         <PwaStatusBanner />
         <ViewErrorBoundary resetKey={view} onResetHome={() => navigate('home')}>
-          <Suspense fallback={<RouteLoadingFallback label="Loading staff workspace…" />}>
+          <Suspense fallback={<RouteLoadingFallback label={t('nav.loadingWorkspace')} />}>
             <WorkspaceShell
               user={user}
               currentView={view}
@@ -299,17 +301,17 @@ export default function App() {
                   className="max-w-lg mx-auto mt-10 bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4"
                 >
                   <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
-                    Access Restricted
+                    {t('nav.accessRestricted')}
                   </h1>
                   <p className="text-sm text-[#475569] dark:text-[#B7C4D8]">
-                    Your account ({user.role}) does not have permission to view the {getWorkspaceLabel(view)}.
+                    {t('nav.noPermissionPrefix')} ({user.role} · {getWorkspaceLabel(view)})
                   </p>
                   <button
                     type="button"
                     onClick={() => navigate(fallbackView)}
                     className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg transition-colors cursor-pointer"
                   >
-                    Go to {getWorkspaceLabel(fallbackView)}
+                    {t('nav.goToWorkspace')} ({getWorkspaceLabel(fallbackView)})
                   </button>
                 </div>
               )}
@@ -351,7 +353,7 @@ export default function App() {
       {liveAnnouncer}
       <PwaStatusBanner />
       <a href="#main-content" className="alb-skip-link">
-        Skip to main content
+        {t('nav.skipToContent')}
       </a>
       <PublicHeader
         currentView={view}
@@ -431,10 +433,10 @@ export default function App() {
                 <div className="max-w-lg mx-auto mt-16 px-4">
                   <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-2xl p-6 sm:p-8 text-center space-y-4">
                     <h1 className="font-display text-xl font-bold text-[#123B66] dark:text-[#F3F6FC]">
-                      Signed in as {user.role}
+                      {t('nav.signedInAs')} {user.role}
                     </h1>
                     <p className="text-sm text-[#475569] dark:text-[#B7C4D8]">
-                      You are currently signed in to a staff session ({user.email}). Open your {getWorkspaceLabel(getDashboardViewForRole(user.role))} or sign out to enter the Patient Portal.
+                      ({user.email}) · {getWorkspaceLabel(getDashboardViewForRole(user.role))}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <button
@@ -442,14 +444,14 @@ export default function App() {
                         onClick={() => navigate(getDashboardViewForRole(user.role))}
                         className="px-5 py-2.5 text-sm font-semibold text-white bg-[#1769E0] hover:bg-[#123B66] rounded-lg cursor-pointer"
                       >
-                        Open {getWorkspaceLabel(getDashboardViewForRole(user.role))}
+                        {t('nav.goToWorkspace')} ({getWorkspaceLabel(getDashboardViewForRole(user.role))})
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleLogout()}
                         className="px-5 py-2.5 text-sm font-semibold text-[#123B66] dark:text-[#F3F6FC] bg-slate-100 dark:bg-[#1B2B45] rounded-lg cursor-pointer"
                       >
-                        Sign Out
+                        {t('common.signOut')}
                       </button>
                     </div>
                   </div>

@@ -18,6 +18,25 @@
           document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
           var m = document.querySelector('meta[name="theme-color"]');
           if (m) m.setAttribute('content', dark ? '#0B1220' : '#0A2558');
+          var lang = (localStorage.getItem('alb_language') || 'en').toLowerCase().split(/[-_]/)[0];
+          var rtl = lang === 'ur' || lang === 'sd' || lang === 'ks';
+          var scripts = {
+            hi: 'devanagari', mr: 'devanagari', ne: 'devanagari', sa: 'devanagari',
+            mai: 'devanagari', kok: 'devanagari', doi: 'devanagari', brx: 'devanagari',
+            bho: 'devanagari', raj: 'devanagari', hne: 'devanagari', bgc: 'devanagari',
+            gbm: 'devanagari', kfy: 'devanagari', him: 'devanagari', gon: 'devanagari',
+            mag: 'devanagari', anp: 'devanagari', bra: 'devanagari', bns: 'devanagari',
+            sck: 'devanagari', kru: 'devanagari', unr: 'devanagari', hoc: 'devanagari',
+            bn: 'bengali', as: 'bengali', trp: 'bengali',
+            gu: 'gujarati', pa: 'gurmukhi', or: 'odia', spv: 'odia',
+            ta: 'tamil', te: 'telugu', kn: 'kannada', tcy: 'kannada',
+            ml: 'malayalam', mni: 'meetei-mayek', sat: 'ol-chiki',
+            ur: 'arabic', sd: 'arabic', ks: 'arabic'
+          };
+          document.documentElement.lang = lang;
+          document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+          document.documentElement.setAttribute('data-script', scripts[lang] || 'latin');
+          document.documentElement.setAttribute('data-lang', lang);
         } catch (e) {}
       })();
     </script>
@@ -95,7 +114,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Sans+Meetei+Mayek:wght@400;500;600;700&family=Noto+Sans+Ol+Chiki:wght@400;500;600;700&family=Noto+Sans+Oriya:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>

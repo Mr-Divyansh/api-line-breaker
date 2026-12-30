@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import type { AppView } from '../lib/format';
 import type { AuthUser } from '../types';
+import { useI18n } from '../i18n/I18nContext';
+import type { TranslationKey } from '../i18n/en';
+import { LanguageSelector } from './LanguageSelector';
 
 interface MobileNavDrawerProps {
   id: string;
@@ -30,16 +33,16 @@ interface MobileNavDrawerProps {
 
 interface NavItem {
   id: AppView;
-  label: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
 }
 
 const PRIMARY_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'find-place', label: 'Find Place', icon: MapPin },
-  { id: 'track', label: 'Track Token', icon: Ticket },
-  { id: 'about', label: 'About', icon: Info },
-  { id: 'developer', label: 'Developer Profile', icon: Code2 },
+  { id: 'home', labelKey: 'nav.home', icon: Home },
+  { id: 'find-place', labelKey: 'nav.findPlace', icon: MapPin },
+  { id: 'track', labelKey: 'nav.trackToken', icon: Ticket },
+  { id: 'about', labelKey: 'nav.about', icon: Info },
+  { id: 'developer', labelKey: 'nav.developerProfile', icon: Code2 },
 ];
 
 const SLIDE_DURATION_MS = 260;
@@ -70,6 +73,7 @@ export function MobileNavDrawer({
   onClose,
   onSelect,
 }: MobileNavDrawerProps) {
+  const { t } = useI18n();
   const [mounted, setMounted] = useState(false);
   const [topOffset, setTopOffset] = useState(floating ? 102 : 80);
 
@@ -311,9 +315,9 @@ export function MobileNavDrawer({
           willChange: 'transform',
         }}
       >
-        <nav aria-label="Mobile navigation links" className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-1">
+        <nav aria-label={t('nav.mobileNavAria')} className="flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-1">
           <p className="px-3 pb-1.5 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#64748B] dark:text-slate-400">
-            Navigate
+            {t('nav.navigateLabel')}
           </p>
 
           {PRIMARY_ITEMS.map((item) => {
@@ -325,7 +329,7 @@ export function MobileNavDrawer({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelect(item.id)}
-                className={`group relative flex items-center gap-3 w-full text-left px-3 py-2.5 min-h-[46px] rounded-xl text-[14.5px] transition-colors duration-150 cursor-pointer active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${
+                className={`group relative flex items-center gap-3 w-full text-start px-3 py-2.5 min-h-[46px] rounded-xl text-[14.5px] transition-colors duration-150 cursor-pointer active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1677F2] dark:focus-visible:outline-[#55D6E8] ${
                   active
                     ? 'bg-[#EAF3FF] dark:bg-[#1677F2]/20 text-[#0A2558] dark:text-white font-semibold'
                     : 'text-[#334155] dark:text-slate-200 font-medium hover:bg-slate-100/90 dark:hover:bg-white/[0.06]'
@@ -334,7 +338,7 @@ export function MobileNavDrawer({
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[#1677F2] dark:bg-[#60A5FA]"
+                    className="absolute start-0 top-2.5 bottom-2.5 w-[3px] rounded-e-full bg-[#1677F2] dark:bg-[#60A5FA]"
                   />
                 )}
                 <span
@@ -346,9 +350,9 @@ export function MobileNavDrawer({
                 >
                   <Icon className="w-[17px] h-[17px]" strokeWidth={2.05} />
                 </span>
-                <span className="flex-1 truncate">{item.label}</span>
+                <span className="flex-1 truncate">{t(item.labelKey)}</span>
                 <ChevronRight
-                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+                  className={`w-4 h-4 shrink-0 transition-transform duration-150 rtl:rotate-180 ${
                     active
                       ? 'text-[#1677F2] dark:text-[#60A5FA] translate-x-0'
                       : 'text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-300 group-hover:translate-x-0.5'
@@ -358,12 +362,14 @@ export function MobileNavDrawer({
             );
           })}
 
-          <div className="pt-2.5 mt-2 border-t border-slate-200/75 dark:border-[#2B3B52]">
+          <div className="pt-2.5 mt-2 border-t border-slate-200/75 dark:border-[#2B3B52] space-y-2">
+            <LanguageSelector variant="drawer" onAfterSelect={() => onClose(false)} />
+
             <button
               type="button"
               aria-current={currentView === 'emergency' ? 'page' : undefined}
               onClick={() => onSelect('emergency')}
-              className={`group relative flex items-center gap-3 w-full text-left px-3 py-2.5 min-h-[48px] rounded-xl text-[14.5px] font-semibold border transition-colors duration-150 cursor-pointer active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626] ${
+              className={`group relative flex items-center gap-3 w-full text-start px-3 py-2.5 min-h-[48px] rounded-xl text-[14.5px] font-semibold border transition-colors duration-150 cursor-pointer active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626] ${
                 currentView === 'emergency'
                   ? 'bg-red-50 dark:bg-red-950/55 text-[#B91C1C] dark:text-[#FCA5A5] border-red-300 dark:border-red-700/70'
                   : 'bg-red-50/70 dark:bg-red-950/30 text-[#DC2626] dark:text-[#F87171] border-red-200/80 dark:border-red-900/55 hover:bg-red-50 dark:hover:bg-red-950/50'
@@ -372,8 +378,8 @@ export function MobileNavDrawer({
               <span className="flex items-center justify-center w-8 h-8 rounded-lg shrink-0 bg-[#DC2626] text-white shadow-[0_4px_12px_rgba(220,38,38,0.28)]">
                 <Siren className="w-[17px] h-[17px]" strokeWidth={2.15} />
               </span>
-              <span className="flex-1 truncate">Emergency</span>
-              <ChevronRight className="w-4 h-4 shrink-0 text-[#DC2626]/65 dark:text-[#F87171]/70 group-hover:translate-x-0.5 transition-transform duration-150" />
+              <span className="flex-1 truncate">{t('nav.emergency')}</span>
+              <ChevronRight className="w-4 h-4 shrink-0 text-[#DC2626]/65 dark:text-[#F87171]/70 group-hover:translate-x-0.5 transition-transform duration-150 rtl:rotate-180" />
             </button>
           </div>
         </nav>
@@ -394,7 +400,7 @@ export function MobileNavDrawer({
             ) : (
               <LogIn className="w-[17px] h-[17px] shrink-0" strokeWidth={2.1} />
             )}
-            <span>{user ? (user.role === 'Patient' ? 'Patient Portal' : 'Staff Portal') : 'Login'}</span>
+            <span>{user ? (user.role === 'Patient' ? t('nav.patientPortal') : t('nav.staffPortal')) : t('nav.login')}</span>
           </button>
         </div>
       </aside>

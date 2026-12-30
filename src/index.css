@@ -1591,3 +1591,88 @@ html.dark *:focus-visible {
     page-break-inside: avoid;
   }
 }
+
+/* ============================================================================
+   Indian Multilingual Typography & RTL Direction Support
+   ============================================================================ */
+html[data-script="devanagari"] {
+  --font-sans: "Noto Sans Devanagari", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Devanagari", "Manrope", system-ui, sans-serif;
+}
+html[data-script="bengali"] {
+  --font-sans: "Noto Sans Bengali", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Bengali", "Manrope", system-ui, sans-serif;
+}
+html[data-script="gujarati"] {
+  --font-sans: "Noto Sans Gujarati", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Gujarati", "Manrope", system-ui, sans-serif;
+}
+html[data-script="gurmukhi"] {
+  --font-sans: "Noto Sans Gurmukhi", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Gurmukhi", "Manrope", system-ui, sans-serif;
+}
+html[data-script="kannada"] {
+  --font-sans: "Noto Sans Kannada", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Kannada", "Manrope", system-ui, sans-serif;
+}
+html[data-script="malayalam"] {
+  --font-sans: "Noto Sans Malayalam", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Malayalam", "Manrope", system-ui, sans-serif;
+}
+html[data-script="odia"] {
+  --font-sans: "Noto Sans Oriya", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Oriya", "Manrope", system-ui, sans-serif;
+}
+html[data-script="tamil"] {
+  --font-sans: "Noto Sans Tamil", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Tamil", "Manrope", system-ui, sans-serif;
+}
+html[data-script="telugu"] {
+  --font-sans: "Noto Sans Telugu", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Telugu", "Manrope", system-ui, sans-serif;
+}
+html[data-script="arabic"] {
+  --font-sans: "Noto Sans Arabic", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Arabic", "Manrope", system-ui, sans-serif;
+}
+html[data-script="ol-chiki"] {
+  --font-sans: "Noto Sans Ol Chiki", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Ol Chiki", "Manrope", system-ui, sans-serif;
+}
+html[data-script="meetei-mayek"] {
+  --font-sans: "Noto Sans Meetei Mayek", "DM Sans", system-ui, sans-serif;
+  --font-display: "Noto Sans Meetei Mayek", "Manrope", system-ui, sans-serif;
+}
+
+/* Give Indic and Perso-Arabic scripts comfortable vertical breathing room */
+html[data-script]:not([data-script="latin"]) body {
+  line-height: 1.6;
+}
+html[data-script]:not([data-script="latin"]) h1,
+html[data-script]:not([data-script="latin"]) h2,
+html[data-script]:not([data-script="latin"]) h3 {
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+
+/* Keep technical tokens, phone numbers, and codes LTR even in RTL languages */
+html[dir="rtl"] .font-mono,
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="url"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Keep the language selector dialog crisp in Dark Mode */
+html.dark .alb-lang-dialog {
+  background-color: #111C2E;
+  border-color: #2B3B52;
+  color: #F3F6FC;
+}
+html.dark .alb-lang-dialog input {
+  background-color: #0E192A;
+  border-color: #2B3B52;
+  color: #F3F6FC;
+}
+

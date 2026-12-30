@@ -55,7 +55,7 @@ export function BrandLogo({ size = 'md', inverted = false }: BrandLogoProps) {
         <circle cx="49" cy="49" r="5.6" fill="#FF8A1F" stroke="#0C3378" strokeWidth="2.2" />
       </svg>
 
-      <span className="flex items-baseline gap-1 leading-none text-left whitespace-nowrap">
+      <span dir="ltr" className="flex items-baseline gap-1 leading-none text-left whitespace-nowrap">
         <span
           className={`font-display font-extrabold tracking-tight ${textClass} ${
             inverted ? 'text-white' : 'text-[#0E2A5C]'

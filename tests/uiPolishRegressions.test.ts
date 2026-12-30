@@ -28,12 +28,15 @@ test('EmergencyView imports an existing hero background image with fallback and 
 
 test('MobileNavDrawer shows Patient Portal for signed-in patients', () => {
   const src = readProjectFile('src/components/MobileNavDrawer.tsx');
-  assert.match(src, /user\.role === 'Patient' \? 'Patient Portal' : 'Staff Portal'/);
+  assert.match(src, /user\.role === 'Patient' \? t\('nav\.patientPortal'\) : t\('nav\.staffPortal'\)/);
+  const enSrc = readProjectFile('src/i18n/en.ts');
+  assert.match(enSrc, /'nav\.patientPortal': 'Patient Portal'/);
+  assert.match(enSrc, /'nav\.staffPortal': 'Staff Portal'/);
 });
 
 test('HomeView footer Patient Login button navigates to login instead of track', () => {
   const src = readProjectFile('src/components/HomeView.tsx');
-  const match = src.match(/onClick=\{\(\) => onNavigate\('([^']+)'\)\}[^>]*>\s*Patient Login/);
+  const match = src.match(/onClick=\{\(\) => onNavigate\('([^']+)'\)\}[^>]*>\s*\{t\('nav\.patientLogin'\)\}/);
   assert.ok(match, 'HomeView footer should render Patient Login button');
   assert.equal(match[1], 'login');
 });
@@ -67,7 +70,7 @@ test('Call 112 and QR scanner modals support Escape/backdrop dismissal', () => {
 
 test('DisplayScreenView handles initial loading and retryable error states', () => {
   const src = readProjectFile('src/components/DisplayScreenView.tsx');
-  assert.match(src, /Loading live queue board/);
-  assert.match(src, /Retry Connection/);
+  assert.match(src, /t\('nav\.loadingDisplay'\)/);
+  assert.match(src, /t\('common\.retry'\)/);
   assert.match(src, /setLoadError\(/);
 });

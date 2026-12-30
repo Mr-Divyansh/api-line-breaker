@@ -105,7 +105,9 @@ test('DisplayScreenView gates fullscreen cleanly, syncs state on fullscreenchang
   assert.match(src, /document\.removeEventListener\('fullscreenchange', handleFsChange\)/);
   assert.match(src, /typeof document\.exitFullscreen === 'function'/);
   assert.match(src, /aria-pressed=\{isFullscreen\}/);
-  assert.match(src, /Public Waiting-Area Display · Token numbers only \(no personal information\)/);
+  assert.match(src, /t\('display\.subtitle'\)/);
+  const enSrc = readProjectFile('src/i18n/en.ts');
+  assert.match(enSrc, /Public Waiting-Area Display · Token numbers only \(no personal information\)/);
 });
 
 // ---------------------------------------------------------------------------

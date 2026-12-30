@@ -45,7 +45,7 @@ test('PublicHeader, WorkspaceShell, and DisplayScreenView expose WCAG landmarks,
   assert.match(shellSrc, /id="main-content"/);
   assert.match(shellSrc, /aria-label="API Line Breaker Home"/);
   assert.match(shellSrc, /aria-current=\{active \? 'page' : undefined\}/);
-  assert.match(shellSrc, /aria-label="Mobile workspace navigation"/);
+  assert.match(shellSrc, /aria-label=\{t\('nav\.workspaceNavAria'\)\}/);
   assert.match(shellSrc, /aria-label=\{i\.label\}/);
 
   assert.match(displaySrc, /className="alb-skip-link"/);
