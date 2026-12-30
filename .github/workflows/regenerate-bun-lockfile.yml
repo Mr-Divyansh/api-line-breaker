@@ -1,0 +1,33 @@
+name: Regenerate Bun Lockfile
+
+on:
+  push:
+    paths:
+      - ".github/workflows/regenerate-bun-lockfile.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: Regenerate lockfile
+        run: bun install
+      - name: Commit regenerated lockfile
+        run: |
+          if git diff --quiet -- bun.lock; then
+            echo "bun.lock is already synchronized"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          git commit -m "fix(deps): regenerate Bun lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
