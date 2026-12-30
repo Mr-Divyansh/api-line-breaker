@@ -6,18 +6,68 @@ import {
 } from './languages';
 import type { LanguageCoverage, LanguageMeta, LanguageWithCoverage } from './types';
 import { hi } from './translations/hi';
-import { scheduledMajorTranslations } from './translations/scheduledMajor';
-import { scheduledOtherTranslations } from './translations/scheduledOther';
+import { bn } from './translations/bn';
+import { mr } from './translations/mr';
+import { gu } from './translations/gu';
+import { pa } from './translations/pa';
+import { ur } from './translations/ur';
+import { ta } from './translations/ta';
+import { te } from './translations/te';
+import { kn } from './translations/kn';
+import { ml } from './translations/ml';
+import { or } from './translations/or';
+import { as } from './translations/as';
+import { ne } from './translations/ne';
+import { sa } from './translations/sa';
+import { mai } from './translations/mai';
+import { kok } from './translations/kok';
+import { doi } from './translations/doi';
+import { sd } from './translations/sd';
+import { ks } from './translations/ks';
+import { brx } from './translations/brx';
+import { mni } from './translations/mni';
+import { sat } from './translations/sat';
+import { bho } from './translations/bho';
+import { raj } from './translations/raj';
+import { hne } from './translations/hne';
+import { bgc } from './translations/bgc';
+import { mag } from './translations/mag';
 import { regionalTranslations } from './translations/regional';
 
 const TOTAL_KEYS = Object.keys(en).length;
 
 export const TRANSLATION_MAP: Record<string, PartialTranslationDict> = {
   en,
+  // All 22 Eighth Schedule languages — complete (100% keys)
   hi,
-  ...scheduledMajorTranslations,
-  ...scheduledOtherTranslations,
+  bn,
+  mr,
+  gu,
+  pa,
+  ur,
+  ta,
+  te,
+  kn,
+  ml,
+  or,
+  as,
+  ne,
+  sa,
+  mai,
+  kok,
+  doi,
+  sd,
+  ks,
+  brx,
+  mni,
+  sat,
+  // Additional regional languages (5 complete + curated partial / honest fallback)
   ...regionalTranslations,
+  bho,
+  raj,
+  hne,
+  bgc,
+  mag,
 };
 
 const LANGUAGE_BY_CODE = new Map<string, LanguageMeta>(

@@ -76,17 +76,23 @@ test('normalizeLanguageCode supports locale tags and falls back safely', () => {
 test('coverage reporting is honest and accurate for complete, partial, and fallback languages', () => {
   const totalKeys = Object.keys(en).length;
 
-  const enCov = computeLanguageCoverage('en');
-  assert.equal(enCov.tier, 'complete');
-  assert.equal(enCov.percent, 100);
-  assert.equal(enCov.translatedKeys, totalKeys);
+  const completeCodes = [
+    'en',
+    // All 22 Eighth Schedule languages
+    'as', 'bn', 'brx', 'doi', 'gu', 'hi', 'kn', 'ks', 'kok', 'mai', 'ml',
+    'mni', 'mr', 'ne', 'or', 'pa', 'sa', 'sat', 'sd', 'ta', 'te', 'ur',
+    // 5 complete major regional languages
+    'bho', 'raj', 'hne', 'bgc', 'mag',
+  ];
 
-  const hiCov = computeLanguageCoverage('hi');
-  assert.equal(hiCov.tier, 'complete');
-  assert.equal(hiCov.percent, 100);
-  assert.equal(hiCov.translatedKeys, totalKeys);
+  for (const code of completeCodes) {
+    const cov = computeLanguageCoverage(code);
+    assert.equal(cov.tier, 'complete', `Expected ${code} to be complete`);
+    assert.equal(cov.percent, 100, `Expected ${code} to have 100% coverage`);
+    assert.equal(cov.translatedKeys, totalKeys, `Expected ${code} to have all ${totalKeys} keys`);
+  }
 
-  for (const code of ['bn', 'mr', 'ta', 'te', 'ur', 'bho']) {
+  for (const code of ['gbm', 'kfy', 'him', 'kha', 'lus', 'trp', 'tcy', 'spv', 'anp', 'bra', 'bns', 'sck']) {
     const cov = computeLanguageCoverage(code);
     assert.equal(cov.tier, 'partial', `Expected ${code} to be partial`);
     assert.ok(cov.translatedKeys > 0 && cov.translatedKeys < totalKeys);
@@ -101,11 +107,19 @@ test('coverage reporting is honest and accurate for complete, partial, and fallb
   }
 });
 
-test('translate returns localized value when present and falls back cleanly to English', () => {
+test('translate returns localized value across every page section and falls back cleanly for unmapped languages', () => {
   assert.equal(translate('en', 'nav.home'), 'Home');
+  assert.equal(translate('en', 'home.expTitle'), 'Two Experiences. One Connected System.');
   assert.notEqual(translate('hi', 'nav.home'), 'Home');
   assert.equal(translate('bn', 'nav.home'), 'হোম');
-  assert.equal(translate('bn', 'home.impact3Desc'), en['home.impact3Desc']);
+  assert.notEqual(translate('bn', 'home.expTitle'), en['home.expTitle']);
+  assert.notEqual(translate('bn', 'home.myVisit'), en['home.myVisit']);
+  assert.notEqual(translate('bn', 'home.impact3Desc'), en['home.impact3Desc']);
+  assert.notEqual(translate('mr', 'home.expTitle'), en['home.expTitle']);
+  assert.notEqual(translate('mr', 'home.myVisit'), en['home.myVisit']);
+  assert.notEqual(translate('ta', 'home.expTitle'), en['home.expTitle']);
+  assert.notEqual(translate('ur', 'home.expTitle'), en['home.expTitle']);
+  assert.notEqual(translate('bho', 'home.expTitle'), en['home.expTitle']);
   assert.equal(translate('gon', 'home.getToken'), en['home.getToken']);
 });
 

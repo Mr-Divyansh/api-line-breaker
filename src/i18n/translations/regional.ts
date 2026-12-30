@@ -6,90 +6,6 @@ import type { PartialTranslationDict } from '../en';
  * they honestly display "English fallback" rather than fabricated translations.
  */
 export const regionalTranslations: Record<string, PartialTranslationDict> = {
-  // Bhojpuri (भोजपुरी)
-  bho: {
-    'nav.home': 'होम',
-    'nav.findPlace': 'जगह खोजीं',
-    'nav.trackToken': 'टोकन ट्रैक करीं',
-    'nav.about': 'परिचय',
-    'nav.developer': 'डेवलपर',
-    'nav.emergency': 'आपातकाल',
-    'nav.login': 'लॉगिन',
-    'nav.patientPortal': 'मरीज़ पोर्टल',
-    'nav.staffPortal': 'स्टाफ़ पोर्टल',
-    'common.close': 'बंद करीं',
-    'common.cancel': 'रद्द करीं',
-    'common.search': 'खोजीं',
-    'common.loading': 'लोड हो रहल बा…',
-    'lang.buttonText': 'भाषा',
-    'lang.modalTitle': 'भाषा चुनीं',
-    'lang.searchPlaceholder': 'अंग्रेज़ी भा मूल नाम से खोजीं…',
-    'home.badge': 'स्मार्ट अस्पताल लाइन प्रबंधन',
-    'home.getToken': 'टोकन लीं',
-    'home.findPlace': 'जगह खोजीं',
-    'home.emergencyTitle': 'आपातकालीन मदद',
-    'home.emergencyDesc': 'तुरंत मदद खातिर 112 प फोन करीं।',
-    'home.call112': '112 प फोन करीं',
-  },
-
-  // Rajasthani (राजस्थानी)
-  raj: {
-    'nav.home': 'घर',
-    'nav.findPlace': 'जगह ढूंढो',
-    'nav.trackToken': 'टोकन ट्रैक करो',
-    'nav.about': 'परिचय',
-    'nav.developer': 'डेवलपर',
-    'nav.emergency': 'आपातकाल',
-    'nav.login': 'लॉगिन',
-    'common.close': 'बंद करो',
-    'common.cancel': 'रद्द करो',
-    'common.search': 'ढूंढो',
-    'lang.buttonText': 'भासा',
-    'lang.modalTitle': 'भासा चुणो',
-    'home.getToken': 'टोकन लो',
-    'home.findPlace': 'जगह ढूंढो',
-    'home.emergencyTitle': 'आपातकालीन मदद',
-    'home.call112': '112 पर कॉल करो',
-  },
-
-  // Chhattisgarhi (छत्तीसगढ़ी)
-  hne: {
-    'nav.home': 'होम',
-    'nav.findPlace': 'जगह खोजव',
-    'nav.trackToken': 'टोकन देखव',
-    'nav.about': 'परिचय',
-    'nav.developer': 'डेवलपर',
-    'nav.emergency': 'आपातकाल',
-    'nav.login': 'लॉगिन',
-    'common.close': 'बंद करव',
-    'common.cancel': 'रद्द करव',
-    'common.search': 'खोजव',
-    'lang.buttonText': 'भासा',
-    'lang.modalTitle': 'भासा चुनव',
-    'home.getToken': 'टोकन लेवव',
-    'home.findPlace': 'जगह खोजव',
-    'home.emergencyTitle': 'आपातकालीन मदद',
-    'home.call112': '112 म कॉल करव',
-  },
-
-  // Haryanvi (हरियाणवी)
-  bgc: {
-    'nav.home': 'होम',
-    'nav.findPlace': 'जगह टोहो',
-    'nav.trackToken': 'टोकन देखो',
-    'nav.about': 'बारे मैं',
-    'nav.emergency': 'आपातकाल',
-    'nav.login': 'लॉगिन',
-    'common.close': 'बंद करो',
-    'common.cancel': 'रद्द करो',
-    'common.search': 'ढूंढो',
-    'lang.buttonText': 'बोली',
-    'lang.modalTitle': 'भासा चुनो',
-    'home.getToken': 'टोकन लो',
-    'home.emergencyTitle': 'आपातकालीन मदद',
-    'home.call112': '112 पै कॉल करो',
-  },
-
   // Garhwali (गढ़वाली)
   gbm: {
     'nav.home': 'होम',
@@ -201,20 +117,6 @@ export const regionalTranslations: Record<string, PartialTranslationDict> = {
     'lang.buttonText': 'ଭାଷା',
     'lang.modalTitle': 'ଭାଷା ବାଛୁନ୍',
     'home.getToken': 'ଟୋକେନ୍ ନିଅନ୍',
-  },
-
-  // Magahi (मगही)
-  mag: {
-    'nav.home': 'होम',
-    'nav.findPlace': 'जगह खोजू',
-    'nav.trackToken': 'टोकन देखू',
-    'nav.emergency': 'आपातकाल',
-    'nav.login': 'लॉगिन',
-    'common.close': 'बंद करू',
-    'common.search': 'खोजू',
-    'lang.buttonText': 'भाषा',
-    'lang.modalTitle': 'भाषा चुनू',
-    'home.getToken': 'टोकन लू',
   },
 
   // Angika (अंगिका)
