@@ -25,6 +25,14 @@
     color: #0B1428;
     background-color: #F4F7FC;
     scroll-behavior: auto;
+    scroll-padding-top: 92px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Keep trackpad & touch scroll inside modals/dropdowns from yanking the page behind them */
+  [role="dialog"],
+  [role="listbox"] {
+    overscroll-behavior: contain;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -467,8 +475,14 @@
 
 @media (max-width: 767px) {
   .alb-ambient-drift,
-  .alb-ambient-drift-reverse {
+  .alb-ambient-drift-reverse,
+  .alb-ecg-draw,
+  .alb-circuit-flow,
+  .alb-circuit-flow-slow {
     animation: none;
+  }
+  .alb-impact-home-cutout {
+    filter: none;
   }
 }
 
@@ -1180,7 +1194,7 @@ html.dark .alb-impact-stage .text-\[\#334155\] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0.85) 100%);
 }
 .alb-impact-home-cutout {
-  filter: drop-shadow(0 16px 24px rgba(15, 23, 42, 0.16));
+  filter: drop-shadow(0 12px 18px rgba(15, 23, 42, 0.14));
 }
 .alb-impact-lamps {
   opacity: 0.42;

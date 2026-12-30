@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 import uploadedOmniTopdown from '../assets/images/uploaded_omni_topdown.png';
 import heroHospitalBuilding from '../assets/images/hero_hospital_building.webp';
 
@@ -148,26 +149,27 @@ export function HeroRoadAmbulance() {
     let cachedContW = containerEl.clientWidth || 238;
     let cachedContH = containerEl.clientHeight || 600;
     let cachedHeroH = Math.max(1, heroSection.offsetHeight * 0.85);
+    let cachedHeroDocTop = heroSection.getBoundingClientRect().top + (window.scrollY || 0);
 
     const syncDims = () => {
       cachedContW = containerEl.clientWidth || 238;
       cachedContH = containerEl.clientHeight || 600;
       cachedHeroH = Math.max(1, heroSection.offsetHeight * 0.85);
+      cachedHeroDocTop = heroSection.getBoundingClientRect().top + (window.scrollY || 0);
     };
 
-    // Track the ambulance straight down the road and allow it to drive PAST the
-    // bottom edge of the Hero so it physically enters UNDER the white next section.
+    // Track the ambulance straight down the road using cached document coordinates
     const computeTargetDist = () => {
       if (prefersReduced) return minDist;
 
-      const rect = heroSection.getBoundingClientRect();
+      const rectTop = cachedHeroDocTop - (window.scrollY || 0);
       const scale = Math.max(cachedContW / SVG_VIEWBOX_W, cachedContH / SVG_VIEWBOX_H);
 
-      const naturalParkedScreenY = rect.top + HEADER_TOP_OFFSET + parkedY * scale;
+      const naturalParkedScreenY = rectTop + HEADER_TOP_OFFSET + parkedY * scale;
       const desiredScreenY = Math.max(naturalParkedScreenY, 248);
-      const rawSvgY = (desiredScreenY - (rect.top + HEADER_TOP_OFFSET)) / scale;
+      const rawSvgY = (desiredScreenY - (rectTop + HEADER_TOP_OFFSET)) / scale;
 
-      const scrollProgress = Math.max(0, Math.min(1, -rect.top / cachedHeroH));
+      const scrollProgress = Math.max(0, Math.min(1, -rectTop / cachedHeroH));
       const exitBoostSvgY = scrollProgress > 0.72 ? ((scrollProgress - 0.72) / 0.28) * 340 : 0;
 
       const maxSvgY = 1480;
@@ -175,21 +177,22 @@ export function HeroRoadAmbulance() {
       return distForSvgY(clampedSvgY);
     };
 
-    let lastScrollY = window.scrollY || 0;
+    const dirState = createScrollDirectionState(window.scrollY || 0);
     let facingForward = true;
     let targetDist = computeTargetDist();
     let currentDist = targetDist;
     let currentAngle = samplePoseAtDist(currentDist).forwardAngle;
     let rafId: number | null = null;
     let lastTs: number | null = null;
+    let lastTransformAttr = '';
 
     const applyTransform = (dist: number, angleDeg: number) => {
       const { x, y } = samplePoseAtDist(dist);
-      ambEl.setAttribute(
-        'transform',
-        `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
-      );
-      ambEl.setAttribute('opacity', '1');
+      const nextAttr = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`;
+      if (nextAttr !== lastTransformAttr) {
+        lastTransformAttr = nextAttr;
+        ambEl.setAttribute('transform', nextAttr);
+      }
     };
 
     const step = (ts: number) => {
@@ -212,7 +215,7 @@ export function HeroRoadAmbulance() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      const posAlpha = 1 - Math.exp(-24 * dtSec);
+      const posAlpha = 1 - Math.exp(-26 * dtSec);
       const rotAlpha = 1 - Math.exp(-12 * dtSec);
 
       const dd = targetDist - currentDist;
@@ -225,7 +228,7 @@ export function HeroRoadAmbulance() {
 
       applyTransform(currentDist, currentAngle);
 
-      if (Math.abs(dd) < 0.15 && Math.abs(da) < 0.08) {
+      if (Math.abs(dd) < 0.2 && Math.abs(da) < 0.12) {
         currentDist = targetDist;
         currentAngle = desiredAngle;
         applyTransform(currentDist, currentAngle);
@@ -247,18 +250,7 @@ export function HeroRoadAmbulance() {
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      const delta = y - lastScrollY;
-      lastScrollY = y;
-
-      if (delta > 1.2) {
-        facingForward = true;
-      } else if (delta < -1.2) {
-        facingForward = false;
-      }
-      if (y <= 4) {
-        facingForward = true;
-      }
-
+      facingForward = updateScrollDirection(dirState, y, 16);
       targetDist = computeTargetDist();
       kick();
     };

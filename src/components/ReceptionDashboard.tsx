@@ -1,16 +1,26 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { CalendarClock, Check, Copy, Download, RefreshCw, Search, UserPlus } from 'lucide-react';
+import { CalendarClock, Check, Copy, Download, Flag, RefreshCw, Search, UserPlus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatTime, formatWaitMins, statusTextClass } from '../lib/format';
 import { buildTrackingUrl, downloadTicketPng } from '../lib/qrTicket';
 import { useQueueRealtime } from '../lib/realtime';
+import {
+  DEFAULT_PRIORITY_POLICY,
+  PRIORITY_CATEGORIES,
+  canRoleAssignPriorityCategory,
+  getPriorityCategoryDef,
+  resolveEffectivePriorityCategory,
+  type PriorityCategory,
+  type PriorityPolicySettings,
+} from '../lib/priorityPolicy';
 import type {
   AppointmentRecord,
   AuthUser,
   AvailabilityStatus,
   Department,
   PatientRecord,
+  QueueSettings,
   QueueToken,
 } from '../types';
 
@@ -25,6 +35,7 @@ interface IssuedWalkInSlip {
 
 interface StaffQueueResponse {
   department: Department | null;
+  grace_settings?: QueueSettings;
   in_consultation: QueueToken[];
   called: QueueToken[];
   waiting: QueueToken[];
@@ -59,9 +70,14 @@ export function ReceptionDashboard({
   const [age, setAge] = useState('');
   const [phone, setPhone] = useState('');
   const [visitReason, setVisitReason] = useState('');
+  const [walkInPriority, setWalkInPriority] = useState<PriorityCategory>('standard');
   const [deptId, setDeptId] = useState(departments[0]?.id || 'dept-gm');
   const [submitting, setSubmitting] = useState(false);
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
+  const [priorityModalToken, setPriorityModalToken] = useState<QueueToken | null>(null);
+  const [priorityModalCat, setPriorityModalCat] = useState<PriorityCategory>('standard');
+  const [priorityModalNote, setPriorityModalNote] = useState('');
+  const [priorityBusy, setPriorityBusy] = useState(false);
   const [issuedSlip, setIssuedSlip] = useState<IssuedWalkInSlip | null>(null);
   const [copiedSlip, setCopiedSlip] = useState(false);
   const [downloadingSlip, setDownloadingSlip] = useState(false);
@@ -165,6 +181,7 @@ export function ReceptionDashboard({
           body: JSON.stringify({
             patient_id: patient.id,
             department_id: deptId,
+            priority_category: walkInPriority,
           }),
         },
       );
@@ -184,6 +201,7 @@ export function ReceptionDashboard({
       setAge('');
       setPhone('');
       setVisitReason('');
+      setWalkInPriority('standard');
       loadQueue();
       onRefreshDepartments();
     } catch (err) {
@@ -517,6 +535,32 @@ export function ReceptionDashboard({
             />
           </div>
 
+          <div>
+            <label htmlFor="rec-priority" className="block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF] mb-1">
+              Priority Category (Authorized Staff Only)
+            </label>
+            <select
+              id="rec-priority"
+              value={walkInPriority}
+              onChange={(e) => setWalkInPriority(e.target.value as PriorityCategory)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B3B52] bg-white dark:bg-[#0E192A] text-[#172B4D] dark:text-[#F3F6FC] text-sm focus:outline-none focus:ring-2 focus:ring-[#1769E0]"
+            >
+              {PRIORITY_CATEGORIES.filter((cat) => {
+                if (cat.id === 'standard') return true;
+                const policy: PriorityPolicySettings =
+                  queueData?.grace_settings?.priority_policy ?? DEFAULT_PRIORITY_POLICY;
+                return canRoleAssignPriorityCategory(user?.role || 'Receptionist', cat.id, policy).ok;
+              }).map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#9FB0C7]">
+              Hospital-approved categories only. Clinical urgency is assigned by doctors.
+            </p>
+          </div>
+
           <button
             type="submit"
             disabled={submitting}
@@ -545,7 +589,7 @@ export function ReceptionDashboard({
               <p className="mt-2 text-xs text-[#64748B] dark:text-[#9FB0C7]">Searching...</p>
             )}
             {searchResults.length > 0 && (
-              <div className="mt-2 divide-y divide-slate-100 dark:divide-[#24344C] border border-slate-200 dark:border-[#2B3B52] rounded-lg max-h-48 overflow-y-auto bg-white dark:bg-[#0E192A]">
+              <div className="mt-2 divide-y divide-slate-100 dark:divide-[#24344C] border border-slate-200 dark:border-[#2B3B52] rounded-lg max-h-48 overflow-y-auto overscroll-contain bg-white dark:bg-[#0E192A]">
                 {searchResults.map((p) => (
                   <div key={p.id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
@@ -604,19 +648,33 @@ export function ReceptionDashboard({
                     <th className="py-3 px-4">Patient</th>
                     <th className="py-3 px-4">Department</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Issued</th>
+                    <th className="py-3 px-4 text-right">Issued / Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#24344C]">
                   {activeTokens.map((t) => (
                     <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-[#182740]">
                       <td className="py-3 px-4 font-mono font-bold text-[#123B66] dark:text-[#F3F6FC] tabular-nums whitespace-nowrap">
-                        {t.token_number}
-                        {t.priority === 'Emergency' && (
-                          <span className="ml-1.5 font-sans text-[11px] font-semibold text-[#DC4545] dark:text-[#FCA5A5]">
-                            Priority
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{t.token_number}</span>
+                          {(t.priority === 'Emergency' ||
+                            (t.priority_category && t.priority_category !== 'standard')) && (
+                            <span
+                              className={`font-sans text-[10.5px] font-bold px-1.5 py-0.5 rounded border ${
+                                t.priority_category === 'emergency' || t.priority === 'Emergency'
+                                  ? 'text-[#DC4545] border-[#DC4545]/35 bg-[#DC4545]/5 dark:text-[#FCA5A5]'
+                                  : 'text-amber-800 border-amber-300/70 bg-amber-50 dark:text-amber-200 dark:bg-amber-950/40 dark:border-amber-700/50'
+                              }`}
+                            >
+                              {t.priority_label || 'Priority'}
+                            </span>
+                          )}
+                          {t.wait_aging_alert && (
+                            <span className="font-sans text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-200">
+                              Long wait
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
@@ -632,20 +690,43 @@ export function ReceptionDashboard({
                         <div className="text-xs text-[#64748B] dark:text-[#9FB0C7] font-mono">
                           {t.patient_reference} · {t.registration_source}
                         </div>
-                        {t.priority === 'Emergency' && t.priority_note && (
+                        {t.priority_note && (
                           <div className="text-[11px] font-medium text-[#DC4545] dark:text-[#FCA5A5] mt-0.5">
-                            Triage: {t.priority_note}
+                            Note: {t.priority_note}
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-4 text-[#64748B] dark:text-[#9FB0C7] whitespace-nowrap">
-                        {t.department_name}
+                        <div>{t.department_name}</div>
+                        {t.eta_breakdown && t.queue_status === 'Waiting' && (
+                          <div className="text-[11px] text-[#1769E0] dark:text-[#55D6E8]">
+                            ETA {t.eta_breakdown.min_wait_mins}–{t.eta_breakdown.max_wait_mins}m
+                          </div>
+                        )}
                       </td>
                       <td className={`py-3 px-4 font-semibold whitespace-nowrap ${statusTextClass(t.queue_status)}`}>
                         {t.queue_status}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums whitespace-nowrap">
-                        {formatTime(t.issued_at)}
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <span className="font-mono text-xs text-[#64748B] dark:text-[#9FB0C7] tabular-nums">
+                            {formatTime(t.issued_at)}
+                          </span>
+                          {(t.queue_status === 'Waiting' || t.queue_status === 'Called') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPriorityModalToken(t);
+                                setPriorityModalCat(resolveEffectivePriorityCategory(t));
+                                setPriorityModalNote(t.priority_note || '');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border border-amber-300/70 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 cursor-pointer"
+                            >
+                              <Flag className="h-3 w-3" />
+                              Priority
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -714,6 +795,114 @@ export function ReceptionDashboard({
           </div>
         </div>
       </div>
+
+      {priorityModalToken && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050C1A]/65 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (priorityBusy) return;
+              setPriorityBusy(true);
+              try {
+                const updated = await apiRequest<QueueToken>(
+                  `/queues/tokens/${encodeURIComponent(priorityModalToken.id)}/status`,
+                  {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                      priority_category: priorityModalCat,
+                      ...(priorityModalCat !== 'standard' && priorityModalNote.trim()
+                        ? { priority_note: priorityModalNote.trim() }
+                        : {}),
+                    }),
+                  },
+                );
+                setNotice({
+                  type: 'ok',
+                  text: `Token ${updated.token_number} priority updated to ${getPriorityCategoryDef(priorityModalCat).label}.`,
+                });
+                setPriorityModalToken(null);
+                setPriorityModalNote('');
+                void loadQueue();
+              } catch (err) {
+                setNotice({
+                  type: 'err',
+                  text: err instanceof ApiError ? err.message : 'Unable to update priority category.',
+                });
+              } finally {
+                setPriorityBusy(false);
+              }
+            }}
+            className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B52] dark:bg-[#131F33]"
+          >
+            <div>
+              <h3 className="font-display text-lg font-bold text-[#123B66] dark:text-[#F3F6FC]">
+                Set Priority — {priorityModalToken.token_number}
+              </h3>
+              <p className="mt-1 text-xs text-[#64748B] dark:text-[#9FB0C7]">
+                Hospital-approved priority categories only. Reception staff cannot assign urgent clinical tiers.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="rec-modal-cat" className="mb-1 block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF]">
+                Category
+              </label>
+              <select
+                id="rec-modal-cat"
+                value={priorityModalCat}
+                onChange={(e) => setPriorityModalCat(e.target.value as PriorityCategory)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-[#2B3B52] dark:bg-[#0E192A] dark:text-[#F3F6FC]"
+              >
+                {PRIORITY_CATEGORIES.filter((cat) => {
+                  if (cat.id === 'standard') return true;
+                  const policy: PriorityPolicySettings =
+                    queueData?.grace_settings?.priority_policy ?? DEFAULT_PRIORITY_POLICY;
+                  return canRoleAssignPriorityCategory(user?.role || 'Receptionist', cat.id, policy).ok;
+                }).map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {priorityModalCat !== 'standard' && (
+              <div>
+                <label htmlFor="rec-modal-note" className="mb-1 block text-xs font-semibold text-[#123B66] dark:text-[#E2EEFF]">
+                  Reason Note (Optional)
+                </label>
+                <input
+                  id="rec-modal-note"
+                  type="text"
+                  maxLength={200}
+                  value={priorityModalNote}
+                  onChange={(e) => setPriorityModalNote(e.target.value)}
+                  placeholder="e.g., Wheelchair assistance requested"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-[#2B3B52] dark:bg-[#0E192A] dark:text-[#F3F6FC]"
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPriorityModalToken(null)}
+                className="rounded-lg px-4 py-2 text-sm font-medium text-[#64748B] hover:bg-slate-100 dark:text-[#9FB0C7] dark:hover:bg-[#1B2B45] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={priorityBusy}
+                className="rounded-lg bg-[#1769E0] px-4 py-2 text-sm font-semibold text-white hover:bg-[#123B66] disabled:opacity-60 cursor-pointer"
+              >
+                {priorityBusy ? 'Saving...' : 'Save Priority'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

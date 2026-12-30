@@ -50,12 +50,26 @@ export function HomeView({
     if (prefersReduced) return;
 
     let rafId: number | null = null;
-    const update = () => {
+    let cachedDocTop = 0;
+    let cachedHeight = 1;
+    let lastOffset = '';
+
+    const measure = () => {
       const rect = sectionEl.getBoundingClientRect();
-      const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, sectionEl.offsetHeight)));
-      const yOffset = progress * 24;
-      imgEl.style.transform = `translate3d(0, ${yOffset.toFixed(2)}px, 0) scale(1.03)`;
+      cachedDocTop = rect.top + (window.scrollY || 0);
+      cachedHeight = Math.max(1, sectionEl.offsetHeight);
+    };
+
+    const update = () => {
       rafId = null;
+      const y = window.scrollY || 0;
+      const rectTop = cachedDocTop - y;
+      const progress = Math.max(0, Math.min(1, -rectTop / cachedHeight));
+      const yOffset = (progress * 24).toFixed(1);
+      if (yOffset !== lastOffset) {
+        lastOffset = yOffset;
+        imgEl.style.transform = `translate3d(0, ${yOffset}px, 0) scale(1.03)`;
+      }
     };
 
     const onScroll = () => {
@@ -64,10 +78,18 @@ export function HomeView({
       }
     };
 
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+
+    measure();
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [heroError]);

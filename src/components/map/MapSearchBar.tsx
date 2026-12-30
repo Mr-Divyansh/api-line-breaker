@@ -190,7 +190,7 @@ export const MapSearchBar: React.FC<MapSearchBarProps> = ({
         <div
           id="hospital-map-search-results"
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-2xl border border-sky-100 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,43,92,0.14)]"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto overscroll-contain rounded-2xl border border-sky-100 bg-white p-1.5 shadow-[0_16px_40px_rgba(15,43,92,0.14)]"
         >
           {results.length === 0 ? (
             <div className="px-3 py-5 text-center">

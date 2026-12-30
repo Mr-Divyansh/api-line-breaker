@@ -36,6 +36,7 @@ import {
   apiRequest,
   ApiError,
   getSavedPatientSlips,
+  isLocalDemoModeActive,
   type SavedPatientSlip,
 } from '../lib/api';
 import {
@@ -67,6 +68,9 @@ import {
   type ParsedQrTicket,
 } from '../lib/qrTicket';
 import { QrScannerModal } from './QrScannerModal';
+import { SmartEtaCard } from './SmartEtaCard';
+import { NotificationPreferencesPanel } from './NotificationPreferencesPanel';
+import { dispatchLocalBrowserNotification } from '../lib/notifications';
 import smartHospitalHero from '../assets/images/smart_hospital_hero_1798365599373.jpg';
 
 interface TrackTokenViewProps {
@@ -138,6 +142,7 @@ export function TrackTokenView({
   const [downloadingTicket, setDownloadingTicket] = useState(false);
   const [downloadTicketError, setDownloadTicketError] = useState<string | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [isLocalDemo, setIsLocalDemo] = useState(false);
 
   // Refs to guarantee single non-overlapping polling & prevent stale responses overwriting fresh state
   const requestSeqRef = useRef(0);
@@ -150,11 +155,24 @@ export function TrackTokenView({
   const detailsRef = useRef<HTMLDivElement>(null);
   const qrPlateRef = useRef<HTMLDivElement | null>(null);
 
-  // Load demo quick-preview slips (prototype convenience)
+  // Load demo quick-preview slips (prototype convenience) & detect browser-local demo mode
   useEffect(() => {
+    let active = true;
+    isLocalDemoModeActive()
+      .then((flag) => {
+        if (active) setIsLocalDemo(flag);
+      })
+      .catch(() => undefined);
     apiRequest<DemoSlipItem[]>('/public/demo-slips')
-      .then((rows) => setDemoSlips(rows))
-      .catch(() => setDemoSlips([]));
+      .then((rows) => {
+        if (active) setDemoSlips(rows);
+      })
+      .catch(() => {
+        if (active) setDemoSlips([]);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Auto-dismiss transition toast after 7 seconds
@@ -192,11 +210,20 @@ export function TrackTokenView({
     if (prev.status !== nextToken.queue_status) {
       const nextStatus = nextToken.queue_status;
       if (nextStatus === 'Called' || nextStatus === 'In Consultation') {
+        const title = `Token ${nextToken.token_number} — Now Being Served`;
+        const body = `Please proceed to ${nextToken.room_label || nextToken.floor_room || 'your assigned room'}.`;
         setToast({
           id: `${nextToken.id}-${nextStatus}-${Date.now()}`,
           tone: 'success',
           title: 'Your token is now being served.',
-          body: `Please proceed to ${nextToken.room_label || nextToken.floor_room || 'your assigned room'}.`,
+          body,
+        });
+        void dispatchLocalBrowserNotification({
+          eventType: 'called_by_doctor',
+          title,
+          body,
+          tag: `alb-called-${nextToken.id}`,
+          url: '/track',
         });
       } else if (nextStatus === 'Completed') {
         setToast({
@@ -205,6 +232,13 @@ export function TrackTokenView({
           title: 'Consultation completed.',
           body: 'Your consultation has been marked as completed.',
         });
+        void dispatchLocalBrowserNotification({
+          eventType: 'queue_updated',
+          title: `Token ${nextToken.token_number} Completed`,
+          body: 'Your consultation has been marked as completed.',
+          tag: `alb-status-${nextToken.id}-${nextStatus}`,
+          url: '/track',
+        });
       } else if (nextStatus === 'Cancelled' || nextStatus === 'No Show') {
         setToast({
           id: `${nextToken.id}-${nextStatus}-${Date.now()}`,
@@ -212,12 +246,26 @@ export function TrackTokenView({
           title: `Token marked ${nextStatus}.`,
           body: 'This token is no longer active in the queue.',
         });
+        void dispatchLocalBrowserNotification({
+          eventType: 'queue_updated',
+          title: `Token ${nextToken.token_number} — ${nextStatus}`,
+          body: 'This token is no longer active in the queue.',
+          tag: `alb-status-${nextToken.id}-${nextStatus}`,
+          url: '/track',
+        });
       } else {
         setToast({
           id: `${nextToken.id}-${nextStatus}-${Date.now()}`,
           tone: 'info',
           title: `Status updated to ${nextStatus}`,
           body: 'Your live queue status has been refreshed.',
+        });
+        void dispatchLocalBrowserNotification({
+          eventType: 'queue_updated',
+          title: `Token ${nextToken.token_number} — ${nextStatus}`,
+          body: 'Your live queue status has been refreshed.',
+          tag: `alb-status-${nextToken.id}-${nextStatus}`,
+          url: '/track',
         });
       }
       prevSnapshotRef.current = {
@@ -235,11 +283,19 @@ export function TrackTokenView({
       typeof nextToken.patients_ahead === 'number' &&
       nextToken.patients_ahead <= 2
     ) {
+      const body = 'Please stay attentive near the waiting area.';
       setToast({
         id: `${nextToken.id}-approaching-${Date.now()}`,
         tone: 'warning',
         title: 'Your turn is approaching.',
-        body: 'Please stay attentive near the waiting area.',
+        body,
+      });
+      void dispatchLocalBrowserNotification({
+        eventType: 'turn_approaching',
+        title: `Token ${nextToken.token_number} — Turn Approaching`,
+        body,
+        tag: `alb-approaching-${nextToken.id}`,
+        url: '/track',
       });
       prevSnapshotRef.current = {
         ...prev,
@@ -296,12 +352,14 @@ export function TrackTokenView({
           if (isNotFound) {
             setErrorKind('not-found');
             setErrorMessage(
-              "We couldn't find this token. Please check your token number and try again.",
+              isLocalDemo
+                ? 'In local demo mode, QR slips generated on another device are only stored in that browser. Open it on the same device or try a sample slip below.'
+                : 'Please check the QR slip link or enter your token number above to try again.',
             );
           } else {
             setErrorKind('network');
             setErrorMessage(
-              'Unable to connect to the queue service. Please check your connection and try again.',
+              'Check your internet connection and tap Retry to reconnect to the queue service.',
             );
           }
           setLastLookup({ mode: 'private', value: cleaned });
@@ -314,7 +372,7 @@ export function TrackTokenView({
         }
       }
     },
-    [evaluateTransitionNotification],
+    [evaluateTransitionNotification, isLocalDemo],
   );
 
   const loadPublicStatus = useCallback(
@@ -363,12 +421,14 @@ export function TrackTokenView({
           if (isNotFound) {
             setErrorKind('not-found');
             setErrorMessage(
-              "We couldn't find this token. Please check your token number and try again.",
+              isLocalDemo
+                ? `No matching token was found in this browser's demo queue. Tokens created on another device aren't shared in local demo mode — try a sample slip below or register here.`
+                : `No active or recent record matched "${cleaned}". Double-check the token number and try again.`,
             );
           } else {
             setErrorKind('network');
             setErrorMessage(
-              'Unable to connect to the queue service. Please check your connection and try again.',
+              'Check your internet connection and tap Retry to reconnect to the queue service.',
             );
           }
           setLastLookup({ mode: 'public', value: cleaned });
@@ -381,7 +441,7 @@ export function TrackTokenView({
         }
       }
     },
-    [evaluateTransitionNotification],
+    [evaluateTransitionNotification, isLocalDemo],
   );
 
   // Auto-open private slip if navigated from RegisterTokenView or QR link
@@ -651,15 +711,19 @@ export function TrackTokenView({
       </section>
 
       {/* ===================== 3. FIND YOUR TOKEN SEARCH CARD ===================== */}
-      <section className="relative z-20 mx-auto -mt-12 max-w-[1160px] px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-white bg-white p-5 shadow-[0_18px_48px_rgba(15,43,91,0.1)] dark:border-[#2B3B52] dark:bg-[#111C2E] dark:shadow-[0_22px_54px_rgba(4,9,18,0.48)] sm:p-7">
+      <section className="relative z-20 mx-auto -mt-10 max-w-[1160px] px-4 sm:-mt-12 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_18px_48px_rgba(15,43,91,0.1)] ring-1 ring-white/80 dark:border-[#2B3B52] dark:bg-[#111C2E] dark:shadow-[0_22px_54px_rgba(4,9,18,0.48)] dark:ring-white/[0.04] sm:p-7">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="shrink-0">
-              <h2 className="text-[20px] font-extrabold text-[#0F2B5B]">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1769E0] dark:text-[#55D6E8] mb-1">
+                <Hash className="h-3.5 w-3.5" aria-hidden="true" />
+                Quick Lookup
+              </div>
+              <h2 className="text-[22px] font-extrabold tracking-tight text-[#0F2B5B] dark:text-white">
                 Find Your Token
               </h2>
-              <p className="mt-1 text-[13.5px] text-slate-600">
-                Enter your digital token number to check your live queue status.
+              <p className="mt-1 text-[13.5px] leading-relaxed text-slate-600 dark:text-[#9FB0C7]">
+                Enter your digital token number or scan your QR slip to check live status.
               </p>
             </div>
 
@@ -668,14 +732,14 @@ export function TrackTokenView({
                 e.preventDefault();
                 void loadPublicStatus(publicQuery, 'initial');
               }}
-              className="flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap lg:flex-nowrap lg:max-w-[740px]"
+              className="flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap lg:flex-nowrap lg:max-w-[720px]"
             >
               <div className="relative flex-1 min-w-0 sm:min-w-[220px]">
                 <label htmlFor="track-token-input" className="sr-only">
                   Enter Your Token Number
                 </label>
                 <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-[#7D90AB]"
                   aria-hidden="true"
                 />
                 <input
@@ -689,9 +753,9 @@ export function TrackTokenView({
                       setErrorMessage(null);
                     }
                   }}
-                  placeholder="Enter Token No. (e.g. A-015 or OPD-2026-001)"
+                  placeholder="e.g. A-015 or OPD-2026-001"
                   autoComplete="off"
-                  className="w-full min-h-[44px] rounded-xl border border-sky-200 bg-sky-50/40 py-3 pl-10 pr-4 font-mono text-[14px] font-semibold uppercase text-[#0F2B5B] placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full min-h-[48px] rounded-2xl border border-slate-200 bg-slate-50/75 py-3 pl-10 pr-4 font-mono text-[14.5px] font-semibold uppercase tracking-wide text-[#0F2B5B] placeholder:font-sans placeholder:text-[13.5px] placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 transition-all focus:border-[#1769E0] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#1769E0]/12 dark:border-[#2B3B52] dark:bg-[#0B1629] dark:text-white dark:placeholder:text-[#6E819D] dark:focus:border-[#38BDF8] dark:focus:bg-[#0D1A30] dark:focus:ring-[#38BDF8]/15"
                 />
               </div>
 
@@ -699,7 +763,7 @@ export function TrackTokenView({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#0F2B5B] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_18px_rgba(15,43,91,0.2)] transition-colors hover:bg-[#173d80] disabled:opacity-55 cursor-pointer"
+                  className="col-span-2 sm:col-span-1 min-h-[48px] inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-gradient-to-r from-[#0F2B5B] to-[#174A91] px-5 py-3 text-[13.5px] font-bold text-white shadow-[0_8px_20px_rgba(15,43,91,0.22)] transition-all hover:from-[#163B7A] hover:to-[#1C5BB3] active:scale-[0.98] disabled:opacity-55 cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -707,23 +771,26 @@ export function TrackTokenView({
                       Checking…
                     </>
                   ) : (
-                    'Track My Token'
+                    <>
+                      <Search className="h-4 w-4" />
+                      Track My Token
+                    </>
                   )}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="min-h-[44px] inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-200 bg-sky-50 px-4 py-3 text-[13.5px] font-bold text-[#0F2B5B] transition-colors hover:border-blue-400 hover:bg-sky-100 dark:border-[#38BDF8]/40 dark:bg-[#0D2144] dark:text-[#7DD3FC] dark:hover:bg-[#14305F] cursor-pointer"
+                  className="min-h-[48px] inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-[13.5px] font-bold text-[#0F2B5B] transition-colors hover:border-blue-400 hover:bg-sky-100 active:scale-[0.98] dark:border-[#38BDF8]/35 dark:bg-[#0D2144] dark:text-[#7DD3FC] dark:hover:bg-[#14305F] cursor-pointer"
                 >
-                  <QrCode className="h-4 w-4 text-blue-600 dark:text-[#38BDF8]" />
+                  <QrCode className="h-4 w-4 text-[#1769E0] dark:text-[#38BDF8]" />
                   Scan QR
                 </button>
 
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="min-h-[44px] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-sky-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-700 transition-colors hover:bg-sky-50 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#F3F6FC] dark:hover:bg-[#1C2D45] cursor-pointer"
+                  className="min-h-[48px] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#E2E8F0] dark:hover:bg-[#1C2D45] cursor-pointer"
                 >
                   Clear
                 </button>
@@ -733,49 +800,63 @@ export function TrackTokenView({
 
           {/* Saved browser-session slips + clearly labeled Demo Preview tokens */}
           {(savedSlips.length > 0 || demoSlips.length > 0) && (
-            <div className="mt-5 flex flex-col gap-3 border-t border-sky-100 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="mt-5 flex flex-col gap-3.5 border-t border-slate-100 pt-4 dark:border-[#233248] sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
               {savedSlips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11.5px] font-semibold text-slate-500">
-                    Your recent slips:
-                  </span>
-                  {savedSlips.map((slip) => (
-                    <button
-                      key={slip.tracking_token}
-                      type="button"
-                      onClick={() => loadPrivateSlip(slip.tracking_token, 'initial')}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                        trackingToken === slip.tracking_token && privateResult
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-sky-200 bg-sky-50 text-[#0F2B5B] hover:border-blue-400'
-                      }`}
-                    >
-                      <Ticket className="h-3 w-3" />
-                      <span className="font-mono">{slip.token_number}</span>
-                      <span className="hidden font-normal opacity-80 sm:inline">
-                        {slip.department_name}
-                      </span>
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-[#7D90AB]">
+                    Your Recent Slips
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {savedSlips.map((slip) => (
+                      <button
+                        key={slip.tracking_token}
+                        type="button"
+                        onClick={() => loadPrivateSlip(slip.tracking_token, 'initial')}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-all cursor-pointer ${
+                          trackingToken === slip.tracking_token && privateResult
+                            ? 'border-[#1769E0] bg-[#1769E0] text-white shadow-sm'
+                            : 'border-sky-200 bg-sky-50/80 text-[#0F2B5B] hover:border-[#1769E0]/60 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#D5E3F7] dark:hover:border-[#38BDF8]/50'
+                        }`}
+                      >
+                        <Ticket className="h-3.5 w-3.5" />
+                        <span className="font-mono font-bold">{slip.token_number}</span>
+                        <span className="hidden font-normal opacity-80 sm:inline">
+                          {slip.department_name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
               {demoSlips.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
-                  <span>Try demo slip (sample data):</span>
-                  {demoSlips.map((slip) => (
-                    <button
-                      key={slip.token_number}
-                      type="button"
-                      onClick={() => {
-                        setPublicQuery(slip.token_number);
-                        void loadPrivateSlip(slip.tracking_token, 'initial');
-                      }}
-                      className="rounded-lg bg-sky-50 px-2.5 py-1 font-mono text-[11.5px] font-bold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white"
-                    >
-                      {slip.token_number}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-[#7D90AB]">
+                    Try Sample Demo Slips
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
+                    {demoSlips.map((slip) => {
+                      const isActive =
+                        trackingToken === slip.tracking_token && Boolean(privateResult);
+                      return (
+                        <button
+                          key={slip.token_number}
+                          type="button"
+                          onClick={() => {
+                            setPublicQuery(slip.token_number);
+                            void loadPrivateSlip(slip.tracking_token, 'initial');
+                          }}
+                          className={`min-h-[38px] rounded-xl border px-3 py-1.5 font-mono text-[12.5px] font-bold tabular-nums transition-all active:scale-[0.97] cursor-pointer ${
+                            isActive
+                              ? 'border-[#1769E0] bg-[#1769E0] text-white shadow-sm'
+                              : 'border-sky-200/90 bg-sky-50/80 text-[#1251B5] hover:border-[#1769E0] hover:bg-[#1769E0] hover:text-white dark:border-[#2B3B52] dark:bg-[#0D2144] dark:text-[#7DD3FC] dark:hover:border-[#38BDF8] dark:hover:bg-[#1769E0] dark:hover:text-white'
+                          }`}
+                        >
+                          {slip.token_number}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -785,42 +866,78 @@ export function TrackTokenView({
           {errorMessage && (
             <div
               role="alert"
-              className={`mt-4 flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+              className={`mt-5 rounded-2xl border p-4 sm:p-5 ${
                 errorKind === 'empty'
-                  ? 'border-amber-200 bg-amber-50/75 text-amber-900'
-                  : 'border-rose-200 bg-rose-50/80 text-rose-900'
+                  ? 'border-amber-200/90 bg-gradient-to-br from-amber-50 to-amber-50/50 text-amber-950 dark:border-amber-700/40 dark:from-amber-950/35 dark:to-amber-950/20 dark:text-amber-100'
+                  : 'border-rose-200/90 bg-gradient-to-br from-rose-50 to-white text-rose-950 dark:border-rose-800/50 dark:from-rose-950/40 dark:to-[#111C2E] dark:text-rose-100'
               }`}
             >
-              <div className="flex items-start gap-3">
-                {errorKind === 'network' ? (
-                  <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-                ) : (
-                  <AlertTriangle
-                    className={`mt-0.5 h-5 w-5 shrink-0 ${
-                      errorKind === 'empty' ? 'text-amber-600' : 'text-rose-600'
-                    }`}
-                  />
-                )}
-                <div>
-                  <p className="text-[13.5px] font-bold">
+              <div className="flex items-start gap-3.5">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    errorKind === 'empty'
+                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'
+                      : 'bg-rose-100 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300'
+                  }`}
+                >
+                  {errorKind === 'network' ? (
+                    <WifiOff className="h-4.5 w-4.5" />
+                  ) : (
+                    <AlertTriangle className="h-4.5 w-4.5" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-bold leading-snug">
                     {errorKind === 'empty'
                       ? 'Token Number Required'
                       : errorKind === 'network'
-                        ? 'Unable to connect to the queue service.'
-                        : "We couldn't find this token."}
+                        ? 'Unable to reach queue service'
+                        : 'Token not found'}
                   </p>
-                  <p className="mt-0.5 text-[12.5px] opacity-90">{errorMessage}</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-700 dark:text-[#C4D0E2]">
+                    {errorMessage}
+                  </p>
                 </div>
               </div>
+
+              {errorKind === 'not-found' && (
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:pl-[50px]">
+                  {demoSlips[0] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sample =
+                          demoSlips.find((s) => s.token_number === 'A-015') ?? demoSlips[0];
+                        setPublicQuery(sample.token_number);
+                        void loadPrivateSlip(sample.tracking_token, 'initial');
+                      }}
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#0F2B5B] px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-[#173d80] cursor-pointer"
+                    >
+                      <Ticket className="h-3.5 w-3.5" />
+                      Try {(demoSlips.find((s) => s.token_number === 'A-015') ?? demoSlips[0]).token_number}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onGoRegister}
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-[#0F2B5B] transition-colors hover:bg-slate-50 dark:border-[#2B3B52] dark:bg-[#16243A] dark:text-[#E2E8F0] dark:hover:bg-[#1C2D45] cursor-pointer"
+                  >
+                    Get a New Token
+                  </button>
+                </div>
+              )}
+
               {errorKind === 'network' && lastLookup && (
-                <button
-                  type="button"
-                  onClick={handleRetry}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-[12px] font-bold text-white hover:bg-rose-700"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Retry
-                </button>
+                <div className="mt-4 sm:pl-[50px]">
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    className="inline-flex min-h-[42px] w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-[12.5px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -900,10 +1017,17 @@ export function TrackTokenView({
                         <span className={`h-2 w-2 rounded-full ${statusMeta.dotClass}`} />
                         {statusMeta.shortLabel}
                       </span>
-                      {activeToken.priority === 'Emergency' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                      {(activeToken.priority === 'Emergency' ||
+                        (activeToken.priority_category && activeToken.priority_category !== 'standard')) && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                            activeToken.priority_category === 'emergency' || activeToken.priority === 'Emergency'
+                              ? 'border-rose-200 bg-rose-50 text-rose-700'
+                              : 'border-amber-200 bg-amber-50 text-amber-800'
+                          }`}
+                        >
                           <Siren className="h-3 w-3" />
-                          Priority Triage
+                          {activeToken.priority_label || 'Priority Queue'}
                         </span>
                       )}
                       {activeToken.queue_status !== 'Waiting' &&
@@ -1201,6 +1325,11 @@ export function TrackTokenView({
               calledAt={activeToken.called_at}
               completedAt={activeToken.completed_at}
             />
+            {activeToken.eta_breakdown && (
+              <div className="mt-5">
+                <SmartEtaCard eta={activeToken.eta_breakdown} />
+              </div>
+            )}
           </section>
 
           {/* 7. CURRENT DEPARTMENT QUEUE + PRIVACY / PRIVATE CHAT */}
@@ -1284,7 +1413,7 @@ export function TrackTokenView({
                     </span>
                   </div>
 
-                  <div className="mt-3 max-h-56 flex-1 space-y-2.5 overflow-y-auto pr-1">
+                  <div className="mt-3 max-h-56 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
                     {privateResult.messages.map((m) => {
                       const isPatient = m.sender_role === 'Patient';
                       return (
@@ -1383,6 +1512,15 @@ export function TrackTokenView({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* 7b. Live Browser & Push Notification Preferences */}
+          <div className="print:hidden">
+            <NotificationPreferencesPanel
+              trackingToken={privateResult ? trackingToken : null}
+              tokenNumber={activeToken.token_number}
+              compact
+            />
           </div>
 
           {/* 8. COLLAPSIBLE TOKEN DETAILS (+ Private History when unlocked) */}

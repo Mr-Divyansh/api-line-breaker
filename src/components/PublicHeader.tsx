@@ -4,6 +4,7 @@ import { BrandLogo } from './BrandLogo';
 import { MobileNavDrawer } from './MobileNavDrawer';
 import { ThemeToggle } from './ThemeToggle';
 import { getDashboardViewForRole } from '../lib/authValidation';
+import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 import type { AppView } from '../lib/format';
 import type { ThemeMode } from '../lib/theme';
 import type { AuthUser } from '../types';
@@ -68,13 +69,15 @@ export function PublicHeader({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    let lastScrollY = window.scrollY || 0;
+    const dirState = createScrollDirectionState(window.scrollY || 0);
     let facingRight = true;
     let currentProgress = 0;
     let targetProgress = 0;
     let currentTiltDeg = 0;
     let rafId: number | null = null;
     let lastTs: number | null = null;
+    let lastTransform = '';
+    let lastFlip = '';
     let cachedMaxX = Math.max(0, trackEl.clientWidth - posEl.offsetWidth);
     let cachedMaxScroll = Math.max(
       1,
@@ -96,9 +99,17 @@ export function PublicHeader({
 
     const render = (progress: number, tiltDeg: number) => {
       const x = cachedMaxX * progress;
-      const bounceY = prefersReduced ? 0 : Math.abs(tiltDeg) * -0.18;
-      posEl.style.transform = `perspective(420px) translate3d(${x.toFixed(2)}px, ${bounceY.toFixed(2)}px, 0) rotateZ(${tiltDeg.toFixed(2)}deg)`;
-      flipEl.style.transform = `scaleX(${facingRight ? 1 : -1})`;
+      const bounceY = prefersReduced ? 0 : Math.abs(tiltDeg) * -0.15;
+      const nextTransform = `translate3d(${x.toFixed(1)}px, ${bounceY.toFixed(1)}px, 0) rotateZ(${tiltDeg.toFixed(2)}deg)`;
+      if (nextTransform !== lastTransform) {
+        lastTransform = nextTransform;
+        posEl.style.transform = nextTransform;
+      }
+      const nextFlip = `scaleX(${facingRight ? 1 : -1})`;
+      if (nextFlip !== lastFlip) {
+        lastFlip = nextFlip;
+        flipEl.style.transform = nextFlip;
+      }
     };
 
     const step = (ts: number) => {
@@ -121,16 +132,16 @@ export function PublicHeader({
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Crisp single-stage exponential tracking with velocity-coupled subtle 3D suspension lean
-      const alpha = 1 - Math.exp(-26 * dtSec);
+      // Crisp single-stage exponential tracking with subtle velocity-coupled lean
+      const alpha = 1 - Math.exp(-28 * dtSec);
       const diff = targetProgress - currentProgress;
       currentProgress += diff * alpha;
 
-      const rawVelTilt = Math.max(-2.6, Math.min(2.6, diff * 185 * (facingRight ? -1 : 1)));
-      const tiltAlpha = 1 - Math.exp(-14 * dtSec);
+      const rawVelTilt = Math.max(-2.2, Math.min(2.2, diff * 160 * (facingRight ? -1 : 1)));
+      const tiltAlpha = 1 - Math.exp(-15 * dtSec);
       currentTiltDeg += (rawVelTilt - currentTiltDeg) * tiltAlpha;
 
-      if (Math.abs(diff) < 0.00018 && Math.abs(currentTiltDeg) < 0.04) {
+      if (Math.abs(diff) < 0.0002 && Math.abs(currentTiltDeg) < 0.05) {
         currentProgress = targetProgress;
         currentTiltDeg = 0;
         render(currentProgress, 0);
@@ -153,20 +164,9 @@ export function PublicHeader({
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      const delta = y - lastScrollY;
-      lastScrollY = y;
-
       syncScrolled(y);
-
-      if (delta > 1.5) {
-        facingRight = true;
-      } else if (delta < -1.5) {
-        facingRight = false;
-      }
-      if (y <= 3) {
-        facingRight = true;
-      }
-
+      // Hysteresis prevents precision-touchpad micro-bounces from flipping the sprite
+      facingRight = updateScrollDirection(dirState, y, 16);
       targetProgress = computeTarget();
       kick();
     };
@@ -199,18 +199,22 @@ export function PublicHeader({
     syncScrolled(window.scrollY || 0);
     render(currentProgress, 0);
 
+    // Observe only the narrow track element (not documentElement) to avoid full-page reflows
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(onResize);
       ro.observe(trackEl);
-      ro.observe(document.documentElement);
     }
+
+    // Re-sync max scroll height once images/lazy sections settle without polling
+    const settleTimer = window.setTimeout(syncGeometry, 600);
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -250,7 +254,7 @@ export function PublicHeader({
       className={
         floating
           ? 'fixed top-[31px] sm:top-[33px] left-0 right-0 z-[80] px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-[80] bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-300'
+          : 'sticky top-0 z-[80] bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-sm px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-200'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
@@ -303,10 +307,10 @@ export function PublicHeader({
 
         <div
           ref={barRef}
-          className={`relative z-20 bg-white/96 dark:bg-[#111C2E]/96 backdrop-blur-xl rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 ${
+          className={`relative z-20 bg-white/97 dark:bg-[#111C2E]/97 backdrop-blur-md rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-[border-color,box-shadow] duration-200 ${
             scrolled
-              ? 'border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_14px_36px_rgba(7,16,32,0.16)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.48)]'
-              : 'border border-slate-200/75 dark:border-[#2B3B52]/90 shadow-[0_12px_32px_rgba(7,16,32,0.12)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.38)]'
+              ? 'border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_12px_30px_rgba(7,16,32,0.14)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.44)]'
+              : 'border border-slate-200/75 dark:border-[#2B3B52]/90 shadow-[0_10px_26px_rgba(7,16,32,0.1)] dark:shadow-[0_10px_26px_rgba(0,0,0,0.34)]'
           }`}
         >
           {/* Left: Brand Wordmark */}

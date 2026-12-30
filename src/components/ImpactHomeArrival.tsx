@@ -4,6 +4,7 @@ import modernHospitalCampus from '../assets/images/modern_hospital_campus_clean_
 import arrivalModernHome from '../assets/images/arrival_modern_home_cutout.png';
 import uploadedOmniSide from '../assets/images/uploaded_omni_side.png';
 import { computeArrivalProgress } from '../lib/scrollPhysics';
+import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 
 /**
  * Combined closing showcase directly above the Final CTA banner:
@@ -122,52 +123,6 @@ export function ImpactHomeArrival() {
 
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 1280, h: 292 });
 
-  // Subtle GPU-composited vertical parallax on the modern hospital campus photograph
-  useEffect(() => {
-    const sectionEl = sectionRef.current;
-    const photoEl = photoRef.current;
-    if (!sectionEl || !photoEl) return;
-
-    const motionQuery =
-      typeof window !== 'undefined' && window.matchMedia
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let prefersReduced = motionQuery?.matches ?? false;
-
-    let rafId: number | null = null;
-    const update = () => {
-      rafId = null;
-      if (prefersReduced) {
-        photoEl.style.transform = 'scale(1.04) translate3d(0, 0, 0)';
-        return;
-      }
-      const rect = sectionEl.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      const centerRatio =
-        (rect.top + rect.height * 0.35 - vh * 0.5) / (vh * 0.75 + rect.height * 0.45);
-      const clamped = Math.max(-1, Math.min(1, centerRatio));
-      photoEl.style.transform = `scale(1.06) translate3d(0, ${(clamped * -16).toFixed(2)}px, 0)`;
-    };
-    const schedule = () => {
-      if (rafId === null) rafId = window.requestAnimationFrame(update);
-    };
-    const onMotionChange = (ev: MediaQueryListEvent) => {
-      prefersReduced = ev.matches;
-      schedule();
-    };
-
-    update();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    motionQuery?.addEventListener?.('change', onMotionChange);
-    return () => {
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      motionQuery?.removeEventListener?.('change', onMotionChange);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
   // Measure road container responsively for crisp geometry across desktop, tablet & mobile
   useLayoutEffect(() => {
     const el = roadStageRef.current;
@@ -189,9 +144,12 @@ export function ImpactHomeArrival() {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Smooth scroll-driven LEFT-to-RIGHT ambulance travel along the original road
-  // Reuses `computeArrivalProgress` from `src/lib/scrollPhysics.ts` with zero React re-renders.
+  // Unified scroll-driven loop for BOTH campus photo parallax & horizontal road ambulance.
+  // Caches document offsets on resize (zero per-scroll getBoundingClientRect / scrollHeight thrash)
+  // and applies accumulated direction hysteresis so precision trackpad bounces never flip the sprite.
   useEffect(() => {
+    const sectionEl = sectionRef.current;
+    const photoEl = photoRef.current;
     const stageEl = roadStageRef.current;
     const ambEl = ambGroupRef.current;
     if (!stageEl || !ambEl) return;
@@ -203,44 +161,91 @@ export function ImpactHomeArrival() {
         : null;
     let prefersReduced = motionQuery?.matches ?? false;
 
-    const computeTargetProgress = (): number => {
-      if (prefersReduced) return 1;
-      const rect = stageEl.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
-      const stageDocTop = rect.top + (window.scrollY || 0);
-      const topAtMaxScroll = stageDocTop - maxScroll;
-      return computeArrivalProgress(rect.top, vh, topAtMaxScroll, 0.08);
+    let cachedVh = window.innerHeight || 800;
+    let cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - cachedVh);
+    let cachedStageDocTop = stageEl.getBoundingClientRect().top + (window.scrollY || 0);
+    let cachedSectionDocTop = sectionEl
+      ? sectionEl.getBoundingClientRect().top + (window.scrollY || 0)
+      : cachedStageDocTop;
+    let cachedSectionHeight = sectionEl ? sectionEl.offsetHeight : 400;
+
+    const syncCoords = () => {
+      const y = window.scrollY || 0;
+      cachedVh = window.innerHeight || 800;
+      cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - cachedVh);
+      cachedStageDocTop = stageEl.getBoundingClientRect().top + y;
+      if (sectionEl) {
+        cachedSectionDocTop = sectionEl.getBoundingClientRect().top + y;
+        cachedSectionHeight = sectionEl.offsetHeight;
+      }
     };
 
+    let lastPhotoTransform = '';
+    const applyPhotoParallax = (y: number) => {
+      if (!photoEl || !sectionEl) return;
+      let nextTransform: string;
+      if (prefersReduced) {
+        nextTransform = 'scale(1.04) translate3d(0, 0, 0)';
+      } else {
+        const rectTop = cachedSectionDocTop - y;
+        const centerRatio =
+          (rectTop + cachedSectionHeight * 0.35 - cachedVh * 0.5) /
+          (cachedVh * 0.75 + cachedSectionHeight * 0.45);
+        const clamped = Math.max(-1, Math.min(1, centerRatio));
+        nextTransform = `scale(1.06) translate3d(0, ${(clamped * -16).toFixed(1)}px, 0)`;
+      }
+      if (nextTransform !== lastPhotoTransform) {
+        lastPhotoTransform = nextTransform;
+        photoEl.style.transform = nextTransform;
+      }
+    };
+
+    const computeTargetProgress = (y = window.scrollY || 0): number => {
+      if (prefersReduced) return 1;
+      const rectTop = cachedStageDocTop - y;
+      const topAtMaxScroll = cachedStageDocTop - cachedMaxScroll;
+      return computeArrivalProgress(rectTop, cachedVh, topAtMaxScroll, 0.08);
+    };
+
+    const dirState = createScrollDirectionState(window.scrollY || 0);
     let currentProgress = computeTargetProgress();
     let targetProgress = currentProgress;
-    let currentFacing = 1; // 1 = facing right toward home, -1 = reversing smoothly left
+    let currentFacing = 1;
     let targetFacing = 1;
-    let lastScrollY = window.scrollY || 0;
     let rafId: number | null = null;
     let lastTs: number | null = null;
+    let lastAmbTransform = '';
+    let lastBodyTransform = '';
+    let lastParked: boolean | null = null;
 
     const applyPose = (progress: number, facing: number) => {
       const x = layout.ambStartX + (layout.ambEndX - layout.ambStartX) * progress;
       const baseY = layout.roadCenterY + layout.roadHeight * 0.3;
       const topY = baseY - layout.ambH;
 
-      ambEl.setAttribute('transform', `translate(${x.toFixed(2)} ${topY.toFixed(2)})`);
+      const nextAmb = `translate(${x.toFixed(1)} ${topY.toFixed(1)})`;
+      if (nextAmb !== lastAmbTransform) {
+        lastAmbTransform = nextAmb;
+        ambEl.setAttribute('transform', nextAmb);
+      }
 
       const safeFacing = Math.abs(facing) < 0.08 ? (facing >= 0 ? 0.08 : -0.08) : facing;
-      ambBodyRef.current?.setAttribute('transform', `scale(${safeFacing.toFixed(3)} 1)`);
+      const nextBody = `scale(${safeFacing.toFixed(3)} 1)`;
+      if (nextBody !== lastBodyTransform) {
+        lastBodyTransform = nextBody;
+        ambBodyRef.current?.setAttribute('transform', nextBody);
+        ambShadowRef.current?.setAttribute(
+          'rx',
+          (layout.ambW * 0.44 * Math.max(0.28, Math.abs(safeFacing))).toFixed(1),
+        );
+      }
 
-      // Subtle shadow scales gracefully during smooth turnaround
-      ambShadowRef.current?.setAttribute(
-        'rx',
-        (layout.ambW * 0.44 * Math.max(0.28, Math.abs(safeFacing))).toFixed(2),
-      );
-
-      // Gentle headlight glow while approaching, soft brake glow when parked at entrance
       const isParked = progress >= 0.96;
-      ambHeadlightRef.current?.setAttribute('opacity', isParked ? '0.22' : '0.62');
-      ambBrakeGlowRef.current?.setAttribute('opacity', isParked ? '0.88' : '0');
+      if (isParked !== lastParked) {
+        lastParked = isParked;
+        ambHeadlightRef.current?.setAttribute('opacity', isParked ? '0.22' : '0.62');
+        ambBrakeGlowRef.current?.setAttribute('opacity', isParked ? '0.88' : '0');
+      }
     };
 
     const step = (ts: number) => {
@@ -263,9 +268,8 @@ export function ImpactHomeArrival() {
         lastTs === null ? 1 / 60 : Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
 
-      // Smooth frame-rate-independent damping synchronized with page scroll physics
-      const posAlpha = 1 - Math.exp(-12 * dtSec);
-      const faceAlpha = 1 - Math.exp(-10 * dtSec);
+      const posAlpha = 1 - Math.exp(-14 * dtSec);
+      const faceAlpha = 1 - Math.exp(-11 * dtSec);
 
       const dp = targetProgress - currentProgress;
       currentProgress += dp * posAlpha;
@@ -275,7 +279,7 @@ export function ImpactHomeArrival() {
 
       applyPose(currentProgress, currentFacing);
 
-      if (Math.abs(dp) < 0.0007 && Math.abs(df) < 0.006) {
+      if (Math.abs(dp) < 0.0008 && Math.abs(df) < 0.008) {
         currentProgress = targetProgress;
         currentFacing = targetFacing;
         applyPose(currentProgress, currentFacing);
@@ -297,34 +301,31 @@ export function ImpactHomeArrival() {
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      const delta = y - lastScrollY;
-      lastScrollY = y;
+      applyPhotoParallax(y);
+      const forward = updateScrollDirection(dirState, y, 16);
+      targetFacing = forward ? 1 : -1;
 
-      // Hysteresis prevents micro-jitter flips on precision trackpads
-      if (delta > 1.5) {
-        targetFacing = 1;
-      } else if (delta < -1.5) {
-        targetFacing = -1;
-      }
-
-      const nextTarget = computeTargetProgress();
-      // Face right once settled cleanly at the doorway
+      const nextTarget = computeTargetProgress(y);
       if (nextTarget >= 0.985) {
         targetFacing = 1;
       }
-
       targetProgress = nextTarget;
       kick();
     };
 
     const onResize = () => {
-      targetProgress = computeTargetProgress();
+      syncCoords();
+      const y = window.scrollY || 0;
+      applyPhotoParallax(y);
+      targetProgress = computeTargetProgress(y);
       kick();
     };
 
     const onMotionChange = (ev: MediaQueryListEvent) => {
       prefersReduced = ev.matches;
-      targetProgress = computeTargetProgress();
+      const y = window.scrollY || 0;
+      applyPhotoParallax(y);
+      targetProgress = computeTargetProgress(y);
       if (prefersReduced) {
         currentProgress = 1;
         currentFacing = 1;
@@ -342,12 +343,17 @@ export function ImpactHomeArrival() {
           lastTs = null;
         }
       } else {
-        targetProgress = computeTargetProgress();
+        syncCoords();
+        const y = window.scrollY || 0;
+        applyPhotoParallax(y);
+        targetProgress = computeTargetProgress(y);
         currentProgress = targetProgress;
         applyPose(currentProgress, currentFacing);
       }
     };
 
+    const settleTimer = window.setTimeout(syncCoords, 600);
+    applyPhotoParallax(window.scrollY || 0);
     applyPose(currentProgress, currentFacing);
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -356,6 +362,7 @@ export function ImpactHomeArrival() {
     motionQuery?.addEventListener?.('change', onMotionChange);
 
     return () => {
+      window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);

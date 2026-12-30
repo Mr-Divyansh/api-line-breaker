@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 import uploadedOmniTopdown from '../assets/images/uploaded_omni_topdown.png';
 
 /**
@@ -72,40 +73,46 @@ export function SolutionSideAmbulance() {
       return { x: p.x, y: p.y, forwardAngle: tangentDeg + 90 };
     };
 
+    let cachedDocTop = sectionEl.getBoundingClientRect().top + (window.scrollY || 0);
+    let cachedHeight = Math.max(1, sectionEl.offsetHeight);
+    let cachedVh = window.innerHeight || 800;
+
+    const syncCoords = () => {
+      cachedDocTop = sectionEl.getBoundingClientRect().top + (window.scrollY || 0);
+      cachedHeight = Math.max(1, sectionEl.offsetHeight);
+      cachedVh = window.innerHeight || 800;
+    };
+
     const computeTargetDist = () => {
       if (prefersReduced) {
         return totalLen * 0.42;
       }
 
-      const rect = sectionEl.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-
-      // Progress runs smoothly from 0 (right as #solution enters the bottom of viewport)
-      // through 0.55 (mid-section beside the phone mockup) to 1.0 (driving cleanly UNDER #how-it-works).
-      const startTop = vh * 0.96;
-      const endTop = -Math.max(240, rect.height * 0.56);
-      const raw = (startTop - rect.top) / Math.max(1, startTop - endTop);
+      const rectTop = cachedDocTop - (window.scrollY || 0);
+      const startTop = cachedVh * 0.96;
+      const endTop = -Math.max(240, cachedHeight * 0.56);
+      const raw = (startTop - rectTop) / Math.max(1, startTop - endTop);
       const progress = Math.max(0, Math.min(1, raw));
 
-      // Keep the ambulance visibly entering at the top curve right as #solution enters view
       return (0.11 + progress * 0.89) * totalLen;
     };
 
-    let lastScrollY = window.scrollY || 0;
+    const dirState = createScrollDirectionState(window.scrollY || 0);
     let facingForward = true;
     let targetDist = computeTargetDist();
     let currentDist = targetDist;
     let currentAngle = samplePoseAtDist(currentDist).forwardAngle;
     let rafId: number | null = null;
     let lastTs: number | null = null;
+    let lastTransformAttr = '';
 
     const applyTransform = (dist: number, angleDeg: number) => {
       const { x, y } = samplePoseAtDist(dist);
-      ambEl.setAttribute(
-        'transform',
-        `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
-      );
-      ambEl.setAttribute('opacity', '1');
+      const nextAttr = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`;
+      if (nextAttr !== lastTransformAttr) {
+        lastTransformAttr = nextAttr;
+        ambEl.setAttribute('transform', nextAttr);
+      }
     };
 
     const step = (ts: number) => {
@@ -164,20 +171,13 @@ export function SolutionSideAmbulance() {
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      const delta = y - lastScrollY;
-      lastScrollY = y;
-
-      if (delta > 1.2) {
-        facingForward = true;
-      } else if (delta < -1.2) {
-        facingForward = false;
-      }
-
+      facingForward = updateScrollDirection(dirState, y, 16);
       targetDist = computeTargetDist();
       kick();
     };
 
     const onResize = () => {
+      syncCoords();
       targetDist = computeTargetDist();
       kick();
     };
@@ -190,11 +190,13 @@ export function SolutionSideAmbulance() {
           lastTs = null;
         }
       } else {
+        syncCoords();
         targetDist = computeTargetDist();
         kick();
       }
     };
 
+    const settleTimer = window.setTimeout(syncCoords, 600);
     applyTransform(currentDist, currentAngle);
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -202,6 +204,7 @@ export function SolutionSideAmbulance() {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);

@@ -390,7 +390,7 @@ export function PatientPortalView({
                 </div>
 
                 {/* Conversation Thread */}
-                <div className="max-h-80 min-h-44 overflow-y-auto space-y-3 pr-1">
+                <div className="max-h-80 min-h-44 overflow-y-auto overscroll-contain space-y-3 pr-1">
                   {activeMessages.length > 0 ? (
                     activeMessages.map((m) => {
                       const isPatient = m.sender_role === 'Patient';
@@ -535,7 +535,7 @@ export function PatientPortalView({
               )}
             </div>
             {data && data.notifications.length > 0 ? (
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-56 overflow-y-auto overscroll-contain pr-1">
                 {data.notifications.map((n) => (
                   <div
                     key={n.id}

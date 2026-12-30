@@ -2001,7 +2001,7 @@ export function DoctorDashboard({
               </button>
             </div>
 
-            <div className="max-h-64 min-h-28 overflow-y-auto space-y-2 border-y border-slate-100 dark:border-[#24344C] py-3">
+            <div className="max-h-64 min-h-28 overflow-y-auto overscroll-contain space-y-2 border-y border-slate-100 dark:border-[#24344C] py-3">
               {msgLoading ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#64748B] dark:text-[#9FB0C7]">
                   <Loader2 className="w-4 h-4 animate-spin" />

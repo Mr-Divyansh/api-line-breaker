@@ -471,7 +471,7 @@ export function StaffLoginView({
 
             {/* Right Authentication Card */}
             <div className="order-1 lg:order-2 lg:col-span-7 alb-hero-pop">
-              <div className="relative rounded-2xl bg-white/95 dark:bg-[#0B172E]/94 border border-slate-200/90 dark:border-white/[0.12] shadow-[0_20px_60px_rgba(11,27,54,0.12)] dark:shadow-[0_24px_70px_rgba(0,0,0,0.52)] overflow-hidden backdrop-blur-xl transition-colors duration-200">
+              <div className="relative rounded-2xl bg-white/97 dark:bg-[#0B172E]/96 border border-slate-200/90 dark:border-white/[0.12] shadow-[0_20px_54px_rgba(11,27,54,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.5)] overflow-hidden backdrop-blur-md transition-colors duration-200">
                 {/* Server-Gated Demo Mode 4-Role Quick Entry */}
                 {demoInfo?.demo_mode && !user && (
                   <div className="p-4 sm:p-5 pb-3 border-b border-slate-200/80 dark:border-white/[0.09] bg-gradient-to-br from-[#F0F7FF] via-[#F8FBFF] to-[#EEF4FF] dark:from-[#0E203F] dark:via-[#0B172E] dark:to-[#0A1428]">

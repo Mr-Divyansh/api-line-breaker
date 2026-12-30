@@ -111,12 +111,18 @@ export function MobileNavDrawer({
     return () => window.removeEventListener('resize', syncTopOffset);
   }, [mounted, open, floating]);
 
-  // Body scroll lock & Escape key handling while open
+  // Body scroll lock (with scrollbar-width compensation to prevent horizontal jump) & Escape key handling
   useEffect(() => {
     if (!mounted || !open) return;
 
     const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
     document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -128,6 +134,7 @@ export function MobileNavDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [mounted, open]);

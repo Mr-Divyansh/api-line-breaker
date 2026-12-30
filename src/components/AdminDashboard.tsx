@@ -1763,7 +1763,7 @@ export function AdminDashboard({
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-5">
+          <div className="bg-white dark:bg-[#131F33] border border-slate-200 dark:border-[#2B3B52] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain p-6 shadow-xl space-y-5">
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex items-center gap-2">

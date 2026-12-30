@@ -522,7 +522,7 @@ export const DestinationSidebar: React.FC<DestinationSidebarProps> = ({
             </div>
           </div>
           {route ? (
-            <ol className="max-h-[168px] space-y-2 overflow-y-auto pr-1">
+            <ol className="max-h-[168px] space-y-2 overflow-y-auto overscroll-contain pr-1">
               {route.steps.map((step) => (
                 <li
                   key={step.index}

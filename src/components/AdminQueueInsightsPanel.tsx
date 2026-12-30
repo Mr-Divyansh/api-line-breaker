@@ -93,7 +93,7 @@ export function AdminQueueInsightsPanel() {
               ))}
             </div>
 
-            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-48 overflow-y-auto overscroll-contain pr-1">
               {peaks.departments.map((d) => (
                 <div
                   key={d.department_id}
@@ -130,7 +130,7 @@ export function AdminQueueInsightsPanel() {
           </p>
         )}
 
-        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-56 overflow-y-auto overscroll-contain pr-1">
           {workloads.map((w) => (
             <div
               key={w.doctor_id}

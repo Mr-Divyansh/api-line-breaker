@@ -64,6 +64,16 @@ const PatientPortalView = lazy(() =>
   import('./components/PatientPortalView').then((m) => ({ default: m.PatientPortalView })),
 );
 
+const SMOOTH_PUBLIC_VIEWS: readonly AppView[] = [
+  'home',
+  'register',
+  'track',
+  'find-place',
+  'emergency',
+  'about',
+  'developer',
+];
+
 export default function App() {
   const [view, setView] = useState<AppView>('home');
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme());

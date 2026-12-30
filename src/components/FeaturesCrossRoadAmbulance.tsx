@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createScrollDirectionState, updateScrollDirection } from '../lib/smoothScroll';
 import uploadedOmniTopdown from '../assets/images/uploaded_omni_topdown.png';
 
 /**
@@ -190,28 +191,34 @@ export function FeaturesCrossRoadAmbulance() {
     // 1) Fast brisk run across the top horizontal white-text lane as the header enters view.
     // 2) Seamless 1:1 viewport-Y tracking straight down the left lane beside cards 01 -> 03 -> 05
     //    and exiting cleanly UNDER `#experiences`.
+    let cachedDocTop = sectionEl.getBoundingClientRect().top + (window.scrollY || 0);
+    let cachedVh = window.innerHeight || 800;
+
+    const syncCoords = () => {
+      cachedDocTop = sectionEl.getBoundingClientRect().top + (window.scrollY || 0);
+      cachedVh = window.innerHeight || 800;
+    };
+
     const computeTargetDist = () => {
       if (prefersReduced) {
         return horizEndDist * 0.56;
       }
 
-      const rect = sectionEl.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
+      const rectTop = cachedDocTop - (window.scrollY || 0);
+      const vh = cachedVh;
 
       // Viewport focal line the ambulance stays aligned with once on the left vertical road
       const focalScreenY = vh * 0.52;
       const handoffRectTop = focalScreenY - horizEndY - 38;
       const enterRectTop = vh * 0.96;
 
-      if (rect.top >= handoffRectTop) {
-        // Phase 1: visibly paced right-to-left crossing behind the white subtitle text
-        const t = (enterRectTop - rect.top) / Math.max(1, enterRectTop - handoffRectTop);
+      if (rectTop >= handoffRectTop) {
+        const t = (enterRectTop - rectTop) / Math.max(1, enterRectTop - handoffRectTop);
         const clampedT = Math.max(0, Math.min(1, t));
         return (0.08 + clampedT * 0.92) * horizEndDist;
       }
 
-      // Phase 2: 1:1 vertical tracking + gentle acceleration at bottom seam under #experiences
-      const desiredLocalY = focalScreenY - rect.top;
+      const desiredLocalY = focalScreenY - rectTop;
       const bottomExitProgress = Math.max(
         0,
         Math.min(1, (desiredLocalY - (metrics.h - 260)) / 260),
@@ -220,21 +227,22 @@ export function FeaturesCrossRoadAmbulance() {
       return distForVerticalY(desiredLocalY + exitBoostY);
     };
 
-    let lastScrollY = window.scrollY || 0;
+    const dirState = createScrollDirectionState(window.scrollY || 0);
     let facingForward = true;
     let targetDist = computeTargetDist();
     let currentDist = targetDist;
     let currentAngle = samplePoseAtDist(currentDist).forwardAngle;
     let rafId: number | null = null;
     let lastTs: number | null = null;
+    let lastTransformAttr = '';
 
     const applyTransform = (dist: number, angleDeg: number) => {
       const { x, y } = samplePoseAtDist(dist);
-      ambEl.setAttribute(
-        'transform',
-        `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg.toFixed(2)})`,
-      );
-      ambEl.setAttribute('opacity', '1');
+      const nextAttr = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)})`;
+      if (nextAttr !== lastTransformAttr) {
+        lastTransformAttr = nextAttr;
+        ambEl.setAttribute('transform', nextAttr);
+      }
     };
 
     const step = (ts: number) => {
@@ -293,20 +301,13 @@ export function FeaturesCrossRoadAmbulance() {
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      const delta = y - lastScrollY;
-      lastScrollY = y;
-
-      if (delta > 1.2) {
-        facingForward = true;
-      } else if (delta < -1.2) {
-        facingForward = false;
-      }
-
+      facingForward = updateScrollDirection(dirState, y, 16);
       targetDist = computeTargetDist();
       kick();
     };
 
     const onResize = () => {
+      syncCoords();
       targetDist = computeTargetDist();
       kick();
     };
@@ -319,11 +320,13 @@ export function FeaturesCrossRoadAmbulance() {
           lastTs = null;
         }
       } else {
+        syncCoords();
         targetDist = computeTargetDist();
         kick();
       }
     };
 
+    const settleTimer = window.setTimeout(syncCoords, 600);
     applyTransform(currentDist, currentAngle);
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -331,6 +334,7 @@ export function FeaturesCrossRoadAmbulance() {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      window.clearTimeout(settleTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
