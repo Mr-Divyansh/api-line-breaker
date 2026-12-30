@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { apiRequest, clearSavedPatientSlips } from './lib/api';
-import { enableSmoothWheelScroll, smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
+import { smoothScrollToElement, smoothScrollToY } from './lib/smoothScroll';
 import { getMetaForView, getPathForView, resolveViewFromLocation } from './lib/routing';
 import {
   canAccessWorkspaceView,
@@ -64,16 +64,6 @@ const PatientPortalView = lazy(() =>
   import('./components/PatientPortalView').then((m) => ({ default: m.PatientPortalView })),
 );
 
-const SMOOTH_PUBLIC_VIEWS: AppView[] = [
-  'home',
-  'about',
-  'developer',
-  'emergency',
-  'register',
-  'track',
-  'login',
-];
-
 export default function App() {
   const [view, setView] = useState<AppView>('home');
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme());
@@ -125,11 +115,6 @@ export default function App() {
       window.removeEventListener('popstate', onPopState);
     };
   }, [loadDepartments]);
-
-  useEffect(() => {
-    if (!SMOOTH_PUBLIC_VIEWS.includes(view)) return;
-    return enableSmoothWheelScroll();
-  }, [view]);
 
   useEffect(() => {
     applyThemeToDocument(theme);
