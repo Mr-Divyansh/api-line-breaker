@@ -1,3 +1,5 @@
+import type { EtaBreakdown } from './lib/smartEta';
+
 export type UserRole = 'Patient' | 'Receptionist' | 'Doctor' | 'Admin';
 
 export type AccessRole =
@@ -198,7 +200,10 @@ export interface QueueToken {
   token_number: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
-  priority_category?: PriorityCategory;
+  priority_category?: PriorityCategory | null;
+  priority_label?: string;
+  wait_aging_alert?: boolean;
+  eta_breakdown?: EtaBreakdown;
   priority_note?: string;
   status_reason?: string | null;
   issued_at: string;
@@ -243,12 +248,12 @@ export interface QueueStatusHistoryEntry {
 }
 
 export type PriorityCategory =
-  | 'Standard'
-  | 'Priority'
-  | 'Senior Citizen'
-  | 'Maternity'
-  | 'Pediatric'
-  | 'Emergency';
+  | 'standard'
+  | 'senior'
+  | 'pregnant'
+  | 'accessibility'
+  | 'followup_urgent'
+  | 'emergency';
 
 export type DeliveryStatus =
   | 'pending'
@@ -333,6 +338,11 @@ export interface QueueSettings {
   hospital_contact?: string;
   token_prefix_mode?: 'Department Code' | 'Sequential' | 'department-code' | 'opd-date';
   allow_walk_in_self_service?: boolean;
+  priority_policy?: {
+    enabled_categories: PriorityCategory[];
+    allow_reception_non_clinical_priority: boolean;
+    max_wait_alert_mins: number;
+  };
 }
 
 export interface AuditLogEntry {
