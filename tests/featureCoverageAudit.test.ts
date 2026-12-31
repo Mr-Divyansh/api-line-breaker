@@ -126,9 +126,13 @@ test('Hospital map routing generates both English and Hindi instructions and sup
 
 test('DestinationSidebar guards Web Speech API, clamps step index, sets hi-IN/en-IN, and cancels on cleanup', () => {
   const src = readProjectFile('src/components/map/DestinationSidebar.tsx');
-  assert.match(src, /'speechSynthesis' in window/);
-  assert.match(src, /typeof window\.SpeechSynthesisUtterance === 'function'/);
-  assert.match(src, /voiceLang === 'hi' \? 'hi-IN' : 'en-IN'/);
+  const helperSrc = readProjectFile('src/lib/voiceGuidance.ts');
+  assert.match(helperSrc, /typeof window\.speechSynthesis !== 'undefined'/);
+  assert.match(helperSrc, /typeof window\.SpeechSynthesisUtterance !== 'undefined'/);
+  assert.match(helperSrc, /langTag: 'hi-IN'/);
+  assert.match(helperSrc, /langTag: 'en-IN'/);
+  assert.match(src, /isSpeechSynthesisSupported\(\)/);
+  assert.match(src, /getSpeechProsody\(lang\)/);
   assert.match(src, /voiceLang === 'hi' \? step\.textHi : step\.textEn/);
   assert.match(src, /Math\.min\(Math\.max\(0, activeStepIndex\), route\.steps\.length - 1\)/);
   assert.match(src, /window\.speechSynthesis\.cancel\(\)/);
