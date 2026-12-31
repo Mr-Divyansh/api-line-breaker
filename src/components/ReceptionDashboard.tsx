@@ -717,7 +717,12 @@ export function ReceptionDashboard({
                               type="button"
                               onClick={() => {
                                 setPriorityModalToken(t);
-                                setPriorityModalCat(resolveEffectivePriorityCategory(t));
+                                setPriorityModalCat(
+                                  resolveEffectivePriorityCategory({
+                                    priority: t.priority,
+                                    priority_category: t.priority_category as PriorityCategory | undefined,
+                                  }),
+                                );
                                 setPriorityModalNote(t.priority_note || '');
                               }}
                               className="inline-flex items-center gap-1 rounded-md border border-amber-300/70 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200 cursor-pointer"
