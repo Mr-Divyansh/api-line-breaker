@@ -11,6 +11,14 @@ export type PriorityCategory =
   | 'Pediatric'
   | 'Emergency';
 
+export type PriorityPolicyCategory =
+  | 'standard'
+  | 'senior'
+  | 'pregnant'
+  | 'accessibility'
+  | 'followup_urgent'
+  | 'emergency';
+
 export interface PriorityRulesConfig {
   weights: Record<PriorityCategory, number>;
   /** Minutes after which a Standard/lower-priority waiting token starts gaining fairness priority */
@@ -42,7 +50,7 @@ export interface SmartQueueTokenInput {
   doctor_id?: string | null;
   queue_status: string;
   priority: 'Standard' | 'Emergency';
-  priority_category?: PriorityCategory;
+  priority_category?: PriorityCategory | PriorityPolicyCategory | null;
   issued_at: string;
   called_at?: string | null;
   consultation_started_at?: string | null;
@@ -54,7 +62,19 @@ export function resolvePriorityCategory(
 ): PriorityCategory {
   if (token.priority === 'Emergency') return 'Emergency';
   if (token.priority_category && token.priority_category in DEFAULT_PRIORITY_RULES.weights) {
-    return token.priority_category;
+    return token.priority_category as PriorityCategory;
+  }
+
+  const policyCategoryMap: Record<PriorityPolicyCategory, PriorityCategory> = {
+    standard: 'Standard',
+    senior: 'Senior Citizen',
+    pregnant: 'Maternity',
+    accessibility: 'Priority',
+    followup_urgent: 'Priority',
+    emergency: 'Emergency',
+  };
+  if (token.priority_category && token.priority_category in policyCategoryMap) {
+    return policyCategoryMap[token.priority_category as PriorityPolicyCategory];
   }
   return 'Standard';
 }
