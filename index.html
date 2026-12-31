@@ -33,10 +33,34 @@
             ml: 'malayalam', mni: 'meetei-mayek', sat: 'ol-chiki',
             ur: 'arabic', sd: 'arabic', ks: 'arabic'
           };
+          var activeScript = scripts[lang] || 'latin';
           document.documentElement.lang = lang;
           document.documentElement.dir = rtl ? 'rtl' : 'ltr';
-          document.documentElement.setAttribute('data-script', scripts[lang] || 'latin');
+          document.documentElement.setAttribute('data-script', activeScript);
           document.documentElement.setAttribute('data-lang', lang);
+          if (activeScript !== 'latin') {
+            var fontFamilies = {
+              devanagari: 'Noto+Sans+Devanagari:wght@400;500;600;700',
+              bengali: 'Noto+Sans+Bengali:wght@400;500;600;700',
+              gujarati: 'Noto+Sans+Gujarati:wght@400;500;600;700',
+              gurmukhi: 'Noto+Sans+Gurmukhi:wght@400;500;600;700',
+              kannada: 'Noto+Sans+Kannada:wght@400;500;600;700',
+              malayalam: 'Noto+Sans+Malayalam:wght@400;500;600;700',
+              odia: 'Noto+Sans+Oriya:wght@400;500;600;700',
+              tamil: 'Noto+Sans+Tamil:wght@400;500;600;700',
+              telugu: 'Noto+Sans+Telugu:wght@400;500;600;700',
+              arabic: 'Noto+Sans+Arabic:wght@400;500;600;700',
+              'ol-chiki': 'Noto+Sans+Ol+Chiki:wght@400;500;600;700',
+              'meetei-mayek': 'Noto+Sans+Meetei+Mayek:wght@400;500;600;700'
+            };
+            if (fontFamilies[activeScript]) {
+              var fl = document.createElement('link');
+              fl.rel = 'stylesheet';
+              fl.setAttribute('data-alb-font', activeScript);
+              fl.href = 'https://fonts.googleapis.com/css2?family=' + fontFamilies[activeScript] + '&display=swap';
+              document.head.appendChild(fl);
+            }
+          }
         } catch (e) {}
       })();
     </script>
@@ -114,7 +138,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Sans+Meetei+Mayek:wght@400;500;600;700&family=Noto+Sans+Ol+Chiki:wght@400;500;600;700&family=Noto+Sans+Oriya:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
   </head>

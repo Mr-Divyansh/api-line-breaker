@@ -301,7 +301,7 @@ export function MobileNavDrawer({
         id={id}
         role="dialog"
         aria-modal="true"
-        aria-label="Mobile navigation"
+        aria-label={t('nav.mobileNavAria')}
         className={`fixed right-0 flex flex-col w-[min(312px,84vw)] overflow-hidden bg-white/98 dark:bg-[#111C2E]/98 backdrop-blur-xl border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_24px_56px_rgba(4,11,26,0.28)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.62)] ${
           floating ? 'mr-3 sm:mr-6 rounded-2xl' : 'border-r-0 border-b-0 rounded-bl-2xl'
         }`}

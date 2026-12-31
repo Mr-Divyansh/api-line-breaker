@@ -16,6 +16,7 @@ import {
   readStoredLanguage,
   translate,
 } from './engine';
+import { ensureScriptFont } from './fontLoader';
 import { DEFAULT_LANGUAGE_CODE } from './languages';
 import type { TranslationKey } from './en';
 import type { LanguageWithCoverage } from './types';
@@ -47,6 +48,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<string>(() => readStoredLanguage());
 
   useEffect(() => {
+    const meta = getLanguageMeta(language);
+    ensureScriptFont(meta.script);
     applyDocumentLanguageAttributes(language);
     persistLanguage(language);
   }, [language]);
