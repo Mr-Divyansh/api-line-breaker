@@ -1516,11 +1516,7 @@ export function TrackTokenView({
 
           {/* 7b. Live Browser & Push Notification Preferences */}
           <div className="print:hidden">
-            <NotificationPreferencesPanel
-              trackingToken={privateResult ? trackingToken : null}
-              tokenNumber={activeToken.token_number}
-              compact
-            />
+            <NotificationPreferencesPanel />
           </div>
 
           {/* 8. COLLAPSIBLE TOKEN DETAILS (+ Private History when unlocked) */}
