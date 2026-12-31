@@ -253,10 +253,6 @@ export const DEMO_MODE_ENABLED =
   process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_ACCOUNTS !== 'false';
 export const DEMO_STAFF_PASSWORD = process.env.DEMO_STAFF_PASSWORD?.trim() || 'AlbDemo!2026#Opd';
 
-export function isPublicDemoPortalsEnabled(): boolean {
-  return process.env.ENABLE_PUBLIC_DEMO_PORTALS?.trim().toLowerCase() === 'true';
-}
-
 export const HOSPITAL = {
   id: 'hosp-city-opd',
   name: 'City General Hospital — OPD Block',
