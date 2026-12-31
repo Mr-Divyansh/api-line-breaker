@@ -84,19 +84,19 @@ export function WorkspaceShell({
       <a href="#main-content" className="alb-skip-link">
         {t('nav.skipToContent')}
       </a>
-      {/* Left Sidebar (Desktop) */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-[#123B66] dark:bg-[#0E192A] dark:border-r dark:border-[#2B3B52] text-white flex-col justify-between">
-        <div>
-          <div className="h-16 px-6 flex items-center border-b border-white/10">
-            <button
-              type="button"
-              onClick={() => onNavigate('home')}
-              aria-label="API Line Breaker Home"
-              className="cursor-pointer rounded-md"
-            >
-              <BrandLogo size="sm" inverted />
-            </button>
-          </div>
+      {/* Left Sidebar (Desktop) — pinned to the viewport so nav links & logout stay visible while scrolling */}
+      <aside className="hidden lg:flex sticky top-0 h-dvh self-start w-64 shrink-0 bg-[#123B66] dark:bg-[#0E192A] dark:border-r dark:border-[#2B3B52] text-white flex-col overflow-hidden">
+        <div className="shrink-0 h-16 px-6 flex items-center border-b border-white/10">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            aria-label="API Line Breaker Home"
+            className="cursor-pointer rounded-md"
+          >
+            <BrandLogo size="sm" inverted />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <nav aria-label="Workspace navigation" className="p-4 space-y-1">
             {navItems
               .filter((item) => item.visible)
@@ -123,7 +123,7 @@ export function WorkspaceShell({
           </nav>
         </div>
 
-        <div className="p-4 border-t border-white/10 space-y-2.5">
+        <div className="shrink-0 p-4 border-t border-white/10 space-y-2.5 bg-[#123B66] dark:bg-[#0E192A]">
           <div className="px-2">
             <p className="text-sm font-semibold text-white truncate">{user.name}</p>
             <p className="text-xs text-white/65 truncate">
@@ -148,7 +148,7 @@ export function WorkspaceShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-16 bg-white dark:bg-[#111C2E] border-b border-slate-200 dark:border-[#2B3B52] px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4">
+        <header className="sticky top-0 z-30 min-h-16 bg-white dark:bg-[#111C2E] border-b border-slate-200 dark:border-[#2B3B52] px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <span className="lg:hidden font-display text-sm font-extrabold text-[#123B66] dark:text-[#F3F6FC] whitespace-nowrap">
               <span className="sm:hidden">ALB Staff</span>
