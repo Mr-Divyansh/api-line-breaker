@@ -200,7 +200,7 @@ export interface QueueToken {
   token_number: string;
   queue_status: TokenStatus;
   priority: 'Standard' | 'Emergency';
-  priority_category?: PriorityCategory | null;
+  priority_category?: PriorityCategory | PriorityPolicyCategory | null;
   priority_label?: string;
   wait_aging_alert?: boolean;
   eta_breakdown?: EtaBreakdown;
@@ -248,6 +248,14 @@ export interface QueueStatusHistoryEntry {
 }
 
 export type PriorityCategory =
+  | 'Standard'
+  | 'Priority'
+  | 'Senior Citizen'
+  | 'Maternity'
+  | 'Pediatric'
+  | 'Emergency';
+
+export type PriorityPolicyCategory =
   | 'standard'
   | 'senior'
   | 'pregnant'
@@ -339,7 +347,7 @@ export interface QueueSettings {
   token_prefix_mode?: 'Department Code' | 'Sequential' | 'department-code' | 'opd-date';
   allow_walk_in_self_service?: boolean;
   priority_policy?: {
-    enabled_categories: PriorityCategory[];
+    enabled_categories: PriorityPolicyCategory[];
     allow_reception_non_clinical_priority: boolean;
     max_wait_alert_mins: number;
   };
