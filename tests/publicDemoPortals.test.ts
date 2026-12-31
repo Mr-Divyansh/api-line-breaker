@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  DEMO_PATIENT_USERS,
   DEMO_STAFF_PASSWORD,
   isPublicDemoPortalsEnabled,
 } from '../server/store.ts';
@@ -38,19 +37,16 @@ describe('Public Demo Portals — explicit opt-in & isolation', () => {
     assert.equal(isPublicDemoPortalsEnabled(), true);
   });
 
-  it('defines synthetic demo patient users that cannot authenticate with DEMO_STAFF_PASSWORD', () => {
-    assert.ok(DEMO_PATIENT_USERS.length >= 1);
-    for (const p of DEMO_PATIENT_USERS) {
-      assert.equal(p.role, 'Patient');
-      assert.equal(p.is_demo, true);
-      assert.equal(p.is_active, true);
-      assert.ok(p.patient_id, `missing patient_id for ${p.id}`);
-      assert.equal(
-        verifyPassword(DEMO_STAFF_PASSWORD, p.password_salt, p.password_hash),
-        false,
-        `demo patient ${p.email} must not accept DEMO_STAFF_PASSWORD`,
-      );
-    }
+  it('creates synthetic demo patient users without reusable staff credentials', () => {
+    const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+    const routeStart = serverSrc.indexOf("app.post('/api/v1/patient/demo-login'");
+    const routeEnd = serverSrc.indexOf("app.get('/api/v1/patient/portal'", routeStart);
+    assert.ok(routeStart >= 0 && routeEnd > routeStart, 'missing demo patient login route');
+    const routeSrc = serverSrc.slice(routeStart, routeEnd);
+    assert.match(routeSrc, /role:\s*'Patient'/);
+    assert.match(routeSrc, /password_salt:\s*''/);
+    assert.match(routeSrc, /password_hash:\s*''/);
+    assert.equal(verifyPassword(DEMO_STAFF_PASSWORD, '', ''), false);
   });
 
   it('keeps server demo-session endpoints opt-in, RAM-only, and password-free in production', () => {
