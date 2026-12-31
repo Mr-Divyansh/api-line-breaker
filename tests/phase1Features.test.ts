@@ -272,6 +272,9 @@ test('Service Worker avoids caching /api/* routes', () => {
   const swSource = fs.readFileSync(swPath, 'utf8');
   assert.ok(swSource.includes("addEventListener('push'"));
   assert.ok(swSource.includes("addEventListener('notificationclick'"));
-  // Confirm there is no caches.open or fetch caching of /api/
-  assert.equal(/caches\.open\s*\(/.test(swSource), false);
+  // API routes must return before any fetch handler cache strategy is applied.
+  const apiGuard = swSource.indexOf('if (isApiOrSensitivePath(url)) return;');
+  const cacheStrategy = swSource.indexOf('event.respondWith(', apiGuard);
+  assert.ok(apiGuard >= 0, 'missing network-only API route guard');
+  assert.ok(cacheStrategy > apiGuard, 'API guard must run before cache strategies');
 });
