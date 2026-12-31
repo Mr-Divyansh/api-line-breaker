@@ -46,7 +46,7 @@ export function Reveal({
           }
         }
       },
-      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' },
+      { threshold: 0.04, rootMargin: '0px 0px 32px 0px' },
     );
 
     observer.observe(el);

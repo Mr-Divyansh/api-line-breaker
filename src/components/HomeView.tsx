@@ -19,7 +19,7 @@ import { useI18n } from '../i18n/I18nContext';
 import type { Department } from '../types';
 import type { AppView } from '../lib/format';
 
-const HERO_BP_IMAGE = '/assets/aistudio/ChatGPT_Image_Dec_25__2026__01_10_37_PM_a94e797c.webp';
+import heroSmartQueueImg from '../assets/images/hero_smart_hospital_queue_1798738906784.jpg';
 
 interface HomeViewProps {
   departments: Department[];
@@ -145,7 +145,7 @@ export function HomeView({
   ];
 
   return (
-    <div className="bg-[#F4F7FC] overflow-x-clip">
+    <div className="bg-[#F4F7FC] dark:bg-[#0B1220] overflow-x-clip">
       {/* ================================================================
           CLEAN, HUMANIZED HEALTHCARE HERO
           Generous dark navy reading canvas · Subtle left-edge road accent · Clean curved split
@@ -164,30 +164,29 @@ export function HomeView({
           }}
         />
 
-        {/* Desktop Right-Side Photograph — wide framing so patient's arm/hand & doctor's BP monitor read completely */}
+        {/* Desktop Right-Side Photograph — modern smart hospital reception & digital check-in kiosk */}
         {!heroError && (
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[68%] xl:w-[66%] 2xl:w-[64%] pointer-events-none select-none overflow-hidden z-[1] bg-[#DCE8F6]"
+            className="hidden lg:block absolute top-0 right-0 bottom-0 w-[68%] xl:w-[66%] 2xl:w-[64%] pointer-events-none select-none overflow-hidden z-[1] bg-[#0C1930]"
           >
             <img
               ref={heroPhotoRef}
-              src={HERO_BP_IMAGE}
-              alt="Doctor checking a patient's blood pressure with a digital monitor"
+              src={heroSmartQueueImg}
+              alt="Modern hospital outpatient reception with a patient using a digital self-check-in kiosk beneath a live queue display board"
               loading="eager"
               decoding="async"
-              referrerPolicy="no-referrer"
               onLoad={() => setHeroLoaded(true)}
               onError={() => setHeroError(true)}
-              className={`alb-home-hero-photo block w-full h-full object-cover object-[42%_48%] will-change-transform transition-opacity duration-700 ease-out ${
+              className={`alb-home-hero-photo block w-full h-full object-cover object-[66%_46%] will-change-transform transition-opacity duration-500 ease-out ${
                 heroLoaded ? 'opacity-100' : 'opacity-0'
               }`}
               style={{ transform: 'translate3d(0, 0, 0) scale(1.03)' }}
             />
-            {/* Soft sunlit top wash so the floating navbar reads serenely over the photo */}
+            {/* Gentle edge scrim so the floating navbar and copy boundary read cleanly */}
             <div
               aria-hidden="true"
-              className="alb-home-hero-wash absolute inset-0 bg-gradient-to-b from-white/18 via-transparent to-[#071020]/10"
+              className="alb-home-hero-wash absolute inset-0 bg-gradient-to-b from-[#071020]/20 via-transparent to-[#071020]/18"
             />
             {/* Delicate floating medical plus accents + layered corner dot matrix */}
             <svg
@@ -282,18 +281,15 @@ export function HomeView({
               <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.42" />
               <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.12" />
             </linearGradient>
-            <filter id="albHeroArcGlow" x="-20%" y="-10%" width="140%" height="120%">
-              <feDropShadow dx="4" dy="2" stdDeviation="8" floodColor="#FF8A1F" floodOpacity="0.32" />
-            </filter>
           </defs>
 
-          {/* Soft translucent trailing glass sweep kept light so the patient's arm/hand stays crisp */}
+          {/* Soft translucent trailing glass sweep kept light so the reception kiosk scene stays crisp */}
           <path
             d="M 838 0 C 760 152, 748 318, 800 478 C 836 576, 896 638, 968 680 L 0 680 L 0 0 Z"
             fill="url(#albHeroSweep)"
           />
 
-          {/* Main deep navy hero panel shaped compactly so the patient's upturned hand & BP monitor both shine */}
+          {/* Main deep navy hero panel shaped compactly so the patient, kiosk & queue display board all shine */}
           <path
             d="M 0 0 L 795 0 C 724 148, 706 300, 732 452 C 756 558, 808 626, 874 680 L 0 680 Z"
             fill="url(#albHeroNavy)"
@@ -308,18 +304,27 @@ export function HomeView({
             strokeLinecap="round"
           />
 
+          {/* Subtle soft halo behind the orange curved separator (no expensive SVG drop-shadow filter) */}
+          <path
+            d="M 793 0 C 722 148, 704 300, 730 452 C 754 558, 806 626, 872 680 L 896 680 C 826 624, 772 554, 748 448 C 724 298, 742 148, 817 0 Z"
+            fill="#FF8A1F"
+            fillOpacity="0.18"
+          />
+
           {/* Sculpted tapered crescent orange dividing ribbon */}
           <path
             d="M 793 0 C 722 148, 704 300, 730 452 C 754 558, 806 626, 872 680 L 890 680 C 820 624, 766 554, 742 448 C 718 298, 736 148, 811 0 Z"
             fill="url(#albHeroArcRibbon)"
-            filter="url(#albHeroArcGlow)"
           />
         </svg>
 
-        {/* Quiet ambient light wash behind copy for depth */}
+        {/* Quiet ambient radial wash behind copy for depth (zero GPU blur filter) */}
         <div
           aria-hidden="true"
-          className="alb-ambient-drift absolute -left-24 top-1/4 w-[420px] h-[420px] rounded-full bg-[#1677F2]/14 blur-3xl pointer-events-none z-[3]"
+          className="alb-ambient-drift absolute -left-24 top-1/4 w-[460px] h-[460px] rounded-full pointer-events-none z-[3]"
+          style={{
+            background: 'radial-gradient(circle, rgba(22,119,242,0.18) 0%, rgba(22,119,242,0) 70%)',
+          }}
         />
 
         {/* Subtle left-edge miniature hospital + scroll-linked ambulance (desktop ambient accent) */}
@@ -334,14 +339,13 @@ export function HomeView({
           <div dir={dir} className="max-w-[540px] lg:max-w-[310px] xl:max-w-[400px] 2xl:max-w-[505px]">
             {/* Classic Pill Badge + Glowing ECG Heartbeat Pulse Line */}
             <div className="alb-hero-rise flex flex-wrap items-center gap-3 mb-5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 backdrop-blur-sm px-3.5 py-1.5 text-[11px] font-medium tracking-[0.02em] text-[#E2E8F0]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.1] border border-white/15 px-3.5 py-1.5 text-[11px] font-medium tracking-[0.02em] text-[#E2E8F0]">
                 {t('home.badge')}
               </span>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 112 32"
                 className="hidden sm:block lg:hidden xl:block w-[82px] h-[24px] shrink-0 overflow-visible"
-                style={{ filter: 'drop-shadow(0 0 6px rgba(56,189,248,0.65))' }}
               >
                 <path
                   d="M0 16 H26 L34 16 L40 9 L47 24 L54 4 L61 27 L67 13 L73 16 H112"
@@ -410,9 +414,9 @@ export function HomeView({
               </button>
             </div>
 
-            {/* Classic Crisp White Emergency Assistance Card */}
+            {/* Emergency Assistance Card — adapts cleanly in Dark Mode */}
             <div
-              className="alb-hero-rise mt-6 sm:mt-7 max-w-[430px] xl:max-w-[450px] flex items-center justify-between gap-4 rounded-2xl bg-white shadow-[0_14px_34px_rgba(7,16,32,0.24)] border border-white/80 px-4 py-3"
+              className="alb-hero-rise mt-6 sm:mt-7 max-w-[430px] xl:max-w-[450px] flex items-center justify-between gap-4 rounded-2xl bg-white dark:bg-[#111C2E] shadow-[0_14px_34px_rgba(7,16,32,0.28)] border border-white/80 dark:border-[#3A2733] px-4 py-3"
               style={{ animationDelay: '225ms' }}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -420,10 +424,10 @@ export function HomeView({
                   <Siren className="w-4.5 h-4.5" strokeWidth={2.2} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[13.5px] font-bold text-[#DC2626] leading-tight">
+                  <p className="text-[13.5px] font-bold text-[#DC2626] dark:text-[#FF7777] leading-tight">
                     {t('home.emergencyTitle')}
                   </p>
-                  <p className="text-[12px] text-[#334155] mt-0.5 leading-snug">
+                  <p className="text-[12px] text-[#334155] dark:text-[#B7C4D8] mt-0.5 leading-snug">
                     {t('home.emergencyDesc')}
                   </p>
                 </div>
@@ -453,14 +457,13 @@ export function HomeView({
               </svg>
               <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden -mt-2 bg-[#0D1E3D]">
                 <img
-                  src={HERO_BP_IMAGE}
-                  alt="Doctor checking a patient's blood pressure with a digital monitor"
+                  src={heroSmartQueueImg}
+                  alt="Modern hospital outpatient reception with a patient using a digital self-check-in kiosk beneath a live queue display board"
                   loading="eager"
                   decoding="async"
-                  referrerPolicy="no-referrer"
                   onLoad={() => setHeroLoaded(true)}
                   onError={() => setHeroError(true)}
-                  className={`block w-full h-full object-cover object-center transition-opacity duration-700 ${
+                  className={`alb-home-hero-photo block w-full h-full object-cover object-[62%_38%] transition-opacity duration-500 ${
                     heroLoaded ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
@@ -472,10 +475,10 @@ export function HomeView({
         {/* Bottom Classic 4-Column White Feature Strip — centered independently on z-20 so the road & ambulance smoothly pass underneath */}
         <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 pb-8 sm:pb-10 lg:pb-9">
           <div
-            className="alb-hero-rise bg-white/98 backdrop-blur-sm border border-slate-200/80 rounded-[24px] sm:rounded-[28px] shadow-[0_18px_42px_rgba(7,16,32,0.16)] overflow-hidden"
+            className="alb-hero-rise bg-white dark:bg-[#111C2E] border border-slate-200/80 dark:border-[#2B3B52] rounded-[24px] sm:rounded-[28px] shadow-[0_18px_42px_rgba(7,16,32,0.16)] dark:shadow-[0_18px_42px_rgba(0,0,0,0.42)] overflow-hidden"
             style={{ animationDelay: '280ms' }}
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/75">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/75 dark:divide-[#2B3B52]">
               {heroFeatures.map((feat, idx) => {
                 const Icon = feat.icon;
                 return (
@@ -483,9 +486,9 @@ export function HomeView({
                     key={feat.title}
                     type="button"
                     onClick={feat.action}
-                    className={`alb-feature-tile flex items-center gap-3.5 px-5 py-4 min-h-[70px] text-left hover:bg-[#F8FAFC] cursor-pointer group ${
-                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/75' : ''
-                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/75' : ''}`}
+                    className={`alb-feature-tile flex items-center gap-3.5 px-5 py-4 min-h-[70px] text-left hover:bg-[#F8FAFC] dark:hover:bg-[#16243A] cursor-pointer group ${
+                      idx >= 2 ? 'sm:border-t lg:border-t-0 border-slate-200/75 dark:border-[#2B3B52]' : ''
+                    } ${idx % 2 === 1 ? 'sm:border-l lg:border-l-0 border-slate-200/75 dark:border-[#2B3B52]' : ''}`}
                   >
                     <span
                       className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 ${feat.boxClass}`}
@@ -493,10 +496,10 @@ export function HomeView({
                       <Icon className="w-5 h-5" strokeWidth={2} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[13.5px] font-bold text-[#0B1428] leading-snug">
+                      <span className="block text-[13.5px] font-bold text-[#0B1428] dark:text-[#F3F6FC] leading-snug">
                         {feat.title}
                       </span>
-                      <span className="block text-[12px] text-[#64748B] mt-0.5 leading-snug">
+                      <span className="block text-[12px] text-[#64748B] dark:text-[#8B9BB2] mt-0.5 leading-snug">
                         {feat.desc}
                       </span>
                     </span>
@@ -613,7 +616,7 @@ export function HomeView({
       {/* Explicit Emergency 112 Call Confirmation Modal */}
       {confirmCallOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#071020]/65 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#071020]/70 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label={t('modal.callTitle')}
@@ -621,11 +624,11 @@ export function HomeView({
             if (e.target === e.currentTarget) setConfirmCallOpen(false);
           }}
         >
-          <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+          <div className="alb-popup-enter bg-white dark:bg-[#1C2D45] border border-slate-200 dark:border-[#2B3B52] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[#DC2626]">
+              <div className="flex items-center gap-2.5 text-[#DC2626] dark:text-[#FF7777]">
                 <PhoneCall className="w-5 h-5 shrink-0" />
-                <h2 className="font-display text-lg font-semibold text-[#0B1428]">
+                <h2 className="font-display text-lg font-semibold text-[#0B1428] dark:text-[#F3F6FC]">
                   {t('modal.callTitle')}
                 </h2>
               </div>
@@ -633,19 +636,19 @@ export function HomeView({
                 type="button"
                 onClick={() => setConfirmCallOpen(false)}
                 aria-label={t('common.close')}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#8B9BB2] hover:bg-slate-100 dark:hover:bg-[#16243A] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-[#334155] leading-relaxed">
+            <p className="text-sm text-[#334155] dark:text-[#B7C4D8] leading-relaxed">
               {t('modal.callBody')}
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmCallOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-[#64748B] dark:text-[#8B9BB2] hover:text-[#0B1428] dark:hover:text-[#F3F6FC] cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
@@ -665,7 +668,7 @@ export function HomeView({
       {/* QR Code Modal */}
       {qrOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#071020]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#071020]/65 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label={t('modal.qrTitle')}
@@ -673,13 +676,13 @@ export function HomeView({
             if (e.target === e.currentTarget) setQrOpen(false);
           }}
         >
-          <div className="alb-popup-enter bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-xl">
+          <div className="alb-popup-enter bg-white dark:bg-[#1C2D45] border border-slate-200 dark:border-[#2B3B52] rounded-2xl max-w-sm w-full p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#0B1428]">
+                <h3 className="font-display text-lg font-semibold text-[#0B1428] dark:text-[#F3F6FC]">
                   {t('modal.qrTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#8B9BB2] mt-1">
                   {t('modal.qrDesc')}
                 </p>
               </div>
@@ -687,7 +690,7 @@ export function HomeView({
                 type="button"
                 onClick={() => setQrOpen(false)}
                 aria-label={t('common.close')}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-[#64748B] dark:text-[#8B9BB2] hover:bg-slate-100 dark:hover:bg-[#16243A] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -702,7 +705,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-[#64748B] hover:text-[#0B1428] cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-[#64748B] dark:text-[#8B9BB2] hover:text-[#0B1428] dark:hover:text-[#F3F6FC] cursor-pointer"
               >
                 {t('common.close')}
               </button>

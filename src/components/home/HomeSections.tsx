@@ -247,7 +247,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 2 — THE PROBLEM WE ARE SOLVING
           ================================================================ */}
-      <section id="problem" className="relative z-20 bg-white py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="problem" className="relative z-20 bg-white dark:bg-[#0B1220] py-20 lg:py-24 border-b border-slate-200/70 dark:border-[#1E2F47]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="max-w-3xl">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
@@ -277,7 +277,7 @@ export function HomeSections({
                         aria-hidden="true"
                         className="absolute inset-0 bg-gradient-to-t from-[#0B1428]/50 via-transparent to-transparent"
                       />
-                      <span className="absolute bottom-3 left-3 w-9 h-9 rounded-lg bg-white/95 backdrop-blur-sm text-[#0B1428] flex items-center justify-center shadow-xs">
+                      <span className="absolute bottom-3 left-3 w-9 h-9 rounded-lg bg-white/95 dark:bg-[#111C2E]/95 text-[#0B1428] dark:text-[#F3F6FC] flex items-center justify-center shadow-xs border border-transparent dark:border-[#2B3B52]">
                         <Icon className="w-4 h-4" strokeWidth={1.9} />
                       </span>
                     </div>
@@ -305,12 +305,12 @@ export function HomeSections({
           ================================================================ */}
       <section
         id="solution"
-        className="relative overflow-hidden bg-[#F4F7FC] py-20 lg:py-24 border-b border-slate-200/70"
+        className="relative overflow-hidden bg-[#F4F7FC] dark:bg-[#0E192A] py-20 lg:py-24 border-b border-slate-200/70 dark:border-[#1E2F47]"
       >
         {/* Subtle atmospheric hospital photo wash */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-[0.07]"
+          className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-[0.07] dark:opacity-[0.04]"
         >
           <SafePhoto
             src={opdLobbyImg}
@@ -320,7 +320,7 @@ export function HomeSections({
         </div>
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-transparent pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-transparent dark:from-[#0E192A]/70 dark:via-[#0E192A]/20 dark:to-[#0E192A]/55 pointer-events-none"
         />
 
         {/* Purely decorative right-side road + scroll-driven ambulance (zero layout impact) */}
@@ -504,7 +504,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 4 — HOW IT WORKS (4-STEP TIMELINE)
           ================================================================ */}
-      <section id="how-it-works" className="relative z-20 bg-white py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="how-it-works" className="relative z-20 bg-white dark:bg-[#0B1220] py-20 lg:py-24 border-b border-slate-200/70 dark:border-[#1E2F47]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
@@ -572,11 +572,11 @@ export function HomeSections({
       {/* ================================================================
           SECTION 5 — KEY FEATURES (VARIED EDITORIAL / BENTO LAYOUT)
           ================================================================ */}
-      <section id="features" className="relative overflow-hidden bg-[#F4F7FC] pt-16 pb-20 lg:pt-20 lg:pb-24 border-b border-slate-200/70">
+      <section id="features" className="relative overflow-hidden bg-[#F4F7FC] dark:bg-[#0E192A] pt-16 pb-20 lg:pt-20 lg:pb-24 border-b border-slate-200/70 dark:border-[#1E2F47]">
         {/* Instant dark-navy paint behind the desktop header so white text never flashes before SVG measures exact height */}
         <div
           aria-hidden="true"
-          className="hidden lg:block absolute top-0 inset-x-0 h-[270px] bg-[#0B162C] pointer-events-none z-0"
+          className="hidden lg:block absolute top-0 inset-x-0 h-[328px] bg-[#0B162C] pointer-events-none z-0"
         />
 
         {/* Sweeping right->left turning road + ambulance rendered strictly on z-[1] behind white text & cards */}
@@ -585,22 +585,22 @@ export function HomeSections({
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div data-features-header>
             <Reveal className="max-w-4xl">
-              <p className="text-[13px] font-semibold tracking-[0.04em] text-[#1D4ED8] lg:text-[#7CC4FF] lg:drop-shadow-[0_1px_6px_rgba(7,16,32,0.9)]">
+              <p className="text-[13px] font-semibold tracking-[0.04em] text-[#1D4ED8] lg:text-[#7CC4FF]">
                 {t('home.featuresEyebrow')}
               </p>
-              <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] lg:text-white text-balance lg:drop-shadow-[0_2px_10px_rgba(7,16,32,0.85)]">
+              <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0B1428] lg:text-white text-balance">
                 {t('home.featuresTitle')}
               </h2>
               <p
                 data-features-subtitle
-                className="mt-4 text-[15px] sm:text-[17px] text-[#475569] lg:text-white lg:font-medium leading-[1.65] max-w-2xl lg:drop-shadow-[0_2px_10px_rgba(4,8,18,0.98)]"
+                className="mt-4 text-[15px] sm:text-[17px] text-[#475569] lg:text-[#D1DCEF] lg:font-medium leading-[1.65] max-w-2xl"
               >
                 {t('home.featuresDesc')}
               </p>
             </Reveal>
           </div>
 
-          <div data-features-grid className="mt-12 lg:mt-20 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div data-features-grid className="mt-12 lg:mt-32 grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* 01. QR-Based Registration — Wide Photographic Card */}
             <Reveal className="lg:col-span-7">
               <div className="alb-card-lift h-full bg-white border border-slate-200 rounded-2xl overflow-hidden grid sm:grid-cols-12 hover:border-[#1769E0]/45 hover:shadow-[0_14px_34px_rgba(11,52,120,0.08)]">
@@ -647,7 +647,7 @@ export function HomeSections({
                   </p>
                 </div>
 
-                <div className="relative bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-4 flex items-center justify-between gap-4">
+                <div className="relative bg-white/10 border border-white/15 rounded-xl p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-[11px] text-[#7CC4FF]">{t('home.cap2SlipLabel')}</p>
                     <p className="font-mono text-3xl font-extrabold text-white tabular-nums mt-0.5">
@@ -688,11 +688,12 @@ export function HomeSections({
                         <button
                           key={d.id}
                           type="button"
+                          data-seg-tab=""
                           onClick={() => setSelectedPreviewDeptIdx(i)}
                           className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                             i === selectedPreviewDeptIdx
-                              ? 'bg-white text-[#0A2558] shadow-xs'
-                              : 'text-[#64748B] hover:text-[#0A2558]'
+                              ? 'bg-white text-[#0A2558] dark:bg-[#1C2D45] dark:text-[#F3F6FC] dark:ring-1 dark:ring-[#55D6E8]/40 shadow-xs'
+                              : 'text-[#64748B] dark:text-[#8B9BB2] hover:text-[#0A2558] dark:hover:text-[#F3F6FC]'
                           }`}
                         >
                           {d.name.split(' ')[0]}
@@ -817,7 +818,7 @@ export function HomeSections({
                   <button
                     type="button"
                     onClick={() => onNavigate('login')}
-                    className="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur-sm rounded-lg px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#0A2558] hover:bg-white transition-colors cursor-pointer"
+                    className="absolute bottom-3 left-3 right-3 bg-white/95 dark:bg-[#111C2E]/95 border border-transparent dark:border-[#2B3B52] rounded-lg px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#0A2558] dark:text-[#F3F6FC] hover:bg-white dark:hover:bg-[#16243A] transition-colors cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
                       <LayoutDashboard className="w-4 h-4 text-[#1769E0]" />
@@ -841,28 +842,28 @@ export function HomeSections({
                     {t('home.cap6Desc')}
                   </p>
                 </div>
-                <div className="relative h-44 mx-6 mb-6 rounded-xl border border-slate-200 bg-[#EAF3FF]/55 p-4 overflow-hidden">
+                <div className="relative h-44 mx-6 mb-6 rounded-xl border border-slate-200 dark:border-[#2B3B52] bg-[#EAF3FF]/55 dark:bg-[#0E192A] p-4 overflow-hidden">
                   <svg
                     viewBox="0 0 420 140"
                     fill="none"
                     className="w-full h-full"
                     aria-hidden="true"
                   >
-                    <rect x="8" y="10" width="110" height="44" rx="8" fill="#FFFFFF" stroke="#CBD5E1" />
-                    <text x="63" y="36" textAnchor="middle" fill="#123B66" fontSize="11" fontWeight="700">Main Entry</text>
+                    <rect x="8" y="10" width="110" height="44" rx="8" style={{ fill: 'var(--map-corridor-fill)', stroke: 'var(--map-room-stroke)' }} />
+                    <text x="63" y="36" textAnchor="middle" style={{ fill: 'var(--map-room-text)' }} fontSize="11" fontWeight="700">Main Entry</text>
 
-                    <rect x="155" y="10" width="110" height="44" rx="8" fill="#FFFFFF" stroke="#CBD5E1" />
-                    <text x="210" y="36" textAnchor="middle" fill="#123B66" fontSize="11" fontWeight="700">Central Lift</text>
+                    <rect x="155" y="10" width="110" height="44" rx="8" style={{ fill: 'var(--map-corridor-fill)', stroke: 'var(--map-room-stroke)' }} />
+                    <text x="210" y="36" textAnchor="middle" style={{ fill: 'var(--map-room-text)' }} fontSize="11" fontWeight="700">Central Lift</text>
 
-                    <rect x="302" y="10" width="110" height="44" rx="8" fill="#FFFFFF" stroke="#CBD5E1" />
-                    <text x="357" y="36" textAnchor="middle" fill="#123B66" fontSize="11" fontWeight="700">Pharmacy</text>
+                    <rect x="302" y="10" width="110" height="44" rx="8" style={{ fill: 'var(--map-corridor-fill)', stroke: 'var(--map-room-stroke)' }} />
+                    <text x="357" y="36" textAnchor="middle" style={{ fill: 'var(--map-room-text)' }} fontSize="11" fontWeight="700">Pharmacy</text>
 
-                    <rect x="302" y="84" width="110" height="44" rx="8" fill="#0A2558" />
+                    <rect x="302" y="84" width="110" height="44" rx="8" fill="#1677F2" />
                     <text x="357" y="110" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">OPD Wing</text>
 
                     <path
                       d="M63 54 L63 106 L302 106"
-                      stroke="#1769E0"
+                      style={{ stroke: 'var(--map-route-stroke)' }}
                       strokeWidth="4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -870,12 +871,12 @@ export function HomeSections({
                       className="alb-route-flow"
                     />
                     <circle cx="63" cy="54" r="6" fill="#16A36A" stroke="#FFFFFF" strokeWidth="2" />
-                    <circle cx="302" cy="106" r="6" fill="#1769E0" stroke="#FFFFFF" strokeWidth="2" />
+                    <circle cx="302" cy="106" r="6" style={{ fill: 'var(--map-route-stroke)' }} stroke="#FFFFFF" strokeWidth="2" />
                   </svg>
                   <button
                     type="button"
                     onClick={() => onNavigate('find-place')}
-                    className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg px-3.5 py-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769E0] hover:bg-white cursor-pointer"
+                    className="absolute bottom-3 left-3 bg-white/95 dark:bg-[#111C2E]/95 border border-slate-200 dark:border-[#2B3B52] rounded-lg px-3.5 py-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1769E0] dark:text-[#6EA8FF] hover:bg-white dark:hover:bg-[#16243A] cursor-pointer"
                   >
                     <MapPin className="w-3.5 h-3.5" />
                     {t('home.cap6Cta')}
@@ -891,7 +892,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 6 — PATIENT AND STAFF EXPERIENCE (NO ADMIN)
           ================================================================ */}
-      <section id="experiences" className="relative z-20 bg-white py-20 lg:py-24 border-b border-slate-200/70">
+      <section id="experiences" className="relative z-20 bg-white dark:bg-[#0B1220] py-20 lg:py-24 border-b border-slate-200/70 dark:border-[#1E2F47]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center max-w-2xl mx-auto">
             <p className="text-[13px] font-medium tracking-[0.04em] text-[#1D4ED8]">
@@ -1100,7 +1101,7 @@ export function HomeSections({
       {/* ================================================================
           SECTION 7 — A BETTER HOSPITAL EXPERIENCE (OUR IMPACT)
           ================================================================ */}
-      <section id="impact" className="relative bg-[#F4F7FC] pt-20 lg:pt-24 pb-0 overflow-hidden">
+      <section id="impact" className="relative bg-[#F4F7FC] dark:bg-[#0E192A] pt-20 lg:pt-24 pb-0 overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-12 gap-12 items-center">
             <Reveal variant="image" className="lg:col-span-6">

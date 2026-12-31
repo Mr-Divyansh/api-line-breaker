@@ -257,7 +257,7 @@ export function PublicHeader({
       className={
         floating
           ? 'fixed top-[31px] sm:top-[33px] left-0 right-0 z-[80] px-3 sm:px-6 lg:px-8 pointer-events-none'
-          : 'sticky top-0 z-[80] bg-[#F4F7FC]/95 dark:bg-[#0B1220]/95 backdrop-blur-sm px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-200'
+          : 'sticky top-0 z-[80] bg-[#F4F7FC]/[0.97] dark:bg-[#0B1220]/[0.97] px-3 sm:px-6 lg:px-8 py-3 border-b border-slate-200/80 dark:border-[#2B3B52] transition-colors duration-200'
       }
     >
       <div className="relative max-w-7xl mx-auto pointer-events-auto">
@@ -310,7 +310,7 @@ export function PublicHeader({
 
         <div
           ref={barRef}
-          className={`relative z-20 bg-white/97 dark:bg-[#111C2E]/97 backdrop-blur-md rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-[border-color,box-shadow] duration-200 ${
+          className={`relative z-20 bg-white/[0.98] dark:bg-[#111C2E]/[0.98] rounded-[22px] sm:rounded-[26px] px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 transition-[border-color,box-shadow] duration-200 ${
             scrolled
               ? 'border border-slate-200/90 dark:border-[#2B3B52] shadow-[0_12px_30px_rgba(7,16,32,0.14)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.44)]'
               : 'border border-slate-200/75 dark:border-[#2B3B52]/90 shadow-[0_10px_26px_rgba(7,16,32,0.1)] dark:shadow-[0_10px_26px_rgba(0,0,0,0.34)]'

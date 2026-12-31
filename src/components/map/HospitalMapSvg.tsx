@@ -363,12 +363,12 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
         data-map-control
         className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-1.5"
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-sm">
-          <Compass className="h-3 w-3 text-blue-600" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/90 dark:border-[#2B3B52] bg-white/[0.96] dark:bg-[#111C2E]/[0.96] px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-[#F3F6FC] shadow-sm">
+          <Compass className="h-3 w-3 text-blue-600 dark:text-[#55D6E8]" />
           {getBuildingShort(activeBuilding)} · Floor {getFloorCode(activeFloor)}
         </span>
         {route && route.usesBridge && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/95 px-2.5 py-1 text-[10.5px] font-semibold text-blue-700 shadow-sm">
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 dark:border-[#55D6E8]/40 bg-sky-50 dark:bg-[#183B68] px-2.5 py-1 text-[10.5px] font-semibold text-blue-700 dark:text-[#55D6E8] shadow-sm">
             Skyway route active
           </span>
         )}
@@ -680,7 +680,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeDasharray="11 8"
-                className="alb-route-dash"
+                className="alb-route-flow"
               />
             </g>
           ))}
@@ -763,52 +763,63 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           )}
 
           {/* Blue "You" Starting-Point Marker (Manual selection — no fake GPS) */}
-          {startLocOnFloor && (
-            <g
-              transform={`translate(${startLocOnFloor.isExterior ? 147 : startLocOnFloor.rect.doorX}, ${startLocOnFloor.isExterior ? 514 : startLocOnFloor.rect.labelY - 6})`}
-              className="pointer-events-none"
-            >
-              <path
-                d="M0,0 C-9,-11 -14,-18 -14,-25 A14,14 0 1,1 14,-25 C14,-18 9,-11 0,0 Z"
-                fill="#1677F2"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-              />
-              <circle cx="0" cy="-25" r="5" fill="#FFFFFF" />
-              <rect
-                x="18"
-                y="-36"
-                width="48"
-                height="22"
-                rx="11"
-                fill="#1677F2"
-              />
-              <text
-                x="42"
-                y="-21"
-                textAnchor="middle"
-                fill="#FFFFFF"
-                fontSize="11.5"
-                fontWeight="700"
+          {startLocOnFloor && (() => {
+            const startX = startLocOnFloor.isExterior ? 147 : startLocOnFloor.rect.doorX;
+            const startY = startLocOnFloor.isExterior ? 514 : startLocOnFloor.rect.labelY - 6;
+            const labelLeft = startX > MAP_VIEWBOX.width - 110;
+            const badgeX = labelLeft ? -66 : 18;
+            return (
+              <g
+                transform={`translate(${startX}, ${startY})`}
+                className="pointer-events-none"
               >
-                You
-              </text>
-            </g>
-          )}
+                <path
+                  d="M0,0 C-9,-11 -14,-18 -14,-25 A14,14 0 1,1 14,-25 C14,-18 9,-11 0,0 Z"
+                  fill="#1677F2"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                />
+                <circle cx="0" cy="-25" r="5" fill="#FFFFFF" />
+                <rect
+                  x={badgeX}
+                  y="-36"
+                  width="48"
+                  height="22"
+                  rx="11"
+                  fill="#1677F2"
+                />
+                <text
+                  x={badgeX + 24}
+                  y="-21"
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="11.5"
+                  fontWeight="700"
+                >
+                  You
+                </text>
+              </g>
+            );
+          })()}
 
-          {/* Red Destination Teardrop Pin + Floating Callout Card */}
+          {/* Red Destination Teardrop Pin + Floating Callout Card (clamped inside viewBox) */}
           {destLocOnFloor && destLocOnFloor.id !== selectedStartId && (() => {
             const isTopRow = destLocOnFloor.rect.y < 100;
             const pinX = isTopRow
               ? destLocOnFloor.rect.x + destLocOnFloor.rect.w / 2
               : destLocOnFloor.rect.doorX;
             const pinY = isTopRow
-              ? Math.max(44, destLocOnFloor.rect.y + 8)
+              ? Math.max(46, destLocOnFloor.rect.y + 8)
               : destLocOnFloor.rect.labelY - 22;
-            const placeLeft = pinX > 660;
-            const cardW = 148;
-            const cardX = placeLeft ? -cardW - 18 : 18;
-            const cardY = isTopRow ? -39 : -42;
+            const cardW = 152;
+            const cardH = 40;
+            const placeLeft = pinX > 650;
+            const rawAbsCardX = placeLeft ? pinX - cardW - 18 : pinX + 18;
+            const clampedAbsCardX = Math.max(30, Math.min(MAP_VIEWBOX.width - cardW - 30, rawAbsCardX));
+            const rawAbsCardY = pinY + (isTopRow ? -38 : -42);
+            const clampedAbsCardY = Math.max(28, Math.min(MAP_VIEWBOX.height - cardH - 30, rawAbsCardY));
+            const cardX = clampedAbsCardX - pinX;
+            const cardY = clampedAbsCardY - pinY;
 
             return (
               <g
@@ -828,7 +839,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
                   x={cardX}
                   y={cardY}
                   width={cardW}
-                  height="40"
+                  height={cardH}
                   rx="11"
                   style={{ fill: 'var(--map-callout-bg)', stroke: 'var(--map-callout-stroke)' }}
                   strokeWidth="1.2"
@@ -863,18 +874,18 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
       {route && !destLocOnFloor && !transitionExitOnFloor && (
         <div
           data-map-control
-          className="absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-xl border border-rose-200 bg-white/95 px-3 py-2 text-[12px] shadow-md backdrop-blur-sm"
+          className="absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-white/[0.97] dark:bg-[#1C2D45] px-3 py-2 text-[12px] shadow-md"
         >
-          <span className="font-medium text-slate-700">
+          <span className="font-medium text-slate-700 dark:text-[#F3F6FC]">
             Destination is in{' '}
-            <strong className="text-rose-600">
+            <strong className="text-rose-600 dark:text-[#FF7777]">
               {getBuildingShort(route.to.buildingId)} · Floor {getFloorCode(route.to.floor)}
             </strong>
           </span>
           <button
             type="button"
             onClick={() => onJumpFloor(route.to.buildingId, route.to.floor)}
-            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-rose-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-rose-700 cursor-pointer"
           >
             Open
             <ArrowRight className="h-3 w-3" />
@@ -882,28 +893,37 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
         </div>
       )}
 
-      {/* Floating Right-Side Zoom & Focus Controls (matching reference image) */}
+      {/* Floating Right-Side Zoom & Focus Controls (crisp, touch-friendly, zero blur lag) */}
       <div
         data-map-control
-        className="absolute bottom-3 right-3 z-20 flex flex-col gap-1.5 sm:bottom-4 sm:right-3"
+        className="absolute bottom-3 right-3 z-20 flex flex-col items-center gap-1.5 sm:bottom-4 sm:right-3"
       >
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white/95 shadow-[0_6px_18px_rgba(15,43,92,0.1)] backdrop-blur-sm">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-sky-100 dark:border-[#2B3B52] bg-white/[0.97] dark:bg-[#111C2E] shadow-[0_6px_18px_rgba(15,43,92,0.12)]">
           <button
             type="button"
+            disabled={zoom >= 2.2}
             onClick={() => setZoom((z) => clampZoom(z + 0.18))}
             aria-label="Zoom in"
             title="Zoom in"
-            className="flex h-9 w-9 items-center justify-center text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700"
+            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center text-slate-700 dark:text-[#F3F6FC] transition-colors hover:bg-sky-50 dark:hover:bg-[#1C2D45] hover:text-blue-700 dark:hover:text-[#55D6E8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Plus className="h-4 w-4" />
           </button>
-          <div className="mx-2 h-px bg-slate-100" />
+          <div className="mx-2 h-px bg-slate-100 dark:bg-[#2B3B52]" />
+          <span
+            aria-live="polite"
+            className="py-1 text-center font-mono text-[9.5px] font-bold text-slate-500 dark:text-[#8B9BB2] select-none"
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+          <div className="mx-2 h-px bg-slate-100 dark:bg-[#2B3B52]" />
           <button
             type="button"
+            disabled={zoom <= 0.85}
             onClick={() => setZoom((z) => clampZoom(z - 0.18))}
             aria-label="Zoom out"
             title="Zoom out"
-            className="flex h-9 w-9 items-center justify-center text-slate-700 transition-colors hover:bg-sky-50 hover:text-blue-700"
+            className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center text-slate-700 dark:text-[#F3F6FC] transition-colors hover:bg-sky-50 dark:hover:bg-[#1C2D45] hover:text-blue-700 dark:hover:text-[#55D6E8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -914,7 +934,7 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           onClick={handleFitRoute}
           aria-label="Focus on route"
           title="Focus on route"
-          className="flex h-9 w-9 items-center justify-center rounded-2xl border border-sky-100 bg-white/95 text-slate-700 shadow-[0_6px_18px_rgba(15,43,92,0.1)] transition-colors hover:bg-sky-50 hover:text-blue-700"
+          className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-2xl border border-sky-100 dark:border-[#2B3B52] bg-white/[0.97] dark:bg-[#111C2E] text-slate-700 dark:text-[#F3F6FC] shadow-[0_6px_18px_rgba(15,43,92,0.12)] transition-colors hover:bg-sky-50 dark:hover:bg-[#1C2D45] hover:text-blue-700 dark:hover:text-[#55D6E8] cursor-pointer"
         >
           <Maximize2 className="h-4 w-4" />
         </button>
@@ -924,25 +944,11 @@ export const HospitalMapSvg: React.FC<HospitalMapSvgProps> = ({
           onClick={handleResetView}
           aria-label="Reset map zoom and pan"
           title="Reset view"
-          className="flex h-9 w-9 items-center justify-center rounded-2xl border border-sky-100 bg-white/95 text-slate-700 shadow-[0_6px_18px_rgba(15,43,92,0.1)] transition-colors hover:bg-sky-50 hover:text-blue-700"
+          className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-2xl border border-sky-100 dark:border-[#2B3B52] bg-white/[0.97] dark:bg-[#111C2E] text-slate-700 dark:text-[#F3F6FC] shadow-[0_6px_18px_rgba(15,43,92,0.12)] transition-colors hover:bg-sky-50 dark:hover:bg-[#1C2D45] hover:text-blue-700 dark:hover:text-[#55D6E8] cursor-pointer"
         >
           <RotateCcw className="h-4 w-4" />
         </button>
       </div>
-
-      {/* Subtle CSS animation for moving route dashes */}
-      <style>{`
-        @keyframes albDashFlow {
-          from { stroke-dashoffset: 38; }
-          to { stroke-dashoffset: 0; }
-        }
-        .alb-route-dash {
-          animation: albDashFlow 1.8s linear infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .alb-route-dash { animation: none; }
-        }
-      `}</style>
     </div>
   );
 };

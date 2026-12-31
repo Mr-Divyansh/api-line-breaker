@@ -222,15 +222,15 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
 
         <div className="relative z-10 mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/80 bg-white/75 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-blue-700 backdrop-blur-sm">
-              <MapPin className="h-3 w-3 text-blue-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/80 dark:border-[#55D6E8]/35 bg-white/90 dark:bg-[#111C2E]/90 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-blue-700 dark:text-[#55D6E8]">
+              <MapPin className="h-3 w-3 text-blue-600 dark:text-[#55D6E8]" />
               Hospital Navigation
             </span>
-            <h1 className="mt-3 text-[30px] font-extrabold leading-[1.1] tracking-tight text-[#071D44] sm:text-[40px] lg:text-[44px]">
+            <h1 className="mt-3 text-[30px] font-extrabold leading-[1.1] tracking-tight text-[#071D44] dark:text-[#F3F6FC] sm:text-[40px] lg:text-[44px]">
               Find Your Way Around the{' '}
-              <span className="text-[#1677F2]">Hospital.</span>
+              <span className="text-[#1677F2] dark:text-[#6EA8FF]">Hospital.</span>
             </h1>
-            <p className="mt-2.5 text-[14.5px] font-medium text-slate-700 sm:text-[16px]">
+            <p className="mt-2.5 text-[14.5px] font-medium text-slate-700 dark:text-[#B7C4D8] sm:text-[16px]">
               Locate departments, doctors and facilities with ease.
             </p>
           </div>
@@ -240,21 +240,21 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
       {/* ===================== INTERACTIVE HOSPITAL MAP WORKSPACE ===================== */}
       <section
         ref={mapSectionRef}
-        className="relative z-20 mx-auto -mt-9 max-w-[1280px] px-4 sm:px-6 lg:px-8"
+        className="relative z-20 mx-auto -mt-9 scroll-mt-24 max-w-[1280px] px-4 sm:px-6 lg:px-8"
       >
-        <div className="rounded-3xl border border-white bg-white p-3.5 shadow-[0_18px_50px_rgba(15,43,91,0.1)] sm:p-5">
+        <div className="rounded-3xl border border-white dark:border-[#2B3B52] bg-white dark:bg-[#111C2E] p-3.5 shadow-[0_18px_50px_rgba(15,43,91,0.1)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.4)] sm:p-5">
           {/* Top Unified Controls Bar (Floor + Building + Search + Filter) */}
-          <div className="flex flex-col gap-3 border-b border-sky-100/90 pb-3.5">
+          <div className="flex flex-col gap-3 border-b border-sky-100/90 dark:border-[#2B3B52] pb-3.5">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
               {/* Floor & Building Selectors */}
               <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
                 {/* Floor Segmented Switcher */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 pr-1 text-[12px] font-bold text-[#0F2B5B]">
-                    <Layers className="h-3.5 w-3.5 text-blue-600" />
+                  <span className="inline-flex items-center gap-1.5 pr-1 text-[12px] font-bold text-[#0F2B5B] dark:text-[#F3F6FC]">
+                    <Layers className="h-3.5 w-3.5 text-blue-600 dark:text-[#55D6E8]" />
                     Select Floor:
                   </span>
-                  <div className="inline-flex rounded-xl border border-sky-200/80 bg-sky-50/55 p-0.5">
+                  <div className="inline-flex rounded-xl border border-sky-200/80 dark:border-[#2B3B52] bg-sky-50/55 dark:bg-[#0E192A] p-0.5">
                     {([0, 1, 2] as FloorNumber[]).map((f) => {
                       const active = activeFloor === f;
                       return (
@@ -262,21 +262,21 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                           key={f}
                           type="button"
                           onClick={() => setActiveFloor(f)}
-                          className={`relative flex flex-col items-center justify-center rounded-lg px-3 py-1.5 text-center transition-all sm:min-w-[82px] ${
+                          className={`relative flex flex-col items-center justify-center rounded-lg px-3 py-1.5 text-center transition-all sm:min-w-[82px] cursor-pointer ${
                             active
-                              ? 'bg-[#DCEBFF] text-[#0F2B5B] shadow-sm ring-1 ring-blue-300'
-                              : 'text-slate-600 hover:bg-white/75'
+                              ? 'bg-[#DCEBFF] dark:bg-[#183B68] text-[#0F2B5B] dark:text-[#F3F6FC] shadow-sm ring-1 ring-blue-300 dark:ring-[#55D6E8]/60'
+                              : 'text-slate-600 dark:text-[#B7C4D8] hover:bg-white/75 dark:hover:bg-[#16243A]'
                           }`}
                         >
                           {active && (
-                            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
+                            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 dark:bg-[#55D6E8] text-white dark:text-[#0B1220] shadow-sm">
                               <Check className="h-2.5 w-2.5" strokeWidth={3} />
                             </span>
                           )}
                           <span className="text-[12.5px] font-extrabold leading-none">
                             {FLOOR_META[f].code}
                           </span>
-                          <span className="mt-0.5 text-[10px] font-semibold leading-none text-slate-600">
+                          <span className="mt-0.5 text-[10px] font-semibold leading-none text-slate-600 dark:text-[#B7C4D8]">
                             {FLOOR_META[f].shortLabel}
                           </span>
                         </button>
@@ -286,12 +286,12 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                 </div>
 
                 {/* Building Switcher */}
-                <div className="flex items-center gap-1.5 sm:border-l sm:border-sky-100 sm:pl-3">
-                  <span className="inline-flex items-center gap-1 text-[12px] font-bold text-[#0F2B5B]">
-                    <Building2 className="h-3.5 w-3.5 text-blue-600" />
+                <div className="flex items-center gap-1.5 sm:border-l sm:border-sky-100 dark:sm:border-[#2B3B52] sm:pl-3">
+                  <span className="inline-flex items-center gap-1 text-[12px] font-bold text-[#0F2B5B] dark:text-[#F3F6FC]">
+                    <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-[#55D6E8]" />
                     Building:
                   </span>
-                  <div className="inline-flex rounded-xl border border-sky-200/80 bg-sky-50/55 p-0.5">
+                  <div className="inline-flex rounded-xl border border-sky-200/80 dark:border-[#2B3B52] bg-sky-50/55 dark:bg-[#0E192A] p-0.5">
                     {BUILDINGS.map((b) => {
                       const active = activeBuilding === b.id;
                       return (
@@ -299,10 +299,10 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                           key={b.id}
                           type="button"
                           onClick={() => setActiveBuilding(b.id)}
-                          className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                          className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#4C95F7] text-white shadow-sm'
-                              : 'text-slate-600 hover:bg-white/80'
+                              ? 'bg-[#4C95F7] dark:bg-[#1677F2] text-white shadow-sm'
+                              : 'text-slate-600 dark:text-[#B7C4D8] hover:bg-white/80 dark:hover:bg-[#16243A]'
                           }`}
                         >
                           {b.shortLabel}
@@ -328,10 +328,10 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                       setShowAllLabels((v) => !v);
                       setFilterMode('all');
                     }}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
                       showAllLabels && filterMode === 'all'
-                        ? 'border-blue-200 bg-sky-50 text-blue-700'
-                        : 'border-sky-200 bg-white text-slate-700 hover:bg-sky-50'
+                        ? 'border-blue-200 dark:border-[#55D6E8]/40 bg-sky-50 dark:bg-[#183B68] text-blue-700 dark:text-[#55D6E8]'
+                        : 'border-sky-200 dark:border-[#2B3B52] bg-white dark:bg-[#16243A] text-slate-700 dark:text-[#B7C4D8] hover:bg-sky-50 dark:hover:bg-[#1C2D45]'
                     }`}
                   >
                     <List className="h-3.5 w-3.5" />
@@ -340,10 +340,10 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowFiltersRow((v) => !v)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
                       showFiltersRow || filterMode !== 'all'
-                        ? 'border-blue-300 bg-blue-600 text-white'
-                        : 'border-sky-200 bg-white text-slate-700 hover:bg-sky-50'
+                        ? 'border-blue-300 dark:border-[#1677F2] bg-blue-600 text-white'
+                        : 'border-sky-200 dark:border-[#2B3B52] bg-white dark:bg-[#16243A] text-slate-700 dark:text-[#B7C4D8] hover:bg-sky-50 dark:hover:bg-[#1C2D45]'
                     }`}
                   >
                     <Filter className="h-3.5 w-3.5" />
@@ -355,8 +355,8 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
 
             {/* Category Filter Strip */}
             {showFiltersRow && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-sky-50 pt-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              <div className="flex flex-wrap items-center gap-2 border-t border-sky-50 dark:border-[#2B3B52] pt-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-[#8B9BB2]">
                   Highlight:
                 </span>
                 {FILTER_OPTIONS.map((opt) => {
@@ -366,12 +366,12 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setFilterMode(opt.id)}
-                      className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors ${
+                      className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors cursor-pointer ${
                         active
                           ? opt.id === 'emergency'
                             ? 'border-rose-500 bg-rose-600 text-white'
                             : 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-sky-200 bg-white text-slate-600 hover:bg-sky-50'
+                          : 'border-sky-200 dark:border-[#2B3B52] bg-white dark:bg-[#16243A] text-slate-600 dark:text-[#B7C4D8] hover:bg-sky-50 dark:hover:bg-[#1C2D45]'
                       }`}
                     >
                       {opt.label}
@@ -638,33 +638,33 @@ export const FindPlaceView: React.FC<FindPlaceViewProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCallModal(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-[#2B3B52] bg-white dark:bg-[#1C2D45] p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-[#FF7777]">
                 <ShieldAlert className="h-6 w-6" />
               </div>
               <button
                 type="button"
                 onClick={() => setShowCallModal(false)}
                 aria-label="Close confirmation"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 dark:text-[#8B9BB2] hover:bg-slate-100 dark:hover:bg-[#16243A] hover:text-slate-600 dark:hover:text-[#F3F6FC] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <h3 id="call-112-title" className="mt-4 text-[18px] font-bold text-[#0F2B5B]">
+            <h3 id="call-112-title" className="mt-4 text-[18px] font-bold text-[#0F2B5B] dark:text-[#F3F6FC]">
               Call Emergency Services (112)?
             </h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600 dark:text-[#B7C4D8]">
               This will open your device phone dialer for national emergency helpline <strong>112</strong>. Continue only if you need urgent assistance.
             </p>
             <div className="mt-5 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowCallModal(false)}
-                className="rounded-full border border-slate-200 px-4 py-2 text-[12.5px] font-semibold text-slate-600 hover:bg-slate-50"
+                className="rounded-full border border-slate-200 dark:border-[#2B3B52] px-4 py-2 text-[12.5px] font-semibold text-slate-600 dark:text-[#B7C4D8] hover:bg-slate-50 dark:hover:bg-[#16243A] cursor-pointer"
               >
                 Cancel
               </button>

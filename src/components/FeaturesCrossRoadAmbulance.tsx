@@ -73,24 +73,27 @@ export function FeaturesCrossRoadAmbulance() {
       const headerEl = sectionEl.querySelector<HTMLElement>('[data-features-header]');
       const gridEl = sectionEl.querySelector<HTMLElement>('[data-features-grid]');
 
-      let turnY = 212;
-      if (subtitleEl) {
-        const subRect = subtitleEl.getBoundingClientRect();
-        turnY = Math.round(subRect.top - sRect.top + subRect.height * 0.52);
-      }
-
-      let bandBottomY = turnY + 74;
+      let turnY = 278;
+      let bandBottomY = 338;
       if (headerEl && gridEl) {
         const hRect = headerEl.getBoundingClientRect();
         const gRect = gridEl.getBoundingClientRect();
-        bandBottomY = Math.round((hRect.bottom - sRect.top + (gRect.top - sRect.top)) * 0.5);
+        const headerBottom = hRect.bottom - sRect.top;
+        const gridTop = gRect.top - sRect.top;
+        turnY = Math.round(headerBottom + (gridTop - headerBottom) * 0.44);
+        bandBottomY = Math.round(gridTop - 20);
+      } else if (subtitleEl) {
+        const subRect = subtitleEl.getBoundingClientRect();
+        turnY = Math.round(subRect.bottom - sRect.top + 54);
+        bandBottomY = turnY + 56;
       } else if (headerEl) {
         const hRect = headerEl.getBoundingClientRect();
-        bandBottomY = Math.round(hRect.bottom - sRect.top + 38);
+        turnY = Math.round(hRect.bottom - sRect.top + 54);
+        bandBottomY = turnY + 56;
       }
 
-      // Guarantee the horizontal road lane always has clean dark navy clearance above cards
-      bandBottomY = Math.max(turnY + 42, Math.min(h - 240, bandBottomY));
+      // Guarantee the horizontal road lane always has clean dark navy clearance below the subtitle and above cards
+      bandBottomY = Math.max(turnY + 38, Math.min(h - 240, bandBottomY));
 
       setMetrics((prev) =>
         prev.w === w &&

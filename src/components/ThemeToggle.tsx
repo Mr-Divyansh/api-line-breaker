@@ -26,7 +26,7 @@ type DocumentWithVT = Document & {
   startViewTransition?: (cb: () => void) => ViewTransitionLike;
 };
 
-const REVEAL_DURATION_MS = 520;
+const REVEAL_DURATION_MS = 340;
 const REVEAL_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 /**

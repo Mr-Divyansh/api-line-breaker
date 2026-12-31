@@ -20,12 +20,18 @@ export function AnimatedTechBackdrop({
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden select-none ${className}`}
     >
-      {/* Slow drifting royal-blue and cyan ambient light washes */}
+      {/* Slow drifting royal-blue and cyan ambient light washes (radial gradients, zero blur pass) */}
       <div
-        className="alb-ambient-drift absolute -top-24 left-[14%] w-[460px] h-[280px] rounded-full bg-[#1677F2]/[0.16] blur-3xl"
+        className="alb-ambient-drift absolute -top-24 left-[14%] w-[460px] h-[280px] rounded-full"
+        style={{
+          background: 'radial-gradient(ellipse, rgba(22,119,242,0.18) 0%, rgba(22,119,242,0) 70%)',
+        }}
       />
       <div
-        className="alb-ambient-drift-reverse hidden sm:block absolute -bottom-28 right-[12%] w-[400px] h-[240px] rounded-full bg-[#22D3EE]/[0.10] blur-3xl"
+        className="alb-ambient-drift-reverse hidden sm:block absolute -bottom-28 right-[12%] w-[400px] h-[240px] rounded-full"
+        style={{
+          background: 'radial-gradient(ellipse, rgba(34,211,238,0.13) 0%, rgba(34,211,238,0) 70%)',
+        }}
       />
 
       {/* Crisp low-opacity architectural hairline grid */}
