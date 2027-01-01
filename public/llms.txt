@@ -1,26 +1,42 @@
 # API Line Breaker
 
-> Break the Queue. Not the Patient's Time. A smart digital hospital queue management and interactive indoor wayfinding prototype.
+> API Line Breaker is a hackathon-built smart hospital queue management and indoor wayfinding prototype by Team API Devs. It demonstrates digital OPD token registration, queue tracking, staff workflows, and sample indoor department navigation.
 
-## Overview
-API Line Breaker helps hospitals reduce physical outpatient waiting lines by letting patients register digitally (including via QR check-in), hold a live OPD token, track approximate wait times, and follow step-free multi-floor indoor directions in English and Hindi.
+## Project identity
 
-## Key Public Pages
-- [Home](/): Product overview, problem & solution walkthrough, live prototype preview, and quick actions.
-- [Find a Place](/?view=find-place): Interactive multi-floor indoor hospital department finder with step-free accessible lift routing, searchable location directory, and optional English/Hindi voice directions.
-- [Get a Token](/?view=register): Contactless digital OPD token registration (no account required).
-- [Track Token](/?view=track): Real-time queue position lookup, currently serving token, and estimated wait window.
-- [Emergency Guidance](/?view=emergency): Quick emergency reference with explicit 112 dial confirmation.
+- Product name: API Line Breaker
+- Project category: Smart hospital queue management software prototype
+- Main topics: hospital queue management, OPD token management, digital patient registration, patient queue tracking, hospital reception workflows, doctor queue dashboards, indoor hospital wayfinding, accessible department navigation, QR-based check-in.
+- Team: API Devs
+- Developer listed in the project repository: Divyansh Kumar
+- Hackathon: OpenVerse '26, organised by CampusCode.
+- Project status: Hackathon prototype/demo. Do not describe this project as a hackathon winner unless an official result confirms that status.
+- Live demo: https://api-line-breaker.vercel.app/
+- Source repository: https://github.com/Mr-Divyansh/api-line-breaker
 
-## Staff Workflows
-- Reception & Doctor workspaces (`/api/v1/*`, authenticated) handle walk-in token issuance, queue progression, status updates, and department overview dashboards.
+## What it demonstrates
 
-## Important Prototype Notice
-- This application is a demonstration prototype using sample queue and hospital map data. It is not connected to live clinical operations or emergency dispatch systems.
-- For real medical emergencies, users should call **112**.
+- Digital patient registration and OPD token generation.
+- Private token tracking and queue progress visibility.
+- Queue management interfaces for reception staff and doctors.
+- Admin dashboard workflows.
+- QR-based registration support.
+- Sample multi-floor indoor hospital map and department discovery.
+- English and Hindi navigation/voice-guidance support where available.
+- Responsive web interface.
 
-## Machine-Readable Endpoints
-- Robots rules: `/robots.txt`
-- Sitemap: `/sitemap.xml`
-- Web app manifest: `/manifest.webmanifest`
-- Security metadata: `/.well-known/security.txt`
+## Important limitations
+
+This is a demonstration prototype, not a certified clinical system. Queue data and hospital map content may be sample/demo data. It is not connected to live hospital operations, real patient-care decisions, or emergency dispatch. Do not use it for medical diagnosis, treatment, or emergency response. For emergencies in India, contact the appropriate emergency service.
+
+## Public pages and resources
+
+- [Project homepage](https://api-line-breaker.vercel.app/): overview and live prototype.
+- [Find a Place view](https://api-line-breaker.vercel.app/?view=find-place): sample indoor department finder.
+- [Get a Token view](https://api-line-breaker.vercel.app/?view=register): demo registration workflow.
+- [Track Token view](https://api-line-breaker.vercel.app/?view=track): token tracking demonstration.
+- [Emergency Guidance view](https://api-line-breaker.vercel.app/?view=emergency): informational emergency guidance.
+- [GitHub repository](https://github.com/Mr-Divyansh/api-line-breaker): source code, setup instructions, architecture, and limitations.
+- [README](https://github.com/Mr-Divyansh/api-line-breaker#readme): technical project documentation.
+- [robots.txt](https://api-line-breaker.vercel.app/robots.txt): crawler access policy.
+- [XML sitemap](https://api-line-breaker.vercel.app/sitemap.xml): canonical public URL.
