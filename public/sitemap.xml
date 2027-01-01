@@ -3,4 +3,7 @@
   <url>
     <loc>https://api-line-breaker.vercel.app/</loc>
   </url>
+  <url>
+    <loc>https://api-line-breaker.vercel.app/project/</loc>
+  </url>
 </urlset>
