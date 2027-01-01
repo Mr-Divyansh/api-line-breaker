@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Line Breaker: Smart Hospital Queue Management Prototype | Team API Devs</title>
+  <meta name="description" content="Explore API Line Breaker, a student-built smart hospital queue management prototype for digital OPD tokens, patient queue tracking, reception and doctor workflows, QR check-in support, and sample indoor hospital wayfinding.">
+  <meta name="author" content="Team API Devs">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="canonical" href="https://api-line-breaker.vercel.app/project/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="API Line Breaker">
+  <meta property="og:title" content="API Line Breaker — Smart Hospital Queue Management Prototype">
+  <meta property="og:description" content="A student-built prototype demonstrating digital OPD tokens, queue tracking, staff workflows and sample indoor hospital navigation.">
+  <meta property="og:url" content="https://api-line-breaker.vercel.app/project/">
+  <meta property="og:image" content="https://api-line-breaker.vercel.app/assets/aistudio/og-landscape.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="API Line Breaker — Smart Hospital Queue Management Prototype">
+  <meta name="twitter:description" content="Digital OPD token workflows, patient queue tracking and sample indoor wayfinding by Team API Devs.">
+  <meta name="twitter:image" content="https://api-line-breaker.vercel.app/assets/aistudio/og-landscape.jpg">
+  <meta name="theme-color" content="#071020">
+  <style>
+    :root{color-scheme:dark;--bg:#071020;--panel:#101d33;--text:#edf4ff;--muted:#b7c5da;--blue:#7db5ff;--line:#2b3d58}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#071020,#0c1b34);color:var(--text);font:16px/1.7 system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:920px;margin:auto;padding:40px 22px 80px}a{color:var(--blue);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
+    .eyebrow{color:#9cc8ff;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.78rem}
+    h1{font-size:clamp(2.2rem,6vw,4rem);line-height:1.08;letter-spacing:-.04em;margin:.6rem 0 1rem}
+    h2{font-size:1.55rem;line-height:1.25;margin:2.4rem 0 .7rem}h3{font-size:1.08rem;margin:1.2rem 0 .35rem}
+    p,li{color:var(--muted)}.lead{font-size:1.18rem;max-width:760px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0}
+    .button{display:inline-block;padding:10px 16px;border:1px solid #4975a9;border-radius:10px;text-decoration:none;font-weight:700}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:18px 0}
+    .card{background:rgba(16,29,51,.86);border:1px solid var(--line);border-radius:14px;padding:16px}
+    .card h3{margin-top:0}.note{border-left:3px solid #e5a94f;padding:10px 15px;background:#211d18;border-radius:0 10px 10px 0}
+    code{color:#c8ddff}footer{border-top:1px solid var(--line);margin-top:42px;padding-top:20px;font-size:.92rem}
+  </style>
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org",
+    "@graph":[
+      {
+        "@type":"SoftwareApplication",
+        "@id":"https://api-line-breaker.vercel.app/project/#software",
+        "name":"API Line Breaker",
+        "alternateName":"API Line Breaker Smart Hospital Queue Management Prototype",
+        "applicationCategory":"HealthApplication",
+        "applicationSubCategory":"Hospital Queue Management",
+        "operatingSystem":"Web",
+        "url":"https://api-line-breaker.vercel.app/",
+        "description":"A student-built demonstration prototype for digital OPD token registration, patient queue tracking, hospital staff workflows and sample indoor department wayfinding.",
+        "isAccessibleForFree":true,
+        "author":{"@id":"https://api-line-breaker.vercel.app/project/#person"},
+        "creator":{"@id":"https://api-line-breaker.vercel.app/project/#team"},
+        "codeRepository":"https://github.com/Mr-Divyansh/api-line-breaker",
+        "featureList":[
+          "Digital OPD token registration",
+          "Patient queue position tracking",
+          "Reception and doctor queue workflow demonstrations",
+          "QR-based registration support",
+          "Sample multi-floor indoor department finder",
+          "English and Hindi wayfinding support where available"
+        ],
+        "keywords":"hospital queue management prototype, OPD queue management, digital patient token, patient queue tracking, hospital indoor navigation"
+      },
+      {
+        "@type":"Person",
+        "@id":"https://api-line-breaker.vercel.app/project/#person",
+        "name":"Divyansh Kumar",
+        "url":"https://github.com/Mr-Divyansh",
+        "sameAs":["https://github.com/Mr-Divyansh"]
+      },
+      {
+        "@type":"Organization",
+        "@id":"https://api-line-breaker.vercel.app/project/#team",
+        "name":"Team API Devs",
+        "url":"https://github.com/Mr-Divyansh/api-line-breaker"
+      },
+      {
+        "@type":"WebPage",
+        "@id":"https://api-line-breaker.vercel.app/project/#webpage",
+        "url":"https://api-line-breaker.vercel.app/project/",
+        "name":"API Line Breaker: Smart Hospital Queue Management Prototype",
+        "about":{"@id":"https://api-line-breaker.vercel.app/project/#software"},
+        "isPartOf":{"@type":"WebSite","url":"https://api-line-breaker.vercel.app/","name":"API Line Breaker"}
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+<main>
+  <p class="eyebrow">OpenVerse '26 · Team API Devs · Student project</p>
+  <h1>API Line Breaker</h1>
+  <p class="lead"><strong>A smart hospital queue management and indoor wayfinding prototype.</strong> API Line Breaker explores how digital OPD tokens, queue visibility and department discovery can make a hospital visit more organised for patients and staff.</p>
+  <div class="actions">
+    <a class="button" href="https://api-line-breaker.vercel.app/">Open live demo</a>
+    <a class="button" href="https://github.com/Mr-Divyansh/api-line-breaker">View source code on GitHub</a>
+  </div>
+
+  <h2>What problem does API Line Breaker explore?</h2>
+  <p>Outpatient departments can involve physical queues, uncertainty about when a token will be called, repeated visits to reception and difficulty locating the correct department. This project demonstrates a digital workflow for registering a patient, issuing an OPD token, checking queue progress and finding a department inside a sample hospital map.</p>
+
+  <h2>Key features</h2>
+  <div class="grid">
+    <section class="card"><h3>Digital OPD tokens</h3><p>Demonstrates patient registration and generation of a digital queue token.</p></section>
+    <section class="card"><h3>Queue tracking</h3><p>Provides a private token-tracking flow with queue status and approximate wait information where available.</p></section>
+    <section class="card"><h3>Staff workflows</h3><p>Separate reception, doctor and administrator interfaces demonstrate queue operations and department oversight.</p></section>
+    <section class="card"><h3>QR registration support</h3><p>Includes a QR-assisted entry point for the registration demonstration.</p></section>
+    <section class="card"><h3>Indoor wayfinding</h3><p>Includes a sample multi-floor hospital department finder with visual routes and step-free route support in the prototype.</p></section>
+    <section class="card"><h3>Language accessibility</h3><p>English and Hindi navigation guidance is demonstrated where browser and device capabilities allow.</p></section>
+  </div>
+
+  <h2>Technology and architecture</h2>
+  <p>The project uses a React and TypeScript frontend with Vite and Tailwind CSS. Its server is built with Node.js and Express, with Zod request validation and PostgreSQL integration through the project's data-access layer and Supabase migration setup.</p>
+  <ul>
+    <li><strong>Frontend:</strong> React 19, TypeScript, Vite, Tailwind CSS</li>
+    <li><strong>Backend:</strong> Node.js, Express 5, TypeScript</li>
+    <li><strong>Validation and data:</strong> Zod, PostgreSQL integration, Supabase migrations</li>
+    <li><strong>Interface capabilities:</strong> Recharts, QR code rendering and responsive layouts</li>
+  </ul>
+
+  <h2>Project team and hackathon context</h2>
+  <p><strong>Project:</strong> API Line Breaker<br><strong>Team:</strong> API Devs<br><strong>Developer listed in the repository:</strong> Divyansh Kumar<br><strong>Event:</strong> OpenVerse '26, organised by CampusCode.</p>
+  <p>The repository documents this as a hackathon prototype. No winner or award position is claimed on this page unless and until an official result is published and independently verified.</p>
+
+  <h2>Important scope and safety note</h2>
+  <p class="note">API Line Breaker is a demonstration prototype, not a certified clinical or hospital operations system. Queue records and the indoor map may use sample/demo data. It is not connected to live clinical operations or emergency dispatch and must not be used for diagnosis, treatment decisions or emergency response.</p>
+
+  <h2>Explore the project</h2>
+  <ul>
+    <li><a href="https://api-line-breaker.vercel.app/">Live project demo</a></li>
+    <li><a href="https://github.com/Mr-Divyansh/api-line-breaker">GitHub source repository and technical README</a></li>
+    <li><a href="https://api-line-breaker.vercel.app/llms.txt">Machine-readable project summary for AI assistants</a></li>
+    <li><a href="https://api-line-breaker.vercel.app/robots.txt">Crawler access policy</a></li>
+    <li><a href="https://api-line-breaker.vercel.app/sitemap.xml">XML sitemap</a></li>
+  </ul>
+
+  <h2>Frequently asked questions</h2>
+  <h3>What is API Line Breaker?</h3>
+  <p>It is a student-built smart hospital queue management and indoor wayfinding prototype that demonstrates digital OPD tokens, patient queue tracking and staff workflows.</p>
+  <h3>Is API Line Breaker connected to a real hospital?</h3>
+  <p>No. It is a hackathon demonstration prototype and is not connected to live hospital operations.</p>
+  <h3>Who developed API Line Breaker?</h3>
+  <p>The repository lists Divyansh Kumar as the developer and Team API Devs as the project team.</p>
+  <h3>Where can the source code be reviewed?</h3>
+  <p>The public source repository is available at <a href="https://github.com/Mr-Divyansh/api-line-breaker">github.com/Mr-Divyansh/api-line-breaker</a>.</p>
+  <footer>
+    <p><strong>API Line Breaker</strong> · Break the Queue. Not the Patient's Time.</p>
+    <p><a href="https://api-line-breaker.vercel.app/">Home</a> · <a href="https://github.com/Mr-Divyansh/api-line-breaker">GitHub</a> · <a href="https://api-line-breaker.vercel.app/llms.txt">llms.txt</a></p>
+  </footer>
+</main>
+</body>
+</html>
