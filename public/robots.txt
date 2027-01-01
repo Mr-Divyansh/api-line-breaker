@@ -1,16 +1,23 @@
-# robots.txt for API Line Breaker
-# Smart Hospital Queue Management & Indoor Wayfinding
+# API Line Breaker — public crawler guidance
+# Public product pages and documentation may be crawled.
+# Private API endpoints must not be used as public search content.
 
 User-agent: *
 Allow: /
 Disallow: /api/
 
-# Explicitly welcome AI search & assistant crawlers for public content
+# OpenAI search crawler (discovery/search visibility)
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+# OpenAI model-training crawler
 User-agent: GPTBot
 Allow: /
 Disallow: /api/
 
-User-agent: OAI-SearchBot
+# Anthropic crawlers
+User-agent: Claude-SearchBot
 Allow: /
 Disallow: /api/
 
@@ -18,13 +25,13 @@ User-agent: ClaudeBot
 Allow: /
 Disallow: /api/
 
+# Perplexity search crawler
 User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
 
-User-agent: Google-Extended
-Allow: /
-Disallow: /api/
+# Google Search crawler is covered by the wildcard rule.
+# Google-Extended is a separate control for some AI-training uses,
+# not a Google Search indexing switch.
 
-Sitemap: /sitemap.xml
-# Structured AI guide: /llms.txt
+Sitemap: https://api-line-breaker.vercel.app/sitemap.xml
