@@ -31,6 +31,8 @@ This is a demonstration prototype, not a certified clinical system. Queue data a
 
 ## Public pages and resources
 
+- [Detailed project overview](https://api-line-breaker.vercel.app/project/): crawlable project description, features, architecture, team context, limitations, and FAQ.
+
 - [Project homepage](https://api-line-breaker.vercel.app/): overview and live prototype.
 - [Find a Place view](https://api-line-breaker.vercel.app/?view=find-place): sample indoor department finder.
 - [Get a Token view](https://api-line-breaker.vercel.app/?view=register): demo registration workflow.
